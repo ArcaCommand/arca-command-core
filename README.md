@@ -43,6 +43,8 @@ pnpm build:debug  # 디버그 빌드 → packages/arca-command-core/dist/ArcaCom
 
 `packages/arca-command-core/package.json`의 버전을 올려 `main`에 올리면 GitHub Actions가 빌드해 Release `v<버전>`을 만든다(`ArcaCommand.user.js`·`ArcaCommand.meta.js`·`LICENSE`). 그 버전의 Release가 이미 있으면 아무것도 하지 않는다.
 
+`packages/arca-command-client/package.json`의 버전을 올려 `main`에 올리면 GitHub Actions(`publish-client.yml`)가 [npm](https://www.npmjs.com/package/arca-command-client)에 배포한다(Trusted Publisher, 토큰 없음). npm에 그 버전이 이미 있으면 아무것도 하지 않고, `-`가 들어간 버전은 `next` 태그로 올린다.
+
 ## 브라우저 시험
 
 Tampermonkey를 설치해 둔 전용 프로필의 Chrome·Firefox로 실제 아카라이브 페이지에서 확인한다. 프로필은 저장소 밖 `~/.browser-test-profiles/arcaholoassistant/`에 있고, 아카커맨드를 쓰는 다른 스크립트의 저장소와 함께 쓴다. 시험하는 채널은 도구가 아카라이브 메인 페이지에서 가장 처음 보이는 채널로 정한다.
