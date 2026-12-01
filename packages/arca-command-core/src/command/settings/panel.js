@@ -20,12 +20,41 @@ const PLACES = {
  * @type {{ key: string, label: string, test: (f: Item) => boolean }[]}
  */
 const GROUPS = [
-  { key: 'command', label: '명령어', test: (f) => !f.library },
+  { key: 'command', label: '명령어', test: (f) => !f.library && !f.libraries },
   { key: 'module', label: '의존 모듈', test: (f) => !!f.library },
+  { key: 'libraries', label: '라이브러리', test: (f) => !!f.libraries },
 ];
 
+/** 왼쪽 목록의 `라이브러리` 항목 id (스크립트의 기능 id와 겹치지 않게) */
+const LIBRARIES_ID = '#libraries';
+
+/**
+ * 스크립트의 왼쪽 목록 항목: 기능과, 라이브러리를 제공하거나 필요로 하면 `라이브러리` 항목 하나
+ * @param {Script} script @returns {Item[]}
+ */
+function itemsOf(script) {
+  const info = script.libraries?.();
+  if (!info || (!info.provides.length && !info.requires.length)) return script.items;
+  return [...script.items, { id: LIBRARIES_ID, name: '라이브러리', libraries: info }];
+}
+
 /** 왼쪽 목록에 보이는 순서 @param {Script} script */
-const listOrder = (script) => GROUPS.flatMap((g) => script.items.filter(g.test));
+const listOrder = (script) => {
+  const items = itemsOf(script);
+  return GROUPS.flatMap((g) => items.filter(g.test));
+};
+
+/** 필요한 라이브러리 중 쓸 수 없는 것의 수 (선택 의존은 빼고) @param {Script} script */
+function unmetCount(script) {
+  return script.libraries?.()?.requires.filter((r) => !r.optional && r.status !== 'ready').length ?? 0;
+}
+
+/** 서비스 상태를 보일 글자 @param {import('./index.js').LibraryRequirement} r */
+function statusText(r) {
+  if (r.status === 'ready') return `✓ v${r.have}`;
+  if (r.status === 'version') return `⚠ 버전 낮음 (v${r.have})`;
+  return '⚠ 없음';
+}
 
 /**
  * 설정 화면. 화면 중앙의 대화상자로, Shadow DOM 안에 그린다 (settings/index.js).
@@ -94,7 +123,7 @@ export class SettingsPanel {
     });
     this.nav.addEventListener('click', (e) => {
       const tab = /** @type {HTMLElement} */ (e.target).closest('[data-id]');
-      const item = tab && this.script.items.find((f) => f.id === tab.dataset.id);
+      const item = tab && itemsOf(this.script).find((f) => f.id === tab.dataset.id);
       if (item) this.select(item);
     });
     this.detail.addEventListener('change', (e) => this.onChange(/** @type {HTMLInputElement | HTMLSelectElement} */ (e.target)));
@@ -107,6 +136,16 @@ export class SettingsPanel {
       const chip = /** @type {HTMLElement | null} */ (target.closest('[data-module]'));
       const module = chip && this.script.items.find((f) => f.id === chip.dataset.module);
       if (module) this.select(module);
+      // 라이브러리를 쓰는·제공하는 스크립트 칩: 그 스크립트의 라이브러리 항목으로 옮겨 간다
+      const link = /** @type {HTMLElement | null} */ (target.closest('[data-script-link]'));
+      const other = link && this.scripts.find((x) => x.id === link.dataset.scriptLink);
+      if (other) {
+        this.selectedBy.set(other.id, LIBRARIES_ID);
+        this.selectScript(other);
+      }
+      // 설치하기: 스크립트가 알린 주소 (http·https만 받는다)
+      const install = /** @type {HTMLElement | null} */ (target.closest('[data-install]'));
+      if (install?.dataset.install) window.open(install.dataset.install, '_blank', 'noopener');
     });
 
     // 대화상자 안의 키 입력이 사이트 단축키로 새지 않게 막는다. 체크·버튼·선택 상자의 기본 동작(Space·Enter·Tab·방향키)은 그대로 일어난다
@@ -189,7 +228,7 @@ export class SettingsPanel {
   /** 오른쪽에 보이는 기능 (고른 스크립트에서) @returns {Item} */
   get selected() {
     const id = this.selectedBy.get(this.script.id);
-    return this.script.items.find((f) => f.id === id) ?? listOrder(this.script)[0];
+    return itemsOf(this.script).find((f) => f.id === id) ?? listOrder(this.script)[0];
   }
 
   /** @param {Item} item */
@@ -263,14 +302,15 @@ export class SettingsPanel {
 
     this.scriptBar.replaceChildren(...this.scripts.map((x) => this.renderScriptTab(x)));
     this.nav.setAttribute('aria-label', `${this.script.name} 기능`);
+    const all = itemsOf(this.script);
     this.nav.replaceChildren(
       ...GROUPS.flatMap((g) => {
-        const items = this.script.items.filter(g.test);
+        const items = all.filter(g.test);
         if (!items.length) return [];
         // 묶음 제목은 누를 수 없는 글자다
         const label = el('div', 'group-label', g.label);
         label.setAttribute('role', 'presentation');
-        label.append(el('span', 'group-count', String(items.length)));
+        if (g.key !== 'libraries') label.append(el('span', 'group-count', String(items.length)));
         return [label, ...items.map((f) => this.renderTab(f))];
       }),
     );
@@ -293,6 +333,12 @@ export class SettingsPanel {
     // 탭 줄 안에서는 ←→로 옮기므로 Tab으로는 고른 탭에만 들어간다
     tab.tabIndex = current ? 0 : -1;
     tab.append(script.name, el('span', 'script-version', `v${script.version}`));
+    const unmet = unmetCount(script);
+    if (unmet) {
+      const warn = el('span', 'script-warn', '⚠');
+      warn.title = `필요한 라이브러리 ${unmet}개를 쓸 수 없습니다`;
+      tab.append(warn);
+    }
     return tab;
   }
 
@@ -308,13 +354,20 @@ export class SettingsPanel {
     tab.setAttribute('aria-selected', String(current));
     // 목록 안에서는 ↑↓로 옮기므로 Tab으로는 고른 줄에만 들어간다
     tab.tabIndex = current ? 0 : -1;
-    const state = f.library ? el('span', 'state', '의존') : el('span', on ? 'state on' : 'state', on ? '켜짐' : '꺼짐');
+    let state;
+    if (f.libraries) {
+      const unmet = unmetCount(this.script);
+      state = unmet ? el('span', 'state warn', `⚠ ${unmet}`) : el('span', 'state', f.libraries.provides.length ? `제공 ${f.libraries.provides.length}` : '✓');
+    } else {
+      state = f.library ? el('span', 'state', '의존') : el('span', on ? 'state on' : 'state', on ? '켜짐' : '꺼짐');
+    }
     tab.append(el('span', 'tab-name', shortName(f.name)), state);
     return tab;
   }
 
   /** 오른쪽 상세 @param {Item} f @returns {HTMLElement[]} */
   renderDetail(f) {
+    if (f.libraries) return this.renderLibraries(f.libraries);
     const on = !!this.state.enabled[f.id];
     const out = [];
 
@@ -355,6 +408,73 @@ export class SettingsPanel {
     reset.disabled = !this.state.custom[f.id];
     out.push(reset);
     return out;
+  }
+
+  /**
+   * `라이브러리` 항목의 상세: 필요한 것(상태·설치하기)과 제공하는 것(버전·쓰는 스크립트)
+   * @param {import('./index.js').LibraryInfo} info @returns {HTMLElement[]}
+   */
+  renderLibraries(info) {
+    const out = [];
+    const head = el('div', 'detail-head');
+    head.append(el('h3', 'detail-title', '라이브러리'));
+    if (!this.script.items.length) head.append(el('span', 'kind', '라이브러리만 있는 스크립트'));
+    out.push(head);
+    out.push(el('p', 'desc', '스크립트끼리 주고받는 기능입니다. 아카커맨드가 이어 줍니다.'));
+
+    if (info.requires.length) {
+      out.push(el('h4', 'section', '필요한 것'));
+      const list = el('div', 'libs');
+      for (const r of info.requires) {
+        const row = el('div', 'lib');
+        row.append(el('code', 'lib-name', r.service), el('span', r.status === 'ready' ? 'lib-state ok' : 'lib-state bad', statusText(r)));
+        const meta = el('div', 'lib-meta');
+        const words = [r.name !== r.service ? r.name : '', r.version ? `v${r.version} 이상` : '', r.optional ? '없어도 됨' : ''].filter(Boolean);
+        meta.append(words.join(' · '));
+        if (r.provider) meta.append(this.renderScriptChip(r.provider));
+        if (r.status !== 'ready' && r.installUrl) {
+          const button = el('button', 'action', r.status === 'version' ? '업데이트하기' : '설치하기');
+          button.type = 'button';
+          button.dataset.install = r.installUrl;
+          button.dataset.focusKey = `install:${r.service}`;
+          meta.append(button);
+        }
+        row.append(meta);
+        list.append(row);
+      }
+      out.push(list);
+    }
+
+    out.push(el('h4', 'section', '제공하는 것'));
+    if (!info.provides.length) {
+      out.push(el('p', 'hint', '이 스크립트가 다른 스크립트에 주는 라이브러리가 없습니다'));
+      return out;
+    }
+    const list = el('div', 'libs');
+    for (const p of info.provides) {
+      const row = el('div', 'lib');
+      row.append(el('code', 'lib-name', p.name), el('span', 'lib-state ok', `v${p.version}`));
+      const meta = el('div', 'lib-meta');
+      if (p.description) meta.append(p.description);
+      meta.append(el('span', 'lib-users', p.users.length ? '쓰는 스크립트' : '쓰는 스크립트 없음'));
+      for (const u of p.users) meta.append(this.renderScriptChip(u));
+      row.append(meta);
+      list.append(row);
+    }
+    out.push(list);
+    return out;
+  }
+
+  /** 다른 스크립트 칩. 설정 탭이 있으면 누를 수 있다 @param {{ id: string, name: string }} who */
+  renderScriptChip(who) {
+    const known = this.scripts.some((x) => x.id === who.id && x !== this.script);
+    if (!known) return el('span', 'module-chip static', who.name);
+    const chip = el('button', 'module-chip', who.name);
+    chip.type = 'button';
+    chip.dataset.scriptLink = who.id;
+    chip.dataset.focusKey = `script-link:${who.id}`;
+    chip.title = `${who.name} 탭으로 옮겨 가기`;
+    return chip;
   }
 
   /** 쓰는 의존 모듈 한 줄. 칩을 누르면 그 모듈로 옮겨 간다 @param {Item} f */

@@ -23,6 +23,22 @@ import { SettingsPanel } from './panel.js';
  * @property {(id: string, key: string, value: unknown) => void | Promise<void>} setOption
  * @property {(id?: string) => void | Promise<void>} reset  바꾼 값을 지워 기본값으로. id가 없으면 그 스크립트 모두
  * @property {(id: string, key: string) => Promise<string | void>} runAction  동작 버튼. 돌려준 글자를 안내에 보인다
+ * @property {() => LibraryInfo | null} [libraries]
+ *   스크립트끼리 주고받는 라이브러리(bridge.js가 채운다). 제공하거나 필요한 것이 있으면 왼쪽 목록에 `라이브러리` 항목이 생긴다
+ *
+ * @typedef {object} LibraryInfo
+ * @property {{ name: string, version: string, description: string, users: { id: string, name: string }[] }[]} provides  제공하는 서비스
+ * @property {LibraryRequirement[]} requires  필요한 서비스 (info.requires와, 거기 없이 use만 한 것은 optional)
+ *
+ * @typedef {object} LibraryRequirement
+ * @property {string} service
+ * @property {string} name       보일 이름
+ * @property {string} [version]  필요한 버전
+ * @property {boolean} [optional] 없어도 되는 것 (requires에 적지 않고 use만 함)
+ * @property {'ready' | 'missing' | 'version'} status
+ * @property {string} [have]     제공하는 쪽의 버전
+ * @property {{ id: string, name: string }} [provider]
+ * @property {string} [installUrl]
  *
  * @typedef {object} SettingsItem  기능 하나
  * @property {string} id
@@ -35,6 +51,7 @@ import { SettingsPanel } from './panel.js';
  * @property {string[]} [requires]   쓰는 의존 모듈 id
  * @property {SettingOption[]} [options]
  * @property {{ key: string, label: string, description?: string, busyText?: string }[]} [actions]
+ * @property {LibraryInfo} [libraries]  화면이 붙이는 `라이브러리` 항목에만 있다 (스크립트가 넘기는 값이 아니다)
  *
  * @typedef {object} SettingOption  세부 설정 하나
  * @property {string} key

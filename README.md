@@ -19,10 +19,10 @@ pnpm workspace다. 구현 규칙은 [AGENT.md](AGENT.md)에 있다.
 | 경로 | 역할 |
 | --- | --- |
 | `packages/arca-command-core/` | 아카커맨드: 명령어 엔진(`src/command/`), 아카라이브 지식(`src/site/`), 알림(`src/ui/`), 진입점(`src/main.js`·`src/host.js`). 머리글은 `userscript.meta.js`, 빌드 설정은 `vite.config.js` |
-| `packages/arca-command-client/` | `arca-command-client`: 다른 스크립트(서드파티 포함)가 아카커맨드에 명령어·설정 탭을 등록하고 페이지 종류·테마·그림 올리기 등을 받는 길. 메시지 규약(`protocol.js`), 공용 화면 색(`theme.js`). 이 패키지 밖을 import하지 않는다 |
+| `packages/arca-command-client/` | `arca-command-client`: 다른 스크립트(서드파티 포함)가 아카커맨드에 명령어·설정 탭을 등록하고 페이지 종류·테마·그림 올리기 등을 받는 길, 스크립트끼리 라이브러리를 주고받는 길(`provide`·`use`, 아카커맨드가 중개). 메시지 규약(`protocol.js`), 공용 화면 색(`theme.js`). 이 패키지 밖을 import하지 않는다 |
 | `tools/browser/` | 실제 페이지에서 확인하는 시험 브라우저 도구 (전용 Chrome·Firefox 프로필, puppeteer-core) |
 | `tools/dev-test.mjs` | 자동화 시험용 개발 서버(`pnpm dev:test`) 띄우기·내리기 |
-| `packages/test-client/` | 시험 클라이언트(배포하지 않음): 아카커맨드의 기능을 모두 쓰는 시험 스크립트 A와, 여러 스크립트가 함께 이어지는 것을 보는 B |
+| `packages/test-client/` | 시험 클라이언트(배포하지 않음): 아카커맨드의 기능을 모두 쓰는 시험 스크립트 A와, 여러 스크립트가 함께 이어지는 것과 A의 라이브러리를 쓰는 것을 보는 B |
 | `tools/scripts.mjs` | 시험하는 스크립트 목록 |
 | `.github/workflows/release.yml` | `main`에서 버전이 올라가면 GitHub Release로 배포 |
 
@@ -54,7 +54,7 @@ pnpm dev:test                    # 시험용 개발 서버 (3201부터 빈 포�
 pnpm browser:chrome start        # 시험 Chrome 띄우기 (Firefox는 browser:firefox)
 pnpm browser:install             # 시험 서버의 스크립트를 Tampermonkey에 설치 (--firefox, --only=<id>)
 pnpm browser:check               # 채널을 열어 스크립트 로그·오류 출력
-pnpm browser:test                # 시험 클라이언트로 아카커맨드의 기능을 모두 시험 (basic | scenarios)
+pnpm browser:test                # 시험 클라이언트로 아카커맨드의 기능을 모두 시험 (basic | scenarios | library)
 pnpm browser:stop                # 시험 브라우저 닫기
 ```
 

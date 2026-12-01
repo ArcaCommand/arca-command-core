@@ -1,4 +1,5 @@
 import { THEME_CSS } from './theme.js';
+import { LIBRARY_SERVICE } from './protocol.js';
 
 /** 아카커맨드 설치 주소: 가장 최근 GitHub Release의 배포본 (아카커맨드 userscript.meta.js의 downloadURL과 같다) */
 export const ARCA_COMMAND_INSTALL_URL = 'https://github.com/ArcaCommand/arca-command-core/releases/latest/download/ArcaCommand.user.js';
@@ -46,6 +47,13 @@ export function setupClientNotice(client, { never, signal, waitMs = 2000, instal
   /** @param {import('./index.js').Status} status */
   function update(status) {
     clearTimeout(timer);
+    // 필요한 라이브러리가 있는데 아카커맨드가 라이브러리를 모르면(옛 판) 아카커맨드를 업데이트하라고 알린다.
+    // 라이브러리가 없거나 버전이 맞지 않는 것은 아카커맨드가 알린다 (스크립트마다 이 패키지의 판이 달라도 안내가 하나로 맞게)
+    if (status === 'ready' && !signal.aborted && client.info.requires?.length && !client.supports(LIBRARY_SERVICE)) {
+      if (never.get() || closed) return;
+      setEntry(name, { kind: 'mismatch', update: '아카커맨드' }, installUrl);
+      return;
+    }
     if (status === 'ready' || signal.aborted) {
       setEntry(name, null);
       // 한 번 이어지면 다시 보지 않기를 푼다: 나중에 아카커맨드를 지우거나 끄면 다시 알린다

@@ -1,4 +1,4 @@
-import { PROTOCOL, TO_HOST, TO_CLIENT, PAGE, send, listen, errorText, toWire } from './protocol.js';
+import { PROTOCOL, TO_HOST, TO_CLIENT, PAGE, LIBRARY_SERVICE, send, listen, errorText, toWire, serviceScript, parseVersion, versionText } from './protocol.js';
 
 /**
  * 아카커맨드 클라이언트. 아카커맨드(명령어 엔진을 가진 스크립트)에 명령어·설정 탭을 등록하고, 아카커맨드가 아는 것
@@ -9,6 +9,9 @@ import { PROTOCOL, TO_HOST, TO_CLIENT, PAGE, send, listen, errorText, toWire } f
  * 아카커맨드가 메시지로 부른다(protocol.js). 그래서 후보(Candidate)·결과(Result)·value는 JSON으로 옮길 수 있는 값이어야 한다.
  *
  * 아카커맨드가 늦게 떠도, 다시 떠도(개발 중 HMR) 등록한 것을 다시 보낸다. 아카커맨드가 없으면 ready가 끝나지 않는다.
+ *
+ * 라이브러리: 스크립트끼리 실행 중에 부를 수 있는 서비스를 주고받는다(provide·use). 메시지는 늘 아카커맨드를 거친다.
+ * 아카커맨드가 이름의 주인(먼저 등록한 스크립트)·늦게 뜸·사라짐·버전을 맡고, 필요한 라이브러리가 없으면 안내한다.
  */
 
 export { PAGE };
@@ -91,6 +94,43 @@ export { PAGE };
  * @property {string} hostAttribute
  * @property {string[]} [services]  호스트가 가진 기능 (toast·upload 등). 없으면(옛 아카커맨드) 모두 있는 것으로 본다
  *
+ * @typedef {object} ScriptInfo  이 스크립트 (createClient의 info)
+ * @property {string} id       스크립트 id. 제공하는 서비스 이름의 앞부분이 된다 (`<id>/<서비스>`)
+ * @property {string} name     설정 탭·안내에 보일 이름
+ * @property {string} version
+ * @property {Requirement[]} [requires]  꼭 있어야 하는 라이브러리. 없거나 버전이 맞지 않으면 아카커맨드가 안내 띠·설정 화면에 알린다
+ *
+ * @typedef {object} Requirement  필요한 라이브러리 하나
+ * @property {string} service      서비스 이름 (`<스크립트 id>/<서비스>`)
+ * @property {string | number} [version]  필요한 버전 (`'1.2'`: 1.2.0 이상 2.0.0 미만. 0.x는 minor까지 같아야 한다)
+ * @property {string} [name]       안내에 보일 이름 (제공하는 스크립트 이름 등. 없으면 서비스 이름)
+ * @property {string} [installUrl] 안내의 [설치하기]가 열 주소
+ *
+ * @typedef {object} ServiceDef  제공하는 서비스 (provide)
+ * @property {string} name         `<이 스크립트 id>/<서비스>`. 앞부분이 info.id와 다르면 받지 않는다
+ * @property {string | number} version  semver (`'1.2.0'`) 또는 정수 (`2` = 2.0.0). 하위 호환되지 않게 바꾸면 major를 올린다
+ * @property {string} [description] 설정 화면에 보일 설명
+ * @property {Record<string, (this: ServiceContext, ...args: any[]) => unknown>} methods
+ *   부를 수 있는 함수. 인자와 돌려주는 값(Promise면 끝난 값)은 JSON으로 옮길 수 있는 값만 (파일은 protocol의 toWire·fromWire).
+ *   던지거나 거절하면 부른 쪽이 그 오류 글자로 거절된다. 부른 사정(ServiceContext)은 this로 받는다 (일반 function으로 쓸 때)
+ *
+ * @typedef {object} ServiceContext
+ * @property {AbortSignal} signal  부른 쪽이 취소했거나 시간이 넘으면 abort된다
+ * @property {{ id: string, name: string }} from  부른 스크립트 (스스로 알린 것이라 믿지 않는다)
+ *
+ * 서비스 상태 (use)
+ * - waiting: 아직 모른다 (아카커맨드와 이어지기 전, 다시 이어지는 중)
+ * - ready: 쓸 수 있다
+ * - missing: 제공하는 스크립트가 없다 (늦게 뜰 수 있어 call은 기다린다)
+ * - version: 제공하는 스크립트의 버전이 맞지 않는다
+ * - unsupported: 아카커맨드가 라이브러리를 모른다 (아카커맨드 업데이트 필요)
+ * @typedef {'waiting' | 'ready' | 'missing' | 'version' | 'unsupported'} ServiceStatus
+ *
+ * @typedef {object} CallOptions
+ * @property {number} [timeout]   기다림과 실행을 합친 시간 (ms, 기본 10000, 0이면 무한)
+ * @property {AbortSignal} [signal]
+ * @property {boolean} [wait]     아직 없으면 생길 때까지 기다릴지 (기본 true. false면 바로 거절)
+ *
  * 아카커맨드와 이어진 상태
  * - waiting: 아직 아카커맨드를 만나지 못했다 (없거나 늦게 뜬다, HMR로 다시 뜨는 중)
  * - ready: 이어졌다
@@ -102,7 +142,7 @@ export { setupClientNotice, NOTICE_EVENT, ARCA_COMMAND_INSTALL_URL } from './not
 export { THEME_CSS } from './theme.js';
 
 /**
- * @param {{ id: string, name: string, version: string }} info 이 스크립트 (설정 탭과 로그에 보인다)
+ * @param {ScriptInfo} info 이 스크립트 (설정 탭과 로그에 보인다. requires: 필요한 라이브러리)
  * @param {{ gate?: Promise<boolean> }} [options]
  *   gate: 이것이 true로 끝난 뒤에 아카커맨드와 잇기 시작한다 (false면 잇지 않는다). 시험에서 스크립트가 늦게 뜨는 것을 흉내 낼 때 쓴다
  */
@@ -138,7 +178,11 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
   /** @type {Promise<HostInfo>} */
   const ready = new Promise((r) => (resolveReady = r));
 
-  /** 등록한 것 (키 → 정의). 새 호스트를 만나면 모두 다시 보낸다 @type {Map<string, { kind: 'command', def: CommandDef } | { kind: 'settings', script: SettingsScript }>} */
+  /**
+   * 등록한 것 (키 → 정의). 새 호스트를 만나면 모두 다시 보낸다
+   * @typedef {{ kind: 'use', name: string, version?: string | number, state: { status: ServiceStatus, version?: string, provider?: { id: string, name: string, version: string } }, listeners: Set<() => void> }} UseReg
+   * @type {Map<string, { kind: 'command', def: CommandDef } | { kind: 'settings', script: SettingsScript } | { kind: 'provide', def: ServiceDef } | UseReg>}
+   */
   const regs = new Map();
   let nextKey = 0;
   /** 호스트에 부른 것 @type {Map<number, { resolve: (v: any) => void, reject: (e: Error) => void, onProgress?: (v: any) => void }>} */
@@ -147,12 +191,37 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
 
   const post = (msg) => send(TO_HOST, { ...msg, c: me });
 
+  /** 제공한 서비스를 부른 것 (호스트의 call 번호 → 정리 신호) @type {Map<number, AbortController>} */
+  const serving = new Map();
+
   /** @param {string} k */
   function announce(k) {
     const r = regs.get(k);
     if (!r || !hostId) return;
     if (r.kind === 'command') post({ t: 'command', k, def: commandData(r.def) });
-    else post({ t: 'settings', k, script: settingsData(r.script), state: r.script.read() });
+    else if (r.kind === 'settings') post({ t: 'settings', k, script: settingsData(r.script), state: r.script.read() });
+    else if (!supports(LIBRARY_SERVICE)) {
+      // 옛 아카커맨드: 라이브러리를 모른다
+      if (r.kind === 'use') setUseState(r, { status: 'unsupported' });
+      else warnMissing(LIBRARY_SERVICE);
+    } else if (r.kind === 'provide') {
+      post({ t: 'provide', k, name: r.def.name, version: versionText(r.def.version), description: r.def.description });
+    } else {
+      post({ t: 'use', k, name: r.name, version: r.version == null ? undefined : versionText(r.version) });
+    }
+  }
+
+  /** @param {UseReg} r @param {UseReg['state']} state */
+  function setUseState(r, state) {
+    if (JSON.stringify(r.state) === JSON.stringify(state)) return;
+    r.state = state;
+    for (const fn of [...r.listeners]) {
+      try {
+        fn();
+      } catch (e) {
+        console.error(`[${info.name}]`, e);
+      }
+    }
   }
 
   function disconnect() {
@@ -160,6 +229,20 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
     setStatus('waiting');
     for (const p of pending.values()) p.reject(new Error('아카커맨드가 정리되었습니다'));
     pending.clear();
+    for (const ac of serving.values()) ac.abort(new Error('아카커맨드가 정리되었습니다'));
+    serving.clear();
+    for (const r of regs.values()) if (r.kind === 'use') setUseState(r, { status: 'waiting' });
+  }
+
+  /** 아카커맨드가 모르는 기능을 처음 한 번 알리고 오류 글자를 돌려준다 @param {string} m */
+  function warnMissing(m) {
+    const text = `아카커맨드를 업데이트해야 쓸 수 있는 기능입니다 (${m})`;
+    if (!warnedMissing.has(m)) {
+      warnedMissing.add(m);
+      console.error(`[${info.name}] ${text}`);
+      if (m !== 'toast') fire('toast', { text: `${info.name}: ${text}`, ms: 5000 });
+    }
+    return text;
   }
 
   /** 아카커맨드의 메시지를 받기 시작한다 (gate가 열린 뒤) */
@@ -198,6 +281,20 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
         case 'call':
           if (msg.h === hostId) answer(msg);
           return;
+        case 'cancel':
+          if (msg.h === hostId) serving.get(msg.n)?.abort(new Error('부른 쪽이 취소했습니다'));
+          return;
+        case 'service': {
+          const r = regs.get(String(msg.k));
+          if (msg.h !== hostId || r?.kind !== 'use') return;
+          setUseState(r, serviceState(msg.state));
+          return;
+        }
+        case 'unprovided': {
+          const r = regs.get(String(msg.k));
+          if (msg.h === hostId && r?.kind === 'provide') console.error(`[${info.name}] 라이브러리를 제공하지 못했습니다 (${r.def.name}): ${msg.e}`);
+          return;
+        }
         case 'reply': {
           const p = pending.get(msg.n);
           if (!p) return;
@@ -217,10 +314,14 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
 
   /** 호스트가 부른 콜백에 답한다. 동기로 끝나면 동기로 답한다 */
   function answer({ n, m, k, a }) {
-    const reply = (ok, v) => post(ok ? { t: 'reply', n, ok, v } : { t: 'reply', n, ok, e: errorText(v) });
+    const reply = (ok, v) => {
+      serving.delete(n);
+      post(ok ? { t: 'reply', n, ok, v } : { t: 'reply', n, ok, e: errorText(v) });
+    };
     let result;
     try {
-      result = callback(regs.get(k), m, a);
+      const r = regs.get(k);
+      result = r?.kind === 'provide' && m === 'provide' ? serve(r.def, n, a) : callback(r, m, a);
     } catch (e) {
       reply(false, e);
       return;
@@ -229,9 +330,20 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
     else reply(true, result);
   }
 
+  /** 제공한 서비스의 함수를 부른다 @param {ServiceDef} def @param {number} n @param {any} a */
+  function serve(def, n, a) {
+    const method = String(a?.method);
+    const fn = Object.hasOwn(def.methods, method) ? def.methods[method] : null;
+    if (typeof fn !== 'function') throw new Error(`없는 함수: ${def.name}.${method}`);
+    const ac = new AbortController();
+    serving.set(n, ac);
+    const from = { id: String(a?.from?.id ?? ''), name: String(a?.from?.name ?? '') };
+    return fn.apply({ signal: ac.signal, from }, Array.isArray(a?.args) ? a.args : []);
+  }
+
   /** @returns {any} */
   function callback(r, m, a) {
-    if (!r) throw new Error('없는 등록');
+    if (!r || r.kind === 'use' || r.kind === 'provide') throw new Error('없는 등록');
     if (r.kind === 'command') {
       const d = r.def;
       if (m === 'suggest') return d.suggest?.(a);
@@ -258,15 +370,7 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
   async function call(m, a, { signal, onProgress } = {}) {
     await ready;
     if (!hostId) throw new Error('아카커맨드가 없습니다');
-    if (!supports(m)) {
-      const text = `아카커맨드를 업데이트해야 쓸 수 있는 기능입니다 (${m})`;
-      if (!warnedMissing.has(m)) {
-        warnedMissing.add(m);
-        console.error(`[${info.name}] ${text}`);
-        if (m !== 'toast') fire('toast', { text: `${info.name}: ${text}`, ms: 5000 });
-      }
-      throw new Error(text);
-    }
+    if (!supports(m)) throw new Error(warnMissing(m));
     signal?.throwIfAborted();
     const n = ++nextCall;
     return new Promise((resolve, reject) => {
@@ -296,6 +400,66 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
   }
 
   /**
+   * 서비스를 부른다. 아직 없으면(wait) 생길 때까지 기다리고, 시간이 넘으면 거절한다
+   * @param {UseReg} r @param {string} method @param {unknown[]} args @param {CallOptions} [opts]
+   * @returns {Promise<any>}
+   */
+  function invoke(r, method, args, { timeout = 10000, signal, wait = true } = {}) {
+    if (signal?.aborted) return Promise.reject(signal.reason ?? new Error('취소됨'));
+    return new Promise((resolve, reject) => {
+      let n = 0;
+      let done = false;
+      let timer = 0;
+      const finish = () => {
+        if (done) return false;
+        done = true;
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+        r.listeners.delete(tryNow);
+        if (n) pending.delete(n);
+        return true;
+      };
+      /** @param {unknown} e */
+      const fail = (e) => {
+        // 제공 쪽에 이미 보냈으면 거둔다 (호스트가 제공 쪽의 signal을 abort한다)
+        if (n && pending.has(n) && hostId) post({ t: 'cancel', n });
+        if (finish()) reject(e);
+      };
+      const onAbort = () => fail(signal?.reason ?? new Error('취소됨'));
+      function tryNow() {
+        if (done || n) return;
+        const st = r.state.status;
+        if (st === 'ready' && hostId) {
+          n = ++nextCall;
+          pending.set(n, { resolve: (v) => finish() && resolve(v), reject: (e) => finish() && reject(e) });
+          post({ t: 'invoke', n, name: r.name, method, a: args });
+        } else if (st === 'version' || st === 'unsupported' || !wait) {
+          fail(new Error(stateText(r)));
+        }
+      }
+      signal?.addEventListener('abort', onAbort, { once: true });
+      if (timeout > 0) {
+        timer = setTimeout(() => {
+          const why = n ? '응답이 없습니다' : stateText(r);
+          fail(new Error(`시간 초과 (${timeout}ms): ${r.name}.${method}: ${why}`));
+        }, timeout);
+      }
+      r.listeners.add(tryNow);
+      tryNow();
+    });
+  }
+
+  /** 서비스를 쓸 수 없는 까닭 (오류 글자) @param {UseReg} r */
+  function stateText(r) {
+    const s = r.state;
+    if (s.status === 'unsupported') return `아카커맨드를 업데이트해야 쓸 수 있는 기능입니다 (${LIBRARY_SERVICE})`;
+    if (s.status === 'version') return `${r.name}의 버전이 맞지 않습니다 (필요 ${versionText(r.version)} 이상, 지금 ${s.version ?? '?'})`;
+    if (s.status === 'missing') return `${r.name}을(를) 제공하는 스크립트가 없습니다`;
+    if (s.status === 'waiting') return hostId ? `${r.name}을(를) 확인하는 중입니다` : '아카커맨드가 없습니다';
+    return '';
+  }
+
+  /**
    * 키로 등록하고 signal이 abort되면 뺀다
    * @param {any} reg @param {AbortSignal} signal @param {string} removeType
    */
@@ -304,6 +468,7 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
     if (signal.aborted) return k;
     regs.set(k, reg);
     announce(k);
+    // 옛 아카커맨드는 unprovide·unuse를 모르지만 모르는 메시지는 버린다
     signal.addEventListener(
       'abort',
       () => {
@@ -387,11 +552,94 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
       };
     },
 
-    /** 설정 화면을 이 스크립트의 탭으로 연다 (설정 탭을 등록하지 않았으면 보던 탭) */
+    /** 설정 화면을 이 스크립트의 탭으로 연다 (설정 탭이 없으면 라이브러리만 보이는 탭, 그것도 없으면 보던 탭) */
     openSettings() {
       if (!hostId) return;
       const tab = [...regs.values()].find((r) => r.kind === 'settings');
-      post({ t: 'openSettings', id: tab?.kind === 'settings' ? tab.script.id : undefined });
+      post({ t: 'openSettings', id: tab?.kind === 'settings' ? tab.script.id : info.id });
+    },
+
+    /**
+     * 다른 스크립트가 부를 수 있는 서비스(라이브러리)를 제공한다. 같은 이름은 먼저 등록한 스크립트의 것이 된다.
+     * 아카커맨드가 다시 떠도 다시 보낸다. 옛 아카커맨드(라이브러리를 모름)면 처음 한 번 알리고 제공하지 않는다
+     * @param {ServiceDef} def @param {AbortSignal} signal abort되면 거두고, 쓰던 쪽에는 사라졌다고 알린다
+     */
+    provide(def, signal) {
+      if (serviceScript(def.name) !== info.id) throw new Error(`서비스 이름은 '${info.id}/<서비스>'여야 합니다: ${def.name}`);
+      if (!parseVersion(def.version)) throw new Error(`서비스 버전이 틀렸습니다: ${def.name} ${def.version}`);
+      if (!def.methods || typeof def.methods !== 'object') throw new Error(`서비스에 methods가 없습니다: ${def.name}`);
+      register({ kind: 'provide', def }, signal, 'unprovide');
+    },
+
+    /**
+     * 다른 스크립트가 제공하는 서비스를 쓴다. 제공하는 스크립트가 늦게 떠도, 다시 떠도 따라간다
+     * @param {string} name `<스크립트 id>/<서비스>`
+     * @param {{ version?: string | number, signal?: AbortSignal }} [opts]
+     *   version: 필요한 버전 (없으면 info.requires에 적은 버전). signal: abort되면 그만 받아 본다
+     */
+    use(name, { version, signal } = {}) {
+      if (!serviceScript(name)) throw new Error(`서비스 이름이 틀렸습니다: ${name}`);
+      const want = version ?? info.requires?.find((x) => x.service === name)?.version;
+      /** @type {UseReg} */
+      const r = { kind: 'use', name, version: want, state: { status: 'waiting' }, listeners: new Set() };
+      const ac = new AbortController();
+      signal?.addEventListener('abort', () => ac.abort(), { once: true });
+      register(r, ac.signal, 'unuse');
+      return {
+        name,
+        /** 상태 (waiting·ready·missing·version·unsupported) */
+        get status() {
+          return r.state.status;
+        },
+        /** 지금 부를 수 있는지 */
+        get available() {
+          return r.state.status === 'ready' && !!hostId;
+        },
+        /** 제공하는 스크립트가 가진 버전 (없으면 undefined) */
+        get version() {
+          return r.state.version;
+        },
+        /** 제공하는 스크립트 { id, name, version } */
+        get provider() {
+          return r.state.provider;
+        },
+        /** 쓸 수 없는 까닭 (쓸 수 있으면 빈 글자) */
+        get reason() {
+          return stateText(r);
+        },
+        /** 상태가 바뀌면 부른다 @param {(status: ServiceStatus) => void} fn @param {AbortSignal} [sig] abort되면 뗀다 */
+        onChange(fn, sig) {
+          const f = () => fn(r.state.status);
+          r.listeners.add(f);
+          sig?.addEventListener('abort', () => r.listeners.delete(f), { once: true });
+        },
+        /** 쓸 수 있게 되면 끝난다 (시간 제한 없음) @param {AbortSignal} [sig] @returns {Promise<void>} */
+        whenReady(sig) {
+          return new Promise((resolve, reject) => {
+            const check = () => {
+              if (r.state.status !== 'ready') return;
+              r.listeners.delete(check);
+              resolve();
+            };
+            sig?.addEventListener(
+              'abort',
+              () => {
+                r.listeners.delete(check);
+                reject(sig.reason);
+              },
+              { once: true },
+            );
+            r.listeners.add(check);
+            check();
+          });
+        },
+        /** 함수를 부른다 (아직 없으면 기다리고, 10초가 넘으면 거절) @param {string} method @param {...unknown} args */
+        call: (method, ...args) => invoke(r, method, args),
+        /** 옵션을 주고 부른다 @param {string} method @param {unknown[]} args @param {CallOptions} [opts] */
+        callWith: (method, args, opts) => invoke(r, method, args, opts),
+        /** 그만 받아 본다 */
+        close: () => ac.abort(),
+      };
     },
 
     /**
@@ -424,6 +672,20 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
       statusListeners.clear();
       ac.abort();
     },
+  };
+}
+
+/**
+ * 호스트가 보낸 서비스 상태의 모양을 확인한다 (페이지 스크립트도 같은 이벤트를 보낼 수 있다)
+ * @param {any} s @returns {{ status: 'ready' | 'missing' | 'version', version?: string, provider?: { id: string, name: string, version: string } }}
+ */
+function serviceState(s) {
+  const status = ['ready', 'missing', 'version'].includes(s?.status) ? s.status : 'missing';
+  const p = s?.provider;
+  return {
+    status,
+    version: typeof s?.version === 'string' ? s.version : undefined,
+    provider: p && typeof p === 'object' ? { id: String(p.id ?? ''), name: String(p.name ?? ''), version: String(p.version ?? '') } : undefined,
   };
 }
 

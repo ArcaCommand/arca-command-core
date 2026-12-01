@@ -54,13 +54,15 @@ import uploadCommand from './upload-command/index.js';
 import hostCommand from './host-command/index.js';
 import testModule from './test-module/index.js';
 import secondCommand from './second-command/index.js';
+import testLibrary from './test-library/index.js';
+import libraryCommand from './library-command/index.js';
 
 /**
- * A: 아카커맨드의 기능을 모두 쓴다. 의존 모듈(test-module)은 쓰는 기능 뒤에 둔다.
- * B: 스크립트가 여럿 이어질 때를 보는 명령어 하나
+ * A: 아카커맨드의 기능을 모두 쓴다. 의존 모듈(test-module)은 쓰는 기능 뒤에 둔다. 라이브러리(test-library)를 제공한다.
+ * B: 스크립트가 여럿 이어질 때를 보는 명령어와, A의 라이브러리를 쓰는 명령어(/tbl)
  * @type {Feature[]}
  */
 export const features =
   VARIANT === 'b'
-    ? [secondCommand]
-    : [listCommand, gridCommand, asyncCommand, resultCommand, targetCommand, panelCommand, uploadCommand, hostCommand, testModule];
+    ? [secondCommand, libraryCommand]
+    : [listCommand, gridCommand, asyncCommand, resultCommand, targetCommand, panelCommand, uploadCommand, hostCommand, testLibrary, testModule];

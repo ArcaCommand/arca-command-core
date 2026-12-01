@@ -529,3 +529,69 @@ button.reset-one {
     padding: 0 2px 0 6px;
   }
 }
+
+/* ── 라이브러리 (스크립트끼리 주고받는 서비스) ── */
+
+/* 필요한 라이브러리를 쓸 수 없는 스크립트의 탭 표시 */
+.script-warn {
+  margin-left: 4px;
+  color: var(--aha-warn);
+}
+
+.state.warn {
+  color: var(--aha-warn);
+}
+
+.libs {
+  display: grid;
+  gap: 6px;
+}
+
+.lib {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 10px;
+  align-items: baseline;
+  padding: 8px 10px;
+  border: 1px solid var(--aha-border);
+  border-radius: 8px;
+  background: var(--aha-field);
+}
+
+.lib-name {
+  overflow-wrap: anywhere;
+  font: 12px/1.4 ui-monospace, Consolas, monospace;
+}
+
+.lib-state {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.lib-state.ok {
+  color: var(--aha-on);
+}
+
+.lib-state.bad {
+  color: var(--aha-warn);
+}
+
+.lib-meta {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  color: var(--aha-sub);
+  font-size: 12px;
+}
+
+.lib-meta button.action {
+  padding: 1px 8px;
+  font-size: 12px;
+}
+
+/* 설정 탭이 없는 스크립트의 칩 (누를 수 없음) */
+.module-chip.static {
+  cursor: default;
+}
