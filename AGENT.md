@@ -27,7 +27,7 @@
 - 작업이 끝난 브랜치는 **스쿼시 머지**(`git merge --squash`, PR이면 Squash and merge)로 `main`에 합친다. 머지한 브랜치는 지운다.
 - 새로운 구현 규칙이 생기면(반복해서 지켜야 할 결정) 이 파일에 추가한다. `AGENT.md` 규칙 변경은 기능 작업과 섞지 않고 따로 커밋한다.
   - 규칙에 이유는 이행에 필요할 때만 쓴다(빼면 같은 실수를 되풀이하거나 새 경우를 판단할 수 없을 때). 규칙만으로 할 일이 분명하면 "~하기 위해서다"·"~때문이다"를 덧붙이지 않는다.
-- **버전**(`packages/arca-command/package.json`)은 기능 브랜치에서 올리지 않는다. `main`에 스쿼시 머지한 뒤 `main`에서 따로 올린다. 버전이 올라간 채로 `main`이 올라가면 바로 배포된다("배포").
+- **버전**(`packages/arca-command-core/package.json`)은 기능 브랜치에서 올리지 않는다. `main`에 스쿼시 머지한 뒤 `main`에서 따로 올린다. 버전이 올라간 채로 `main`이 올라가면 바로 배포된다("배포").
   - 에이전트는 사용자가 먼저 말하기 전까지 버전을 올리자고 권하거나 묻지 않는다(머지 뒤 마무리 질문에도 넣지 않는다). 배포 시점은 사용자가 정한다.
 - 사용자가 띄우는 `pnpm dev` 서버의 포트(`tools/scripts.mjs`의 `USER_PORTS`: 이 저장소의 아카커맨드 3200·시험 클라이언트 3230·3231, 아카커맨드를 쓰는 다른 저장소의 3210·3220)는 끄거나 시험에 쓰지 않는다.
 - `git push`는 사용자가 하라고 할 때만 한다. `main`에 올리면 배포될 수 있다.
@@ -47,7 +47,7 @@ pnpm workspace 하나에 배포하는 유저스크립트 하나, 클라이언트
 | 패키지 | 결과 | 맡는 것 |
 | --- | --- | --- |
 | `packages/arca-command-client` (`arca-command-client`) | 패키지 | 아카커맨드에 명령어·설정 탭을 등록하는 클라이언트와 메시지 규약, 공용 화면 색(`THEME_CSS`). 다른 저장소의 스크립트와 서드파티가 받아 쓴다 |
-| `packages/arca-command` | 아카커맨드 `ArcaCommand.user.js` | 명령어 엔진·설정 화면·아카라이브 지식·알림 |
+| `packages/arca-command-core` | 아카커맨드 `ArcaCommand.user.js` | 명령어 엔진·설정 화면·아카라이브 지식·알림 |
 | `packages/test-client` (`arca-command-test`) | 시험 스크립트 둘 (배포하지 않음) | `arca-command-client`의 기능을 모두 쓰는 시험 클라이언트. 같은 코드로 A(`아카커맨드 시험`, 모든 기능)와 B(`아카커맨드 시험 B`, 여러 스크립트 시험)를 띄운다("시험 클라이언트") |
 
 - 다른 스크립트와는 **`arca-command-client`의 메시지로만** 이야기한다. 아카커맨드는 다른 스크립트를 알지 못하고, 다른 스크립트도 아카커맨드를 import하지 않는다. 아카커맨드가 쓸 수 있는 bare import는 `$`(GM API)와 `arca-command-client/protocol`·`arca-command-client/theme`뿐이다.
@@ -63,7 +63,7 @@ packages/
 │  ├─ notice.js         # setupClientNotice: 아카커맨드가 없거나 버전이 맞지 않을 때 화면 아래 안내 띠 (스크립트가 여럿이어도 하나)
 │  ├─ theme.js          # THEME_CSS (arca-command-client/theme): 모든 화면이 함께 쓰는 색 변수와 all: initial·color-scheme
 │  └─ protocol.js       # 메시지 규약 (arca-command-client/protocol): 이벤트 이름·메시지 종류·규약 버전, 파일 싣기(toWire·fromWire), PAGE
-├─ arca-command/src/     # 아카커맨드
+├─ arca-command-core/src/ # 아카커맨드
 │  ├─ main.js           # 진입점: startHost, HMR
 │  ├─ host.js           # 페이지 판별, startCommands(아카라이브 입력 칸·테마·호스트 속성, 다른 스크립트에 줄 info·services), 테마 감시, Tampermonkey 메뉴 `설정`
 │  ├─ command/          # 명령어 엔진. 사이트·홀로라이브·멤버를 모르고 platform/과 arca-command-client/protocol만 import한다. 밖(host.js)에서는 index.js만 쓴다
@@ -251,10 +251,10 @@ tools/                  # 시험 도구 ("브라우저 시험"). scripts.mjs: �
 
 - 패키지 관리자는 **pnpm**이다(루트 `package.json`의 `packageManager`, 작업 공간은 `pnpm-workspace.yaml`). `npm install`은 쓰지 않는다(`package-lock.json`이 다시 생긴다).
   - 스크립트는 `pnpm <스크립트> [인자]`로 부른다. pnpm은 `--`를 스크립트에 그대로 넘기므로 `npm run`처럼 `--`를 붙이지 않는다.
-  - 한 패키지만 다룰 때는 `pnpm --filter <패키지> <스크립트>`(예: `pnpm --filter arca-command build`).
+  - 한 패키지만 다룰 때는 `pnpm --filter <패키지> <스크립트>`(예: `pnpm --filter arca-command-core build`).
   - 패키지에 딸린 실행 파일은 `npx` 대신 `pnpm exec`로 부른다.
   - 아카커맨드는 `arca-command-client`를 `workspace:*`로 받고, `vite`·`vite-plugin-monkey`를 devDependencies로 둔다. 루트에는 시험 도구만 둔다.
-- 번들러: Vite + `vite-plugin-monkey`. `packages/arca-command`에 `vite.config.js`·`userscript.meta.js`·`jsconfig.json`이 있고 진입점은 `src/main.js`다. CSS는 JS에서 import하면 빌드 시 스크립트에 함께 묶인다.
+- 번들러: Vite + `vite-plugin-monkey`. `packages/arca-command-core`에 `vite.config.js`·`userscript.meta.js`·`jsconfig.json`이 있고 진입점은 `src/main.js`다. CSS는 JS에서 import하면 빌드 시 스크립트에 함께 묶인다.
 - 유저스크립트 머리글(`==UserScript==`)은 `userscript.meta.js`에서 정의하고 `vite.config.js`가 플러그인에 넘긴다. 메타데이터를 바꿀 때는 `userscript.meta.js`만 고친다.
   - `@updateURL`·`@downloadURL`은 배포 빌드에만 넣는다(최신 Release의 `ArcaCommand.meta.js`·`ArcaCommand.user.js`). 디버그 빌드·개발 서버로 설치한 것이 배포본으로 바뀌지 않게 하기 위해서다. 배포 빌드는 `metaFileName`으로 `ArcaCommand.meta.js`도 만든다.
 - `@grant`는 `autoGrant`가 코드에서 쓴 `GM_*` API를 찾아 자동으로 채운다. 직접 나열하지 않는다.
@@ -263,7 +263,7 @@ tools/                  # 시험 도구 ("브라우저 시험"). scripts.mjs: �
 - 사이트 위에 띄우는 UI(팝업 등)는 Shadow DOM 안에 만들고, 스타일은 `import css from './style.css?inline'`로 문자열을 받아 그 안에 넣는다.
   - 호스트에는 반드시 `stopKeyLeaks(host, onKeyDown)`(`platform/dom.js`)를 건다.
   - 이 도우미는 `keydown`·`keyup`·`keypress`를 window capture에서 끊는다. 대신 이벤트가 안쪽 요소까지 내려가지 않으므로 **Shadow DOM 안 요소에 keydown 처리기를 붙이지 말고** `onKeyDown`에서 `e.composedPath()[0]`로 대상을 가려 처리한다. 버린 뒤에는 돌려받은 함수를 불러 처리기를 뗀다.
-- 버전은 `packages/arca-command/package.json` 버전을 그대로 쓴다(빌드 시각 등을 붙이지 않는다). 올리는 시점은 "작업 방식"을 따른다.
+- 버전은 `packages/arca-command-core/package.json` 버전을 그대로 쓴다(빌드 시각 등을 붙이지 않는다). 올리는 시점은 "작업 방식"을 따른다.
 - 빌드 대상: `chrome117`, `firefox130`. 이보다 새로운 문법·API는 쓰지 않는다.
 - 두 빌드 파일이 서로 지우지 않도록 `emptyOutDir: false`를 유지한다.
 
@@ -271,12 +271,12 @@ tools/                  # 시험 도구 ("브라우저 시험"). scripts.mjs: �
 | --- | --- |
 | `pnpm dev` | 아카커맨드 개발 서버(3200). **사용자가 직접 띄우는 서버**. 시험 클라이언트는 `pnpm --filter arca-command-test dev`(A, 3230)·`dev:b`(B, 3231). 디버그 빌드로 동작. 브라우저를 띄우지 않는다(`server.open: false`) |
 | `pnpm dev:test` | **자동화 시험용** 개발 서버. `tools/scripts.mjs`의 스크립트(아카커맨드·시험 클라이언트 A·B, 적어 둔 다른 저장소 스크립트)의 서버를 3201부터 빈 포트(사용자 포트는 건너뜀)에 띄우고 포트를 `node_modules/.cache/aha-dev-test.json`에 적는다(`tools/dev-test.mjs`). 하나가 끝나면 모두 내린다. `status`·`stop`(`pnpm dev:test:stop`) |
-| `pnpm build` | 배포 빌드 → `packages/arca-command/dist/ArcaCommand.user.js`·`ArcaCommand.meta.js` |
-| `pnpm build:debug` | 디버그 빌드 → `packages/arca-command/dist/ArcaCommand.debug.user.js` |
+| `pnpm build` | 배포 빌드 → `packages/arca-command-core/dist/ArcaCommand.user.js`·`ArcaCommand.meta.js` |
+| `pnpm build:debug` | 디버그 빌드 → `packages/arca-command-core/dist/ArcaCommand.debug.user.js` |
 
 ## 배포
 
-- GitHub Actions(`.github/workflows/release.yml`)가 `main`에 올라올 때마다 `packages/arca-command/package.json`의 버전을 보고, 그 버전의 Release(태그 `v<버전>`)가 없으면 빌드해 Release를 만든다. 올리는 파일은 `ArcaCommand.user.js`·`ArcaCommand.meta.js`·`LICENSE`다. 이미 있으면 아무것도 하지 않는다.
+- GitHub Actions(`.github/workflows/release.yml`)가 `main`에 올라올 때마다 `packages/arca-command-core/package.json`의 버전을 보고, 그 버전의 Release(태그 `v<버전>`)가 없으면 빌드해 Release를 만든다. 올리는 파일은 `ArcaCommand.user.js`·`ArcaCommand.meta.js`·`LICENSE`다. 이미 있으면 아무것도 하지 않는다.
 - 사용자는 `https://github.com/ArcaCommand/arca-command-core/releases/latest/download/<파일>`로 설치·업데이트한다. 그래서 새 Release가 곧 최신판이 된다. Release를 손으로 만들거나 지우지 않는다.
 - 배포 시점은 사용자가 정한다("작업 방식"의 버전 규칙).
 

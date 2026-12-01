@@ -10,7 +10,7 @@ Tampermonkey 등 유저스크립트 관리자에서 아래 주소를 연다. 업
 
 <https://github.com/ArcaCommand/arca-command-core/releases/latest/download/ArcaCommand.user.js>
 
-기능 목록은 [FEATURE.md](packages/arca-command/FEATURE.md)에 있다.
+기능 목록은 [FEATURE.md](packages/arca-command-core/FEATURE.md)에 있다.
 
 ## 프로젝트 구성
 
@@ -18,8 +18,8 @@ pnpm workspace다. 구현 규칙은 [AGENT.md](AGENT.md)에 있다.
 
 | 경로 | 역할 |
 | --- | --- |
-| `packages/arca-command/` | 아카커맨드: 명령어 엔진(`src/command/`), 아카라이브 지식(`src/site/`), 알림(`src/ui/`), 진입점(`src/main.js`·`src/host.js`). 머리글은 `userscript.meta.js`, 빌드 설정은 `vite.config.js` |
-| `packages/command-client/` | `arca-command-client`: 다른 스크립트(서드파티 포함)가 아카커맨드에 명령어·설정 탭을 등록하고 페이지 종류·테마·그림 올리기 등을 받는 길. 메시지 규약(`protocol.js`), 공용 화면 색(`theme.js`). 이 패키지 밖을 import하지 않는다 |
+| `packages/arca-command-core/` | 아카커맨드: 명령어 엔진(`src/command/`), 아카라이브 지식(`src/site/`), 알림(`src/ui/`), 진입점(`src/main.js`·`src/host.js`). 머리글은 `userscript.meta.js`, 빌드 설정은 `vite.config.js` |
+| `packages/arca-command-client/` | `arca-command-client`: 다른 스크립트(서드파티 포함)가 아카커맨드에 명령어·설정 탭을 등록하고 페이지 종류·테마·그림 올리기 등을 받는 길. 메시지 규약(`protocol.js`), 공용 화면 색(`theme.js`). 이 패키지 밖을 import하지 않는다 |
 | `tools/browser/` | 실제 페이지에서 확인하는 시험 브라우저 도구 (전용 Chrome·Firefox 프로필, puppeteer-core) |
 | `tools/dev-test.mjs` | 자동화 시험용 개발 서버(`pnpm dev:test`) 띄우기·내리기 |
 | `packages/test-client/` | 시험 클라이언트(배포하지 않음): 아카커맨드의 기능을 모두 쓰는 시험 스크립트 A와, 여러 스크립트가 함께 이어지는 것을 보는 B |
@@ -33,15 +33,15 @@ pnpm workspace다. 구현 규칙은 [AGENT.md](AGENT.md)에 있다.
 ```bash
 pnpm install
 pnpm dev          # 개발 서버 (3200, 디버그 빌드)
-pnpm build        # 배포 빌드 → packages/arca-command/dist/ArcaCommand.user.js · ArcaCommand.meta.js
-pnpm build:debug  # 디버그 빌드 → packages/arca-command/dist/ArcaCommand.debug.user.js
+pnpm build        # 배포 빌드 → packages/arca-command-core/dist/ArcaCommand.user.js · ArcaCommand.meta.js
+pnpm build:debug  # 디버그 빌드 → packages/arca-command-core/dist/ArcaCommand.debug.user.js
 ```
 
 패키지 관리자는 pnpm이다(`npm install`은 쓰지 않는다). 개발 서버로 설치하려면 Tampermonkey에서 `http://localhost:3200/__vite-plugin-monkey.install.user.js`를 연다.
 
 ## 배포
 
-`packages/arca-command/package.json`의 버전을 올려 `main`에 올리면 GitHub Actions가 빌드해 Release `v<버전>`을 만든다(`ArcaCommand.user.js`·`ArcaCommand.meta.js`·`LICENSE`). 그 버전의 Release가 이미 있으면 아무것도 하지 않는다.
+`packages/arca-command-core/package.json`의 버전을 올려 `main`에 올리면 GitHub Actions가 빌드해 Release `v<버전>`을 만든다(`ArcaCommand.user.js`·`ArcaCommand.meta.js`·`LICENSE`). 그 버전의 Release가 이미 있으면 아무것도 하지 않는다.
 
 ## 브라우저 시험
 

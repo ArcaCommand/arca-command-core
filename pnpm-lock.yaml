@@ -189,11 +189,13 @@ importers:
         specifier: ^25.19.0
         version: 25.19.0
 
-  packages/arca-command:
+  packages/arca-command-client: {}
+
+  packages/arca-command-core:
     dependencies:
       arca-command-client:
         specifier: workspace:*
-        version: link:../command-client
+        version: link:../arca-command-client
     devDependencies:
       vite:
         specifier: ^8.3.8
@@ -202,13 +204,11 @@ importers:
         specifier: ^8.1.1
         version: 8.1.1(postcss@8.5.34)(vite@8.4.0)
 
-  packages/command-client: {}
-
   packages/test-client:
     dependencies:
       arca-command-client:
         specifier: workspace:*
-        version: link:../command-client
+        version: link:../arca-command-client
     devDependencies:
       vite:
         specifier: ^8.3.8

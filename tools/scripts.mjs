@@ -22,7 +22,7 @@ export const USER_PORTS = [3200, 3210, 3220, 3230, 3231];
 
 /** @type {ScriptInfo[]} */
 const OWN = [
-  { id: 'arca-command', name: '아카커맨드', log: '[ArcaCommand]', dir: 'packages/arca-command' },
+  { id: 'arca-command', name: '아카커맨드', log: '[ArcaCommand]', dir: 'packages/arca-command-core' },
   { id: 'arca-command-test', name: '아카커맨드 시험', log: '[ArcaCommandTest]', dir: 'packages/test-client' },
   { id: 'arca-command-test-b', name: '아카커맨드 시험 B', log: '[ArcaCommandTestB]', dir: 'packages/test-client', config: 'vite.config.b.js' },
 ];

@@ -26,7 +26,7 @@
   - Esc·바깥 클릭·✕로 닫고, 닫으면 원래 포커스로 돌아간다. Tab은 대화상자 안에서만 돈다. 드래그해도 글자가 선택되지 않는다.
   - 세부 설정: 이모지 명령어(이모지 뒤에 공백 붙이기), 트위터 명령어(링크 주소 x.com/twitter.com, 명령어 입력창에서 배경 탭으로 열기), 유튜브 명령어(배경 탭으로 열기), 엔화 환율 명령어(결과 형식). 이모지·트위터·유튜브 명령어는 모두 `졸업 멤버 포함`이 있다.
 - 적용 위치: 모든 페이지
-- 관련 파일: src/command/settings/(화면과 스크립트 등록부 registerSettings, `/settings` 명령어), src/command/bridge.js(다른 스크립트의 탭을 받아 등록), packages/command-client/(client.registerSettings·openSettings), src/host.js(Tampermonkey 메뉴 `설정`). 탭을 등록하고 값을 저장하는 쪽은 각 스크립트의 src/settings/
+- 관련 파일: src/command/settings/(화면과 스크립트 등록부 registerSettings, `/settings` 명령어), src/command/bridge.js(다른 스크립트의 탭을 받아 등록), packages/arca-command-client/(client.registerSettings·openSettings), src/host.js(Tampermonkey 메뉴 `설정`). 탭을 등록하고 값을 저장하는 쪽은 각 스크립트의 src/settings/
 - 추가일: 2026-11-27
 
 ### 사이트 테마 따라가기 (기능이 아닌 기본 동작)
@@ -37,7 +37,7 @@
   - 세 스크립트의 화면은 `arca-command-client`의 같은 색 값(`THEME_CSS`)을 쓴다. 아카커맨드가 없을 때 뜨는 안내 띠는 테마를 알 수 없어 늘 어두운 색이다.
 - 적용 위치: 모든 페이지
   - 아카커맨드에 이어진 스크립트의 화면도 공개 속성(`data-arca-command`, client.hostAttribute)을 달면 함께 바뀐다. 테마가 바뀌면 이어진 스크립트에 알려 다음에 여는 화면도 맞춘다(client.isDark()).
-- 관련 파일: src/site/theme.js, src/host.js, src/command/bridge.js, packages/command-client/src/theme.js(색 변수)
+- 관련 파일: src/site/theme.js, src/host.js, src/command/bridge.js, packages/arca-command-client/src/theme.js(색 변수)
 - 추가일: 2026-11-29
 
 ### 다른 스크립트와 잇기 (기능이 아닌 기본 동작)
@@ -48,7 +48,7 @@
   - 규약 버전이 다른 스크립트와는 잇지 않는다. 아카커맨드는 화면 아래 알림으로 `<스크립트> <버전>은(는) 이 아카커맨드와 버전이 맞지 않아 동작하지 않습니다 (…를 업데이트하세요)`를 보이고, 그 스크립트의 Tampermonkey 메뉴에는 `⚠ 아카커맨드 버전이 맞지 않음`이 생긴다(누르면 어느 쪽을 업데이트할지 안내).
   - 규약 버전은 같지만 아카커맨드가 모르는 기능(나중에 더한 그림 올리기 등)을 스크립트가 부르면 그 기능만 막고, 처음 한 번 `<스크립트>: 아카커맨드를 업데이트해야 쓸 수 있는 기능입니다 (<기능>)` 알림을 보인다. 아카커맨드는 가진 기능 목록을 `ready`에 실어 보낸다.
 - 적용 위치: 모든 페이지
-- 관련 파일: src/command/bridge.js, src/host.js(규약이 다른 스크립트 알림), packages/command-client/(src/index.js: 상태·supports, src/menu.js: setupClientMenu, src/notice.js: setupClientNotice)
+- 관련 파일: src/command/bridge.js, src/host.js(규약이 다른 스크립트 알림), packages/arca-command-client/(src/index.js: 상태·supports, src/menu.js: setupClientMenu, src/notice.js: setupClientNotice)
 - 추가일: 2026-12-01
 
 ### 명령어 입력창 (기능이 아닌 기본 화면)
@@ -81,5 +81,5 @@
   - 모든 입력 칸 명령어는 **사용자가 직접 친 `/`**에서만 동작한다. 본문에 원래 있던 글자(글 수정), 붙여넣거나 실행 취소로 되살아난 `/명령어` 뒤에 커서를 두거나 Enter를 쳐도 동작하지 않는다. 친 `/`는 마지막 하나만 기억하고, 그 뒤로 이름·인자를 이어 치거나 지우고 명령어 안에서 커서를 옮기는 동안은 그대로다. 목록에서 이름을 채운 `/`(`/t` → `/tw `)도 친 것으로 본다.
 - 적용 위치: write / edit의 본문(`.fr-element`), article의 댓글·답글 입력창(`textarea.reply-form-textarea`)
   - 기능이 아니라 항상 켜져 있고 설정 화면 목록에 나오지 않는다(기능이던 때 꺼 둔 값은 지운다).
-- 관련 파일: src/command/field/(명령어 목록과 입력 칸 명령어의 키·후보·격자를 모두 맡는 실행부), src/command/registry.js(`registerCommand`), src/command/command-line.js, src/command/bridge.js(다른 스크립트의 명령어를 대리 정의로 등록, 콜백은 메시지로), packages/command-client/, src/site/fields.js, src/host.js
+- 관련 파일: src/command/field/(명령어 목록과 입력 칸 명령어의 키·후보·격자를 모두 맡는 실행부), src/command/registry.js(`registerCommand`), src/command/command-line.js, src/command/bridge.js(다른 스크립트의 명령어를 대리 정의로 등록, 콜백은 메시지로), packages/arca-command-client/, src/site/fields.js, src/host.js
 - 추가일: 2026-11-29
