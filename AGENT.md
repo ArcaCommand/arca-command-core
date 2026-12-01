@@ -27,7 +27,7 @@
 - 작업이 끝난 브랜치는 **스쿼시 머지**(`git merge --squash`, PR이면 Squash and merge)로 `main`에 합친다. 머지한 브랜치는 지운다.
 - 새로운 구현 규칙이 생기면(반복해서 지켜야 할 결정) 이 파일에 추가한다. `AGENT.md` 규칙 변경은 기능 작업과 섞지 않고 따로 커밋한다.
   - 규칙에 이유는 이행에 필요할 때만 쓴다(빼면 같은 실수를 되풀이하거나 새 경우를 판단할 수 없을 때). 규칙만으로 할 일이 분명하면 "~하기 위해서다"·"~때문이다"를 덧붙이지 않는다.
-- **버전**(`packages/arca-command-core/package.json`)은 기능 브랜치에서 올리지 않는다. `main`에 스쿼시 머지한 뒤 `main`에서 따로 올린다. 버전이 올라간 채로 `main`이 올라가면 바로 배포된다("배포").
+- **버전**(`packages/arca-command-core/package.json`, `packages/arca-command-client/package.json`)은 기능 브랜치에서 올리지 않는다. `main`에 스쿼시 머지한 뒤 `main`에서 따로 올린다. 버전이 올라간 채로 `main`이 올라가면 바로 배포된다("배포").
   - 에이전트는 사용자가 먼저 말하기 전까지 버전을 올리자고 권하거나 묻지 않는다(머지 뒤 마무리 질문에도 넣지 않는다). 배포 시점은 사용자가 정한다.
 - 사용자가 띄우는 `pnpm dev` 서버의 포트(`tools/scripts.mjs`의 `USER_PORTS`: 이 저장소의 아카커맨드 3200·시험 클라이언트 3230·3231, 아카커맨드를 쓰는 다른 저장소의 3210·3220)는 끄거나 시험에 쓰지 않는다.
 - `git push`는 사용자가 하라고 할 때만 한다. `main`에 올리면 배포될 수 있다.
@@ -52,7 +52,7 @@ pnpm workspace 하나에 배포하는 유저스크립트 하나, 클라이언트
 
 - 다른 스크립트와는 **`arca-command-client`의 메시지로만** 이야기한다. 아카커맨드는 다른 스크립트를 알지 못하고, 다른 스크립트도 아카커맨드를 import하지 않는다. 아카커맨드가 쓸 수 있는 bare import는 `$`(GM API)와 `arca-command-client/protocol`·`arca-command-client/theme`뿐이다.
 - 공용 패키지(`shared`)는 두지 않는다. `platform/`은 스크립트(저장소)마다 쓰는 파일만 복사해 둔다. 다른 저장소에 같은 파일의 복사본이 있다(홀로어시스트의 `ui/picker/`·`ui/twemoji.js`는 엔진 `command/ui/`의 복사본). 고친 것이 그쪽에도 필요하면 그 저장소에서 따로 고친다.
-- `arca-command-client`를 바꾸면 그것을 쓰는 다른 저장소가 새 판을 받아야 반영된다. 하위 호환 규칙은 "스크립트 사이 규약"을 따른다. 배포 방식(git 태그·npm)은 다른 두 저장소를 나눌 때 정한다(`PROGRESS.md`).
+- `arca-command-client`를 바꾸면 그것을 쓰는 다른 저장소가 새 판을 받아야 반영된다. 하위 호환 규칙은 "스크립트 사이 규약"을 따른다. npm으로 배포하고("배포"), 다른 저장소는 npm의 판을 받는다.
 - 명령어를 받는 체계는 사이트·멤버를 모르는 **명령어 엔진**(`command/`)으로 두고, 아카라이브 지식은 `site/`, 유저스크립트·브라우저 기반은 `platform/`에 둔다.
 
 ```
@@ -94,7 +94,7 @@ packages/
 │  └─ ui/toast.js       # 화면 아래 잠깐 뜨는 알림 (showToast(글자, 시간), 시간 0이면 진행 상황처럼 계속 둔다). 다른 스크립트는 client.toast로 부른다
 packages/test-client/   # 시험 클라이언트 ("시험 클라이언트"). 기능 쪽 스크립트와 같은 뼈대(main·client·settings·features)
 tools/                  # 시험 도구 ("브라우저 시험"). scripts.mjs: 시험하는 스크립트 목록
-.github/workflows/release.yml # 배포 ("배포")
+.github/workflows/      # 배포 ("배포"). release.yml: 아카커맨드 Release, publish-client.yml: arca-command-client npm
 ```
 
 ### 폴더 사이 import 방향
@@ -278,6 +278,10 @@ tools/                  # 시험 도구 ("브라우저 시험"). scripts.mjs: �
 
 - GitHub Actions(`.github/workflows/release.yml`)가 `main`에 올라올 때마다 `packages/arca-command-core/package.json`의 버전을 보고, 그 버전의 Release(태그 `v<버전>`)가 없으면 빌드해 Release를 만든다. 올리는 파일은 `ArcaCommand.user.js`·`ArcaCommand.meta.js`·`LICENSE`다. 이미 있으면 아무것도 하지 않는다.
 - 사용자는 `https://github.com/ArcaCommand/arca-command-core/releases/latest/download/<파일>`로 설치·업데이트한다. 그래서 새 Release가 곧 최신판이 된다. Release를 손으로 만들거나 지우지 않는다.
+- `arca-command-client`는 `.github/workflows/publish-client.yml`이 `main`에 그 패키지가 바뀌어 올라올 때 `packages/arca-command-client/package.json`의 버전을 보고, npm에 그 버전이 없으면 올린다. 버전에 `-`가 들어가면(`0.2.0-beta.1`) `latest`가 아니라 `next` 태그로 올린다.
+  - 인증은 npm의 Trusted Publisher(OIDC)로 하고 토큰을 두지 않는다. npm 패키지 설정에 등록한 워크플로 파일 이름과 같아야 하므로 `publish-client.yml`의 이름을 바꾸면 npm 쪽 설정도 바꾼다.
+  - 손으로 `npm publish`하지 않는다. 같은 버전은 다시 올릴 수 없다.
+  - 메시지 규약을 하위 호환되지 않게 바꾸면(`PROTOCOL`을 올리면) major(0.x 동안은 minor)를 올린다.
 - 배포 시점은 사용자가 정한다("작업 방식"의 버전 규칙).
 
 ## 시험 클라이언트 (`packages/test-client`)
