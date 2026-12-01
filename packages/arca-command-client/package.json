@@ -4,11 +4,22 @@
   "description": "아카커맨드에 명령어·설정 탭을 등록하는 클라이언트 (스크립트 사이 메시지 규약)",
   "author": "LeKAKiD",
   "license": "MIT",
-  "private": true,
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ArcaCommand/arca-command-core.git",
+    "directory": "packages/arca-command-client"
+  },
+  "homepage": "https://github.com/ArcaCommand/arca-command-core#readme",
+  "bugs": "https://github.com/ArcaCommand/arca-command-core/issues",
+  "keywords": ["userscript", "tampermonkey", "arca.live", "arca-command"],
   "exports": {
     ".": "./src/index.js",
     "./protocol": "./src/protocol.js",
     "./theme": "./src/theme.js"
+  },
+  "files": ["src", "README.md", "LICENSE"],
+  "publishConfig": {
+    "access": "public"
   }
 }
