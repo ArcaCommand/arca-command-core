@@ -1,0 +1,78 @@
+/* 옵션 줄 (ui/flag-line.js). 목록과 상태줄 사이에 둔다. 옵션·인자를 한 줄씩, 앞 글자를 한 열로 맞춘다 */
+.flags {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 4px;
+  padding: 6px 8px 2px;
+  border-top: 1px solid var(--aha-border);
+  font-size: 11px;
+}
+
+.flags[hidden] {
+  display: none;
+}
+
+.flags .label {
+  color: var(--aha-sub);
+}
+
+.flags .chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+}
+
+.flags .flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border: 1px solid var(--aha-border);
+  border-radius: 4px;
+  color: var(--aha-fg);
+  font-family: ui-monospace, Consolas, monospace;
+  white-space: nowrap;
+}
+
+.flags .flag.on {
+  border-color: transparent;
+  background: var(--aha-hover);
+  color: var(--aha-active);
+}
+
+.flags .flag.on::before {
+  content: '✓';
+}
+
+.flags .flag.wait {
+  border-color: var(--aha-active);
+}
+
+.flags .flag.bad {
+  border-color: var(--aha-warn);
+  color: var(--aha-warn);
+}
+
+.flags .msg {
+  flex-basis: 100%;
+  color: var(--aha-warn);
+}
+
+/* 받는 인자 (검색어 등): 옵션과 구분되게 점선, 보통 글꼴 */
+.flags .flag.arg {
+  border-style: dashed;
+  color: var(--aha-sub);
+  font-family: inherit;
+}
+
+/* 위에 목록이 없으면(후보 없음) 구분선 없이 맨 위에 둔다 */
+.body:empty + .flags,
+.list[hidden] + .flags {
+  margin-top: 0;
+  padding-top: 2px;
+  border-top: 0;
+}

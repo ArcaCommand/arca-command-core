@@ -1,0 +1,25 @@
+{
+  "name": "arca-command-core",
+  "description": "아카커맨드(아카라이브 / 명령어 엔진)와 arca-command-client의 작업 공간",
+  "author": "LeKAKiD",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.23.0",
+  "scripts": {
+    "dev": "pnpm --filter arca-command dev",
+    "dev:test": "node tools/dev-test.mjs",
+    "dev:test:stop": "node tools/dev-test.mjs stop",
+    "build": "pnpm --filter arca-command build",
+    "build:debug": "pnpm --filter arca-command build:debug",
+    "browser:chrome": "node tools/browser/chrome.mjs",
+    "browser:firefox": "node tools/browser/firefox.mjs",
+    "browser:install": "node tools/browser/install-script.mjs",
+    "browser:check": "node tools/browser/check-site.mjs",
+    "browser:test": "node tools/browser/command-check.mjs",
+    "browser:stop": "node tools/browser/stop.mjs"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^25.19.0"
+  }
+}

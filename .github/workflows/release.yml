@@ -1,0 +1,67 @@
+# main에 올라왔을 때 아카커맨드 버전(packages/arca-command/package.json)이 올라갔으면 배포한다.
+# "올라갔다" = 그 버전의 Release(태그 v<버전>)가 아직 없다. 이미 있으면 아무것도 하지 않는다.
+# Release에는 ArcaCommand.user.js(설치·downloadURL)·ArcaCommand.meta.js(updateURL)·LICENSE를 올린다.
+# 사용자는 …/releases/latest/download/<파일>로 받으므로 새 Release가 곧 최신판이 된다.
+name: release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 버전 확인
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./packages/arca-command/package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "v$version Release가 이미 있다 → 배포하지 않음"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "새 버전 v$version → 배포"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: pnpm/action-setup@v4
+        if: steps.version.outputs.publish == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.version.outputs.publish == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: 빌드
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Release 만들기
+        if: steps.version.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "v$VERSION" \
+            packages/arca-command/dist/ArcaCommand.user.js \
+            packages/arca-command/dist/ArcaCommand.meta.js \
+            LICENSE \
+            --target "$GITHUB_SHA" \
+            --title "아카커맨드 v$VERSION" \
+            --generate-notes

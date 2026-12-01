@@ -1,0 +1,107 @@
+/* 명령어 입력창. Shadow DOM 안에 들어가므로 사이트 CSS와 섞이지 않는다 */
+/* 색 변수·all: initial·color-scheme은 arca-command-client의 THEME_CSS가 앞에 붙는다 */
+.palette {
+  position: fixed;
+  z-index: 2147483000;
+  top: 28vh;
+  left: 50%;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: min(520px, calc(100vw - 32px));
+  padding: 10px;
+  border: 1px solid var(--aha-border);
+  border-radius: 10px;
+  background: var(--aha-bg);
+  color: var(--aha-fg);
+  box-shadow: var(--aha-shadow);
+  font: 14px/1.4 system-ui, sans-serif;
+}
+
+.palette[hidden],
+.list[hidden] {
+  display: none;
+}
+
+.input {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--aha-active);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: 16px/1.4 ui-monospace, Consolas, monospace;
+  outline: none;
+}
+
+.list {
+  max-height: 280px;
+  margin-top: 8px;
+  overflow-y: auto;
+}
+
+.row {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.row:hover {
+  background: var(--aha-hover);
+}
+
+.row[aria-selected='true'] {
+  background: var(--aha-hover);
+  box-shadow: inset 3px 0 0 var(--aha-active);
+}
+
+.name {
+  flex: none;
+  font-family: ui-monospace, Consolas, monospace;
+  font-weight: 600;
+}
+
+/* 후보의 프로필 사진 (ui/picture.js). 받기 전에는 twemoji */
+.photo {
+  display: inline-block;
+  width: 1.3em;
+  height: 1.3em;
+  vertical-align: -0.35em;
+}
+
+.photo canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+
+.name .twemoji svg {
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.125em;
+}
+
+/* 인자 후보는 명령어 이름처럼 고정폭이 아니라 보통 글꼴로 보인다 */
+.suggestion .name {
+  font-family: inherit;
+}
+
+.desc {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--aha-sub);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status {
+  margin-top: 8px;
+  padding: 0 2px;
+  color: var(--aha-sub);
+  font-size: 12px;
+}

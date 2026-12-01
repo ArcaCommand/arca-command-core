@@ -1,0 +1,21 @@
+{
+  "name": "arca-command",
+  "version": "0.1.0",
+  "description": "아카라이브 명령어 엔진과 사이트 지식 (아카커맨드)",
+  "author": "LeKAKiD",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:debug": "vite build --mode debug"
+  },
+  "dependencies": {
+    "arca-command-client": "workspace:*"
+  },
+  "devDependencies": {
+    "vite": "^8.3.8",
+    "vite-plugin-monkey": "^8.1.1"
+  }
+}

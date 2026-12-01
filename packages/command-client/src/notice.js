@@ -1,0 +1,178 @@
+import { THEME_CSS } from './theme.js';
+
+/** 아카커맨드 설치 주소: 가장 최근 GitHub Release의 배포본 (아카커맨드 userscript.meta.js의 downloadURL과 같다) */
+export const ARCA_COMMAND_INSTALL_URL = 'https://github.com/ArcaCommand/arca-command-core/releases/latest/download/ArcaCommand.user.js';
+
+/**
+ * 아카커맨드가 없거나 규약 버전이 맞지 않을 때 화면 아래에 띄우는 안내 띠.
+ * Tampermonkey 메뉴(menu.js)는 열어 봐야 보이므로, 왜 아무것도 동작하지 않는지 페이지에서 바로 알린다.
+ *
+ * - 클라이언트 스크립트가 여럿이어도 띠는 하나다: 먼저 띄운 스크립트가 그리고(주인), 다른 스크립트는 띠의 속성에 자기 줄을 더한다.
+ *   페이지 DOM은 스크립트끼리 함께 보므로 속성으로 주고받는다 (data-entries: { 스크립트 이름: { kind, update } } JSON).
+ * - [다시 보지 않기]·닫기는 window 이벤트(NOTICE_EVENT)로 모든 스크립트에 알린다. 다시 보지 않기는 스크립트마다 자기 저장소에 남긴다.
+ * - 아카커맨드가 없으면 사이트 테마를 알 수 없어(client.isDark()) 어느 테마에서나 눈에 띄게 늘 어두운 테마(THEME_CSS의 data-theme="dark" 값)로 그린다.
+ * - 아카커맨드와 이어지면(늦게 떠도) 자기 줄을 빼고, 줄이 없으면 띠를 지운다. 다시 보지 않기도 푼다.
+ * 이 패키지는 GM API를 쓰지 않으므로 저장은 스크립트가 never로 넘긴다.
+ *
+ * @param {ReturnType<typeof import('./index.js').createClient>} client
+ * @param {{
+ *   never: { get: () => boolean, set: (v: boolean) => void },
+ *   signal: AbortSignal,
+ *   waitMs?: number,
+ *   installUrl?: string,
+ * }} options
+ *   never: 다시 보지 않기 값 (스크립트의 GM 저장소). signal: abort되면 자기 줄을 뺀다.
+ *   waitMs: 이만큼 이어지지 않으면 띄운다 (기본 2초, 메뉴와 같다).
+ *   installUrl: [설치하기] 버튼이 여는 아카커맨드 설치 주소 (기본 ARCA_COMMAND_INSTALL_URL, 빈 글자면 버튼을 보이지 않는다)
+ */
+export function setupClientNotice(client, { never, signal, waitMs = 2000, installUrl = ARCA_COMMAND_INSTALL_URL }) {
+  const name = client.info.name;
+  let timer = 0;
+  /** 이 페이지에서 닫았는지 */
+  let closed = false;
+
+  const onNotice = (/** @type {Event} */ e) => {
+    let msg = null;
+    try {
+      msg = JSON.parse(/** @type {CustomEvent} */ (e).detail);
+    } catch {
+      return;
+    }
+    if (msg?.t === 'never') never.set(true);
+    if (msg?.t === 'never' || msg?.t === 'close') closed = true;
+  };
+  window.addEventListener(NOTICE_EVENT, onNotice, { signal });
+
+  /** @param {import('./index.js').Status} status */
+  function update(status) {
+    clearTimeout(timer);
+    if (status === 'ready' || signal.aborted) {
+      setEntry(name, null);
+      // 한 번 이어지면 다시 보지 않기를 푼다: 나중에 아카커맨드를 지우거나 끄면 다시 알린다
+      if (status === 'ready' && never.get()) never.set(false);
+      return;
+    }
+    if (closed || never.get()) return;
+    if (status === 'mismatch') {
+      const m = client.mismatch;
+      setEntry(name, { kind: 'mismatch', update: m && m.host < m.client ? '아카커맨드' : name }, installUrl);
+      return;
+    }
+    timer = setTimeout(() => {
+      if (!signal.aborted && !closed && client.status === 'waiting') setEntry(name, { kind: 'missing' }, installUrl);
+    }, waitMs);
+  }
+
+  update(client.status);
+  client.onStatus(update, signal);
+  signal.addEventListener(
+    'abort',
+    () => {
+      clearTimeout(timer);
+      setEntry(name, null);
+    },
+    { once: true },
+  );
+}
+
+/** 띠의 버튼을 누르면 보내는 window 이벤트. detail: JSON { t: 'never' | 'close' } */
+export const NOTICE_EVENT = 'arca-command:notice';
+/** 띠 호스트에 다는 속성 (스크립트 사이에 함께 본다) */
+const HOST_ATTR = 'data-arca-command-notice';
+
+/** @returns {HTMLElement | null} */
+const findHost = () => document.querySelector(`[${HOST_ATTR}]`);
+
+/** @param {HTMLElement} host @returns {Record<string, { kind: string, update?: string }>} */
+function readEntries(host) {
+  try {
+    const v = JSON.parse(host.getAttribute('data-entries') || '{}');
+    return v && typeof v === 'object' ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * 띠에 이 스크립트의 줄을 넣거나(entry) 뺀다(null). 띠가 없으면 이 스크립트가 주인이 되어 만든다
+ * @param {string} name @param {{ kind: string, update?: string } | null} entry @param {string} [installUrl]
+ */
+function setEntry(name, entry, installUrl) {
+  let host = findHost();
+  if (!host) {
+    if (!entry) return;
+    host = createHost(installUrl);
+  }
+  const entries = readEntries(host);
+  if (entry) entries[name] = entry;
+  else delete entries[name];
+  if (!Object.keys(entries).length) host.remove();
+  else host.setAttribute('data-entries', JSON.stringify(entries));
+}
+
+/** 띠를 만든다. 속성이 바뀌면(다른 스크립트가 줄을 더하면) 다시 그린다 @param {string} [installUrl] */
+function createHost(installUrl) {
+  const host = document.createElement('div');
+  host.setAttribute(HOST_ATTR, '');
+  // 사이트 테마를 알 수 없으므로 늘 어두운 값을 쓴다
+  host.dataset.theme = 'dark';
+  const root = host.attachShadow({ mode: 'open' });
+  root.innerHTML = `<style>${THEME_CSS}${CSS}</style>
+    <div class="bar" role="alert">
+      <div class="lines"></div>
+      <div class="buttons">
+        ${installUrl ? '<button type="button" class="install">설치하기</button>' : ''}
+        <button type="button" class="never">다시 보지 않기</button>
+        <button type="button" class="close" aria-label="닫기" title="이 페이지에서 닫기">✕</button>
+      </div>
+    </div>`;
+  const lines = /** @type {HTMLElement} */ (root.querySelector('.lines'));
+  const render = () => {
+    const entries = Object.entries(readEntries(host));
+    const missing = entries.filter(([, e]) => e.kind !== 'mismatch').map(([n]) => n);
+    const rows = [];
+    if (missing.length) rows.push(`${missing.join('·')}: 아카커맨드 유저스크립트가 있어야 동작합니다. 아카커맨드를 설치하고 켠 뒤 페이지를 새로 고치세요.`);
+    for (const [n, e] of entries) {
+      if (e.kind === 'mismatch') rows.push(`${n}: 아카커맨드와 버전이 맞지 않아 동작하지 않습니다. ${e.update ?? '아카커맨드'}을(를) 업데이트한 뒤 페이지를 새로 고치세요.`);
+    }
+    lines.replaceChildren(
+      ...rows.map((text) => {
+        const p = document.createElement('p');
+        p.textContent = `⚠ ${text}`;
+        return p;
+      }),
+    );
+  };
+  new MutationObserver(render).observe(host, { attributes: true, attributeFilter: ['data-entries'] });
+  const send = (t) => window.dispatchEvent(new CustomEvent(NOTICE_EVENT, { detail: JSON.stringify({ t }) }));
+  root.querySelector('.install')?.addEventListener('click', () => window.open(installUrl, '_blank', 'noopener'));
+  root.querySelector('.never')?.addEventListener('click', () => {
+    send('never');
+    host.remove();
+  });
+  root.querySelector('.close')?.addEventListener('click', () => {
+    send('close');
+    host.remove();
+  });
+  document.body.append(host);
+  return host;
+}
+
+const CSS = `
+.bar {
+  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 2147483647;
+  display: flex; align-items: center; gap: 12px; max-width: min(720px, calc(100vw - 32px)); box-sizing: border-box;
+  padding: 10px 12px 10px 16px; border-radius: 8px; border: 1px solid var(--aha-border);
+  background: var(--aha-bg); color: var(--aha-fg); font: 13px/1.5 system-ui, sans-serif; box-shadow: var(--aha-shadow);
+}
+.lines { flex: 1; min-width: 0; }
+p { margin: 0; }
+p + p { margin-top: 4px; }
+.buttons { display: flex; gap: 6px; flex-shrink: 0; }
+button {
+  font: inherit; color: inherit; cursor: pointer; padding: 3px 10px; border-radius: 5px;
+  border: 1px solid var(--aha-border); background: var(--aha-field);
+}
+button:hover, button:focus-visible { outline: none; border-color: var(--aha-active); background: var(--aha-hover); }
+.close { padding: 3px 8px; }
+`;

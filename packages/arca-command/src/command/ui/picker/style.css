@@ -1,0 +1,344 @@
+/* Shadow DOM 안에만 적용된다. 사이트 CSS와 섞이지 않는다 */
+/* 색 변수·all: initial·color-scheme은 arca-command-client의 THEME_CSS가 앞에 붙는다 */
+:host {
+  --aha-cols: 8;
+}
+
+.picker {
+  position: fixed;
+  z-index: 2147483000;
+  box-sizing: border-box;
+  max-width: calc(100vw - 16px);
+  border: 1px solid var(--aha-border);
+  border-radius: 8px;
+  background: var(--aha-bg);
+  color: var(--aha-fg);
+  box-shadow: var(--aha-shadow-float);
+  font: 13px/1.4 system-ui, sans-serif;
+}
+
+.picker[hidden],
+.search[hidden] {
+  display: none;
+}
+
+.search {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--aha-border);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+
+.search:focus {
+  border-color: var(--aha-active);
+}
+
+.body {
+  overflow-y: auto;
+}
+
+.status {
+  min-height: 1.4em;
+  overflow: hidden;
+  color: var(--aha-sub);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.status b {
+  color: var(--aha-fg);
+  font-weight: 600;
+}
+
+mark {
+  background: none;
+  color: var(--aha-active);
+  font-weight: 700;
+}
+
+/* ---------- 이모지 그림 자리 ----------
+   1개 가운데 · 2개 왼쪽 아래→오른쪽 위 · 3개 같은 대각선 위. 앞의 이모지일수록 위에 겹친다 */
+.gl {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 34px;
+  height: 34px;
+}
+
+.gl > span {
+  position: absolute;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.gl.n1 > span {
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+}
+
+.gl.n2 > span {
+  font-size: 18px;
+}
+
+.gl.n2 > span:nth-child(1) {
+  left: 0;
+  bottom: 0;
+  z-index: 1;
+}
+
+.gl.n2 > span:nth-child(2) {
+  right: 0;
+  top: 0;
+}
+
+.gl.n3 > span {
+  font-size: 13px;
+}
+
+.gl.n3 > span:nth-child(1) {
+  left: 0;
+  bottom: 0;
+  z-index: 2;
+}
+
+.gl.n3 > span:nth-child(2) {
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1;
+}
+
+.gl.n3 > span:nth-child(3) {
+  right: 0;
+  top: 0;
+}
+
+/* 프로필 사진 (ui/picture.js). 이모지보다 조금 크게, 글자 크기를 따르는 동그라미로 그린다 */
+.photo {
+  display: inline-block;
+  width: 1.25em;
+  height: 1.25em;
+}
+
+.photo canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+
+.status .photo {
+  width: 1.1em;
+  height: 1.1em;
+  vertical-align: -0.25em;
+}
+
+/* twemoji 그림 (ui/twemoji.js). 글자 크기를 따른다. 받기 전에는 글자 그대로 보인다 */
+.twemoji svg {
+  display: block;
+  width: 1em;
+  height: 1em;
+}
+
+.status .twemoji {
+  display: inline-block;
+  vertical-align: -0.15em;
+}
+
+.status .twemoji + .twemoji {
+  margin-left: 1px;
+}
+
+/* ---------- 목록 (inline 모드) ---------- */
+.picker[data-layout='list'] {
+  width: 300px;
+  padding: 4px;
+}
+
+.picker[data-layout='list'] .body {
+  max-height: calc(38px * 7);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 38px;
+  padding: 3px 8px 3px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row .gl {
+  width: 32px;
+  height: 32px;
+}
+
+.row .gl.n1 > span {
+  font-size: 20px;
+}
+
+.row .gl.n2 > span {
+  font-size: 17px;
+}
+
+.row:hover {
+  background: var(--aha-hover);
+}
+
+.row.active {
+  background: var(--aha-hover);
+  box-shadow: inset 0 0 0 2px var(--aha-active);
+}
+
+.row .name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.row .detail {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  color: var(--aha-sub);
+  font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.row .chip {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--aha-chip);
+  color: var(--aha-sub);
+  font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.picker[data-layout='list'] .status {
+  margin-top: 4px;
+  padding: 6px 8px 4px;
+  border-top: 1px solid var(--aha-border);
+  font-size: 11px;
+}
+
+/* ---------- 격자 (full 모드) ---------- */
+/* 폭은 격자 + 스크롤바 자리로 정해진다. 스크롤바 폭은 브라우저·OS마다 달라서(Windows 15~17px, 겹침형 0px)
+   고정 폭으로 두면 스크롤바가 격자 자리를 먹어 가로 스크롤이 생긴다 */
+.picker[data-layout='grid'] {
+  width: max-content;
+  padding: 8px;
+}
+
+.picker[data-layout='grid'] .body {
+  max-height: 360px;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+}
+
+/* 후보가 없어도 격자 한 줄만큼의 폭을 지킨다 (스크롤 영역 안에 두어야 스크롤바 자리가 따로 더해진다) */
+.picker[data-layout='grid'] .body::before {
+  content: '';
+  display: block;
+  width: calc(var(--aha-cols) * 52px - 2px);
+}
+
+/* 긴 이름이 피커 폭을 넓히지 않게 한다 (넘치면 말줄임) */
+.picker[data-layout='grid'] .status {
+  contain: inline-size;
+}
+
+.sec {
+  margin: 8px 2px 2px;
+  color: var(--aha-sub);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.sec:first-child {
+  margin-top: 0;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(var(--aha-cols), 50px);
+  gap: 2px;
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 1px;
+  box-sizing: border-box;
+  height: 66px;
+  padding-top: 2px;
+  min-width: 0;
+  padding-right: 1px;
+  padding-left: 1px;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* 칸 아래의 작은 이름. 낱말 단위로 두 줄까지, 넘치면 말줄임 (전체 이름은 상태줄·풍선) */
+.cell .label {
+  display: -webkit-box;
+  max-width: 100%;
+  height: 2.3em;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--aha-sub);
+  font: 10px/1.15 system-ui, sans-serif;
+  text-align: center;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.cell.active .label {
+  color: var(--aha-fg);
+}
+
+.cell:hover {
+  background: var(--aha-hover);
+}
+
+.cell.active {
+  border-color: var(--aha-active);
+  background: var(--aha-hover);
+}
+
+.picker[data-layout='grid'] .status {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--aha-border);
+}

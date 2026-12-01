@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.log
+# 함께 시험할 다른 저장소의 패키지 폴더 (tools/scripts.mjs)
+tools/siblings.local.json
+# 작업 메모
+PROGRESS.md

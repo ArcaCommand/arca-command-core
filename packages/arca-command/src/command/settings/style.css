@@ -1,0 +1,531 @@
+/* 설정 화면. Shadow DOM 안에 들어가므로 사이트 CSS와 섞이지 않는다 */
+/* 색 변수·all: initial·color-scheme은 arca-command-client의 THEME_CSS가 앞에 붙는다 */
+.backdrop {
+  position: fixed;
+  z-index: 2147483000;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 14vh;
+  background: var(--aha-dim);
+  /* 대화상자 안팎 어디서 끌어도 글자가 선택되지 않게 한다 */
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.backdrop[hidden] {
+  display: none;
+}
+
+.dialog {
+  box-sizing: border-box;
+  width: min(680px, calc(100vw - 32px));
+  /* 스크립트 탭 줄만큼 높여, 지금 기능 수(명령어 6 + 의존 모듈 1)가 스크롤 없이 보이게 한다 */
+  height: min(486px, 80vh);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--aha-border);
+  border-radius: 10px;
+  background: var(--aha-bg);
+  color: var(--aha-fg);
+  box-shadow: var(--aha-shadow);
+  font: 14px/1.45 system-ui, sans-serif;
+}
+
+/* ── 머리·꼬리 ── */
+
+.head {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 12px 16px 10px;
+  border-bottom: 1px solid var(--aha-border);
+}
+
+.title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+
+.close {
+  margin-left: auto;
+  padding: 2px 6px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--aha-sub);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--aha-hover);
+  color: var(--aha-fg);
+}
+
+.foot {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--aha-border);
+}
+
+.note {
+  color: var(--aha-sub);
+  font-size: 12px;
+}
+
+button.action,
+button.reset-all,
+button.reset-one {
+  padding: 4px 10px;
+  border: 1px solid var(--aha-border);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+/* 동작 버튼(Feature.actions)이 설정 화면 아래 줄에서 옮겨 와 아래 줄에는 이것만 남는다 */
+.reset-all {
+  margin-left: auto;
+}
+
+/* 왼쪽 목록의 묶음 제목 (명령어·의존 모듈). 누를 수 없는 글자 */
+.group-label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 10px 10px 4px;
+  color: var(--aha-sub);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.group-label:first-child {
+  padding-top: 4px;
+}
+
+.group-count {
+  font-weight: 400;
+}
+
+/* 의존 모듈 상세의 이름 옆 표시 */
+.kind {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--aha-border);
+  border-radius: 4px;
+  color: var(--aha-sub);
+  font-size: 11px;
+}
+
+/* 명령어 상세의 쓰는 모듈 칩. 누르면 그 모듈로 옮겨 간다 */
+.module-chip {
+  padding: 0 8px;
+  border: 1px solid var(--aha-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--aha-fg);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.module-chip:hover,
+.module-chip:focus-visible {
+  border-color: var(--aha-active);
+  background: var(--aha-hover);
+  outline: none;
+}
+
+/* 동작 한 줄: 버튼과 설명. 테두리 상자 안의 여백·구분선은 세부 설정 줄(.option)과 같게 둔다 */
+.action-row {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 10px 12px;
+}
+
+.action-row + .action-row {
+  border-top: 1px solid var(--aha-border);
+}
+
+.action-row .option-desc {
+  flex: 1;
+}
+
+
+button.action:hover:not(:disabled),
+button.reset-all:hover:not(:disabled),
+button.reset-one:hover:not(:disabled) {
+  background: var(--aha-hover);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ── 스크립트 탭: 머리 아래 가로 탭. 고른 탭은 아래 목록 바탕색으로 이어 보인다 ── */
+
+.scripts {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  align-items: flex-end;
+  padding: 0 10px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--aha-border);
+}
+
+.script-tab {
+  flex: none;
+  display: inline-flex;
+  gap: 6px;
+  align-items: baseline;
+  margin-bottom: -1px;
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  color: var(--aha-sub);
+  font: inherit;
+  cursor: pointer;
+}
+
+.script-tab:hover,
+.script-tab:focus-visible {
+  color: var(--aha-fg);
+  outline: none;
+}
+
+.script-tab:focus-visible {
+  background: var(--aha-hover);
+}
+
+.script-tab[aria-selected='true'] {
+  border-color: var(--aha-border);
+  background: var(--aha-side);
+  color: var(--aha-fg);
+  font-weight: 600;
+}
+
+.script-version {
+  color: var(--aha-sub);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+/* ── 본문: 왼쪽 목록 + 오른쪽 상세 ── */
+
+.body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.nav {
+  flex: none;
+  width: 180px;
+  padding: 6px;
+  overflow-y: auto;
+  border-right: 1px solid var(--aha-border);
+  background: var(--aha-side);
+}
+
+.tab {
+  box-sizing: border-box;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  margin: 0 0 2px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tab:hover {
+  background: var(--aha-hover);
+}
+
+.tab[aria-selected='true'] {
+  background: var(--aha-hover);
+  box-shadow: inset 3px 0 0 var(--aha-active);
+  font-weight: 600;
+}
+
+.tab-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.state {
+  flex: none;
+  color: var(--aha-sub);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.state.on {
+  color: var(--aha-on);
+}
+
+.detail {
+  flex: 1;
+  min-width: 0;
+  padding: 14px 18px 18px;
+  overflow-y: auto;
+}
+
+.detail-head {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.detail-title {
+  flex: 1;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.desc {
+  margin: 8px 0 0;
+}
+
+.where {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 4px 0 0;
+  color: var(--aha-sub);
+  font-size: 12px;
+}
+
+.places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 10px 0 0;
+  color: var(--aha-sub);
+  font-size: 12px;
+}
+
+.place {
+  padding: 0 6px;
+  border: 1px solid var(--aha-border);
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.place.on {
+  border-color: var(--aha-on);
+  color: var(--aha-on);
+  font-weight: 600;
+}
+
+.place.off {
+  color: var(--aha-sub);
+  opacity: 0.7;
+}
+
+/* 쓸 수 있는 곳 칩과 헷갈리지 않게 떼어 둔다 */
+.places .badge {
+  margin-left: 8px;
+}
+
+.badge {
+  padding: 0 6px;
+  border: 1px solid var(--aha-border);
+  border-radius: 4px;
+  font-size: 11px;
+}
+
+.section {
+  margin: 18px 0 6px;
+  color: var(--aha-sub);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.options {
+  border: 1px solid var(--aha-border);
+  border-radius: 8px;
+}
+
+.options.off {
+  opacity: 0.55;
+}
+
+.option {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 10px 12px;
+}
+
+.option + .option {
+  border-top: 1px solid var(--aha-border);
+}
+
+.option-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.option-desc {
+  color: var(--aha-sub);
+  font-size: 12px;
+}
+
+.select {
+  flex: none;
+  max-width: 240px;
+  padding: 4px 6px;
+  border: 1px solid var(--aha-border);
+  border-radius: 6px;
+  background: var(--aha-bg);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+
+.hint {
+  margin: 8px 0 0;
+  color: var(--aha-sub);
+  font-size: 12px;
+}
+
+button.reset-one {
+  margin-top: 18px;
+}
+
+/* ── 스위치 (체크 상자) ── */
+
+.switch {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.switch input {
+  position: absolute;
+  width: 36px;
+  height: 20px;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.track {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--aha-track);
+  transition: background 0.15s;
+}
+
+.track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 30%);
+  transition: transform 0.15s;
+}
+
+.switch input:checked + .track {
+  background: var(--aha-active);
+}
+
+.switch input:checked + .track::after {
+  transform: translateX(16px);
+}
+
+.switch input:disabled + .track {
+  opacity: 0.6;
+}
+
+.switch:has(input:disabled) {
+  cursor: default;
+}
+
+.switch input:focus-visible + .track {
+  outline: 2px solid var(--aha-active);
+  outline-offset: 2px;
+}
+
+.switch-label {
+  font-size: 13px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--aha-active);
+  outline-offset: 1px;
+}
+
+/* 좁은 화면: 목록을 위로 올리고 가로로 늘어놓는다 */
+@media (max-width: 520px) {
+  .dialog {
+    height: min(560px, 86vh);
+  }
+
+  .body {
+    flex-direction: column;
+  }
+
+  .nav {
+    display: flex;
+    gap: 4px;
+    width: auto;
+    overflow-x: auto;
+    border-right: none;
+    border-bottom: 1px solid var(--aha-border);
+  }
+
+  .tab {
+    flex: none;
+    width: auto;
+    margin: 0;
+  }
+
+  .group-label {
+    flex: none;
+    padding: 0 2px 0 6px;
+  }
+}

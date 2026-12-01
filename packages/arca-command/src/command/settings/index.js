@@ -1,0 +1,127 @@
+import { registerCommand } from '../registry.js';
+import { SettingsPanel } from './panel.js';
+
+/**
+ * 설정 화면. 명령어 엔진을 쓰는 스크립트마다 registerSettings로 설정 묶음(탭 하나)을 등록하면,
+ * 위에 스크립트 탭, 왼쪽에 명령어·의존 모듈 묶음 목록, 오른쪽에 켜기/끄기·세부 설정·동작을 그린다.
+ *
+ * 화면은 그리기만 하고 값을 저장하지 않는다. 값 읽기·바꾸기·기본값으로 돌리기·동작 실행은 등록한 스크립트의 함수를 부른다
+ * (GM 저장소는 스크립트마다 따로라서, 한 스크립트가 다른 스크립트의 값을 읽거나 쓸 수 없기 때문이다).
+ * 그래서 규격(SettingsItem)은 함수가 아닌 값만 담는다.
+ *
+ * @typedef {import('../registry.js').Place} Place
+ *
+ * @typedef {object} SettingsScript  스크립트 하나의 설정 묶음
+ * @property {string} id
+ * @property {string} name           탭에 보일 이름
+ * @property {string} version
+ * @property {SettingsItem[]} items  목록에 보일 기능 (이 순서대로, 명령어·의존 모듈 묶음 안에서)
+ * @property {Partial<Record<Place, { label: string, title: string }>>} [placeLabels]
+ *   쓸 수 있는 곳의 이름과 풀이 (없으면 엔진의 기본 이름)
+ * @property {() => SettingsState} read  지금 값
+ * @property {(id: string, enabled: boolean) => void | Promise<void>} setEnabled
+ * @property {(id: string, key: string, value: unknown) => void | Promise<void>} setOption
+ * @property {(id?: string) => void | Promise<void>} reset  바꾼 값을 지워 기본값으로. id가 없으면 그 스크립트 모두
+ * @property {(id: string, key: string) => Promise<string | void>} runAction  동작 버튼. 돌려준 글자를 안내에 보인다
+ *
+ * @typedef {object} SettingsItem  기능 하나
+ * @property {string} id
+ * @property {string} name
+ * @property {string} [description]
+ * @property {boolean} [library]     의존 모듈인지 (스스로 켜고 끄지 않는다. `의존 모듈` 묶음에 보인다)
+ * @property {Place[]} [places]      명령어면 쓸 수 있는 곳
+ * @property {string} [pagesText]    명령어가 아니면 적용 화면 (예: '글쓰기 · 글 수정')
+ * @property {boolean} [here]        지금 화면에서 쓰는지. false면 `이 화면에서는 안 씀`
+ * @property {string[]} [requires]   쓰는 의존 모듈 id
+ * @property {SettingOption[]} [options]
+ * @property {{ key: string, label: string, description?: string, busyText?: string }[]} [actions]
+ *
+ * @typedef {object} SettingOption  세부 설정 하나
+ * @property {string} key
+ * @property {string} label
+ * @property {string} [description]
+ * @property {'toggle' | 'select'} type
+ * @property {{ value: string, label: string }[]} [choices]  select의 선택지
+ *
+ * @typedef {object} SettingsState
+ * @property {Record<string, boolean>} enabled                켜져 있는지
+ * @property {Record<string, Record<string, unknown>>} options 세부 설정 값
+ * @property {Record<string, boolean>} custom                 기본값과 다르게 바꾼 값이 있는지
+ */
+
+/** @type {SettingsScript[]} */
+const scripts = [];
+/** @type {SettingsPanel | null} */
+let panel = null;
+
+/**
+ * 스크립트의 설정 묶음을 등록한다. 등록한 순서대로 탭이 놓인다
+ * @param {SettingsScript} script
+ * @param {AbortSignal} signal abort되면 뺀다
+ */
+export function registerSettings(script, signal) {
+  if (signal.aborted) return;
+  // 탭은 이름순으로 둔다 (스크립트가 이어지는 순서는 뜨는 순서에 따라 바뀐다)
+  scripts.push(script);
+  scripts.sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  panel?.refresh();
+  signal.addEventListener(
+    'abort',
+    () => {
+      const i = scripts.indexOf(script);
+      if (i >= 0) scripts.splice(i, 1);
+      panel?.refresh();
+    },
+    { once: true },
+  );
+}
+
+/** 열려 있는 설정 화면을 지금 값으로 다시 그린다 (스크립트의 값이 화면 밖에서 바뀌었을 때) */
+export function refreshSettings() {
+  panel?.refresh();
+}
+
+/**
+ * 설정 화면을 연다 (스크립트의 메뉴 등에서). 등록한 스크립트가 없으면 열지 않는다
+ * @param {string} [scriptId] 이 스크립트의 탭을 연다 (없거나 모르는 id면 보던 탭)
+ */
+export function openSettings(scriptId) {
+  if (!scripts.length) return;
+  panel ??= new SettingsPanel(scripts);
+  panel.open(scriptId);
+}
+
+/**
+ * 설정 화면과 `/settings`(`/설정`) 명령어를 둔다. startCommands가 부른다.
+ * 입력 칸에서는 명령어 글자를 지우고 연다. 글쓰기 화면에서는 포커스가 늘 본문에 있어 명령어 입력창을 열기 어렵기 때문이다.
+ * 설정 화면을 닫으면 포커스가 연 자리(명령어를 친 자리)로 돌아온다
+ * @param {AbortSignal} signal
+ */
+export function setupSettings(signal) {
+  registerCommand(
+    {
+      name: 'settings',
+      aliases: ['설정'],
+      places: ['body', 'comment', 'palette'],
+      description: '설정 열기',
+      paletteDescription: '스크립트 기능 켜기·끄기 (/설정)',
+      glyph: '⚙️',
+      usage: 'Enter 설정 열기',
+      noArgs: true,
+      enter(ctx) {
+        ctx.remove();
+        openSettings();
+      },
+      run: () => openSettings(),
+    },
+    signal,
+  );
+  signal.addEventListener(
+    'abort',
+    () => {
+      panel?.destroy();
+      panel = null;
+    },
+    { once: true },
+  );
+}

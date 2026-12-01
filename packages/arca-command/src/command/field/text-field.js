@@ -1,0 +1,247 @@
+import { deepActiveElement } from '../../platform/dom.js';
+import { getConfig } from '../config.js';
+
+/**
+ * 명령어를 그 자리에서 바로 실행하는 입력 칸을 다룬다. 어느 칸인지는 startCommands()의 richFields·plainFields로 받는다.
+ *
+ * 두 종류는 구조가 다르다.
+ * - rich 칸(contenteditable, 예: 글쓰기 본문): 위치는 커서가 있는 텍스트 노드 안의 글자 위치다.
+ * - plain 칸(textarea, 예: 댓글창): 위치는 value 안의 글자 위치다.
+ * 기능은 둘을 구분하지 않고 readCaret()이 돌려주는 Spot으로 글자를 읽고 바꾼다.
+ */
+
+const richSelector = () => getConfig().richFields.join(', ');
+const plainSelector = () => getConfig().plainFields.join(', ');
+
+/** 명령어를 바로 실행하는 입력 칸인지 */
+export function isCommandField(el) {
+  const selector = [...getConfig().richFields, ...getConfig().plainFields].join(', ');
+  return !!selector && el instanceof Element && !!el.closest(selector);
+}
+
+/**
+ * 커서 위치. 글자를 바꾸면 위치가 어긋날 수 있으므로 쓰기 전에 text()로 그 자리 글자를 다시 확인한다.
+ * @typedef {object} Spot
+ * @property {HTMLElement} field   입력 칸 (포커스를 돌려줄 요소)
+ * @property {Node} node           글자가 들어 있는 노드 (본문은 텍스트 노드, 댓글창은 textarea)
+ * @property {string} before       커서 앞 글자 (본문은 커서가 있는 텍스트 노드 안만)
+ * @property {number} caret        커서 위치 (before.length)
+ * @property {(other: Spot | null) => boolean} same  같은 텍스트 노드·입력창인지
+ * @property {(start: number, end: number) => string | null} text  지금 그 범위의 글자. 노드가 사라졌으면 null
+ * @property {(start: number, end: number) => DOMRect} rect        그 범위의 화면 위치
+ * @property {boolean} rich        HTML을 넣을 수 있는 칸인지 (rich 칸은 true, plain 칸은 false)
+ * @property {(start: number, end: number, text: string) => void} replace  범위를 바꾼다 (실행 취소 가능)
+ * @property {(start: number, end: number, content: { html: string, text: string }) => void} replaceRich
+ *   범위를 바꾼다. HTML을 넣을 수 있는 칸(본문)에는 html을, 아닌 칸(댓글창)에는 text를 넣는다
+ * @property {(start: number, end: number) => void} remove  범위를 지우고 커서를 그 자리에 둔다 (실행 취소 가능).
+ *   본문에서 그 줄이 비면 에디터가 빈 줄에 두는 `<br>`을 되살려 이어 쓰거나 붙여넣을 수 있게 한다
+ * @property {(text: string) => void} insert  지금 커서 자리에 넣는다
+ * @property {(pos: number) => void} setCaret 포커스를 돌려주고 커서를 옮긴다
+ */
+
+/** 지금 커서가 있는 명령어 입력 칸의 위치. 선택 영역이 있거나 칸 밖이면 null @returns {Spot | null} */
+export function readCaret() {
+  const active = deepActiveElement();
+  const plain = plainSelector();
+  if (plain && active instanceof HTMLTextAreaElement && active.matches(plain)) {
+    if (active.selectionStart !== active.selectionEnd) return null;
+    return textareaSpot(active);
+  }
+  const rich = richSelector();
+  if (!rich) return null;
+  const sel = getSelection();
+  if (!sel || !sel.rangeCount || !sel.isCollapsed) return null;
+  const node = sel.focusNode;
+  if (!node || node.nodeType !== Node.TEXT_NODE) return null;
+  const editor = node.parentElement?.closest(rich);
+  if (!editor) return null;
+  return richSpot(/** @type {HTMLElement} */ (editor), /** @type {Text} */ (node), sel.focusOffset);
+}
+
+/** @returns {Spot} */
+function richSpot(editor, node, offset) {
+  const range = (start, end) => {
+    const r = document.createRange();
+    r.setStart(node, start);
+    r.setEnd(node, end);
+    return r;
+  };
+  const select = (start, end) => {
+    const sel = getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range(start, end));
+  };
+  return {
+    field: editor,
+    rich: true,
+    before: node.data.slice(0, offset),
+    caret: offset,
+    node,
+    same: (o) => !!o && o.node === node,
+    text: (start, end) => (node.isConnected && end <= node.length ? node.data.slice(start, end) : null),
+    rect: (start, end) => range(start, end).getBoundingClientRect(),
+    replace(start, end, text) {
+      editor.focus();
+      select(start, end);
+      insertText(editor, text);
+    },
+    replaceRich(start, end, { html }) {
+      editor.focus();
+      select(start, end);
+      insertHtml(editor, html);
+    },
+    remove(start, end) {
+      editor.focus();
+      const block = node.parentElement;
+      select(start, end);
+      insertText(editor, '');
+      // 명령어만 있던 줄을 지우면 브라우저가 커서를 다음 줄 첫머리로 옮기고 줄은 `<p></p>`로 비어 남는다.
+      // 그 줄에 이어 쓰거나 붙여넣을 수 없으므로 `<br>`을 되살리고 그 앞에 커서를 둔다
+      const r = document.createRange();
+      if (block && block !== editor && block.isConnected && !block.textContent && !block.querySelector('img, br')) {
+        const br = document.createElement('br');
+        block.append(br);
+        r.setStartBefore(br);
+      } else if (node.isConnected) {
+        r.setStart(node, Math.min(start, node.length));
+      } else {
+        return;
+      }
+      r.collapse(true);
+      const sel = getSelection();
+      sel.removeAllRanges();
+      sel.addRange(r);
+    },
+    insert(text) {
+      editor.focus();
+      insertText(editor, text);
+    },
+    setCaret(pos) {
+      editor.focus();
+      if (node.isConnected && pos <= node.length) select(pos, pos);
+    },
+  };
+}
+
+/** @param {HTMLTextAreaElement} ta @returns {Spot} */
+function textareaSpot(ta) {
+  const caret = ta.selectionStart;
+  return {
+    field: ta,
+    rich: false,
+    before: ta.value.slice(0, caret),
+    caret,
+    node: ta,
+    same: (o) => !!o && o.node === ta,
+    text: (start, end) => (ta.isConnected && end <= ta.value.length ? ta.value.slice(start, end) : null),
+    rect: (start, end) => textareaRect(ta, start, end),
+    replace(start, end, text) {
+      ta.focus();
+      ta.setSelectionRange(start, end);
+      insertText(ta, text);
+    },
+    replaceRich(start, end, { text }) {
+      ta.focus();
+      ta.setSelectionRange(start, end);
+      insertText(ta, text);
+    },
+    remove(start, end) {
+      ta.focus();
+      ta.setSelectionRange(start, end);
+      insertText(ta, '');
+    },
+    insert(text) {
+      ta.focus();
+      insertText(ta, text);
+    },
+    setCaret(pos) {
+      ta.focus();
+      ta.setSelectionRange(pos, pos);
+    },
+  };
+}
+
+/** 지금 선택 영역을 text로 바꾼다. 실행 취소(Ctrl+Z)와 사이트의 입력 처리가 유지되도록 insertText를 쓴다 */
+function insertText(field, text) {
+  if (document.execCommand('insertText', false, text)) return;
+  // execCommand가 막힌 환경을 위한 대체 경로
+  if (field instanceof HTMLTextAreaElement) {
+    field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end');
+  } else {
+    const sel = getSelection();
+    const range = sel.getRangeAt(0);
+    range.deleteContents();
+    const node = document.createTextNode(text);
+    range.insertNode(node);
+    range.setStartAfter(node);
+    range.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+  field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
+}
+
+/** 본문(contenteditable)의 지금 선택 영역을 html로 바꾼다. 실행 취소가 되도록 insertHTML을 쓴다 */
+function insertHtml(editor, html) {
+  if (document.execCommand('insertHTML', false, html)) return;
+  // execCommand가 막힌 환경을 위한 대체 경로
+  const sel = getSelection();
+  const range = sel.getRangeAt(0);
+  range.deleteContents();
+  const frag = range.createContextualFragment(html);
+  const last = frag.lastChild;
+  range.insertNode(frag);
+  if (last) range.setStartAfter(last);
+  range.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(range);
+  editor.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertHTML' }));
+}
+
+/** 거울 요소에 옮겨 적을 textarea 스타일 (글자가 놓이는 위치에 영향을 주는 것) */
+const MIRROR_PROPS = [
+  'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'borderStyle',
+  'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
+  'fontStyle', 'fontVariant', 'fontWeight', 'fontStretch', 'fontSize', 'fontFamily', 'lineHeight',
+  'letterSpacing', 'wordSpacing', 'textAlign', 'textIndent', 'textTransform', 'tabSize', 'direction',
+];
+
+/**
+ * textarea 안 글자 범위의 화면 위치. textarea는 글자별 위치를 알려 주지 않으므로
+ * 같은 스타일의 보이지 않는 div에 글자를 옮겨 적고 그 안의 위치를 잰다
+ * @param {HTMLTextAreaElement} ta
+ */
+function textareaRect(ta, start, end) {
+  const cs = getComputedStyle(ta);
+  const mirror = document.createElement('div');
+  const ms = mirror.style;
+  for (const p of MIRROR_PROPS) ms[p] = cs[p];
+  Object.assign(ms, {
+    position: 'absolute',
+    visibility: 'hidden',
+    top: '0',
+    left: '-9999px',
+    whiteSpace: 'pre-wrap',
+    overflowWrap: 'break-word',
+    overflow: 'hidden',
+    height: 'auto',
+  });
+  // clientWidth는 스크롤바를 뺀 폭이다. 스크롤바가 있으면 글자가 놓이는 폭이 그만큼 줄어든다
+  ms.boxSizing = 'border-box';
+  ms.width = `${ta.clientWidth + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth)}px`;
+  const value = ta.value;
+  mirror.textContent = value.slice(0, start);
+  const mark = document.createElement('span');
+  // 빈 범위도 높이를 갖게 한다
+  mark.textContent = value.slice(start, end) || '​';
+  mirror.append(mark);
+  document.body.append(mirror);
+  const m = mirror.getBoundingClientRect();
+  const k = mark.getBoundingClientRect();
+  mirror.remove();
+
+  const t = ta.getBoundingClientRect();
+  const x = t.left + (k.left - m.left) - ta.scrollLeft;
+  const y = t.top + (k.top - m.top) - ta.scrollTop;
+  return new DOMRect(x, y, k.width, k.height);
+}

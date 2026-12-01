@@ -1,0 +1,21 @@
+{
+  "name": "arca-command-test",
+  "version": "0.1.0",
+  "description": "아카커맨드 시험용 클라이언트 스크립트 (배포하지 않는다)",
+  "author": "LeKAKiD",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:b": "vite --config vite.config.b.js",
+    "build:debug": "vite build --mode debug && vite build --mode debug --config vite.config.b.js"
+  },
+  "dependencies": {
+    "arca-command-client": "workspace:*"
+  },
+  "devDependencies": {
+    "vite": "^8.3.8",
+    "vite-plugin-monkey": "^8.1.1"
+  }
+}
