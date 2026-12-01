@@ -1,6 +1,6 @@
 {
   "name": "arca-command-client",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "아카커맨드에 명령어·설정 탭을 등록하는 클라이언트 (스크립트 사이 메시지 규약)",
   "author": "LeKAKiD",
   "license": "MIT",
