@@ -46,7 +46,7 @@ pnpm workspace 하나에 배포하는 유저스크립트 하나, 클라이언트
 
 | 패키지 | 결과 | 맡는 것 |
 | --- | --- | --- |
-| `packages/command-client` (`arca-command-client`) | 패키지 | 아카커맨드에 명령어·설정 탭을 등록하는 클라이언트와 메시지 규약, 공용 화면 색(`THEME_CSS`). 다른 저장소의 스크립트와 서드파티가 받아 쓴다 |
+| `packages/arca-command-client` (`arca-command-client`) | 패키지 | 아카커맨드에 명령어·설정 탭을 등록하는 클라이언트와 메시지 규약, 공용 화면 색(`THEME_CSS`). 다른 저장소의 스크립트와 서드파티가 받아 쓴다 |
 | `packages/arca-command` | 아카커맨드 `ArcaCommand.user.js` | 명령어 엔진·설정 화면·아카라이브 지식·알림 |
 | `packages/test-client` (`arca-command-test`) | 시험 스크립트 둘 (배포하지 않음) | `arca-command-client`의 기능을 모두 쓰는 시험 클라이언트. 같은 코드로 A(`아카커맨드 시험`, 모든 기능)와 B(`아카커맨드 시험 B`, 여러 스크립트 시험)를 띄운다("시험 클라이언트") |
 
@@ -57,7 +57,7 @@ pnpm workspace 하나에 배포하는 유저스크립트 하나, 클라이언트
 
 ```
 packages/
-├─ command-client/src/   # arca-command-client. 이 패키지 밖은 import하지 않는다 (platform/도 쓰지 않는다)
+├─ arca-command-client/src/ # arca-command-client. 이 패키지 밖은 import하지 않는다 (platform/도 쓰지 않는다)
 │  ├─ index.js          # createClient(info, { gate }) → { ready, status·onStatus·mismatch, supports, page, isDark, hostAttribute, registerCommand, registerSettings, openSettings, toast, upload, insertHtml, saveUndo }, 규격 타입
 │  ├─ menu.js           # setupClientMenu: Tampermonkey 메뉴를 연결 상태에 따라 `설정`·`⚠ 아카커맨드 필요`·`⚠ 아카커맨드 버전이 맞지 않음`으로
 │  ├─ notice.js         # setupClientNotice: 아카커맨드가 없거나 버전이 맞지 않을 때 화면 아래 안내 띠 (스크립트가 여럿이어도 하나)
@@ -133,7 +133,7 @@ tools/                  # 시험 도구 ("브라우저 시험"). scripts.mjs: �
 - 메시지 모양을 하위 호환되지 않게 바꾸면 `PROTOCOL`을 올린다. 메시지 종류·필드를 더하는 것은 하위 호환으로 한다(모르는 메시지는 무시된다).
   - `PROTOCOL`이 다르면 잇지 않고 양쪽이 안내한다: 아카커맨드는 `onMismatch`(알림), 클라이언트는 `status: 'mismatch'`(`setupClientMenu`의 메뉴). 클라이언트는 다른 버전의 `ready`를 받으면 `hello`로 자기 버전을 알린다.
   - 하위 호환으로 더한 호스트 기능은 `ready`의 `services`(이름 목록)로 가린다. 클라이언트는 목록에 없는 기능을 보내지 않고(`call`은 거절하고 처음 한 번 알림, `fire`는 버림), 기능은 `client.supports(이름)`로 미리 볼 수 있다. `services`가 없는 옛 아카커맨드는 모두 있는 것으로 본다.
-- 호스트 기능을 더할 때는 아카커맨드 `host.js`의 `services`와 `packages/command-client/src/index.js`의 클라이언트 메서드를 함께 더한다(이름이 같아야 `supports`가 맞는다). 응답이 필요 없는 알림류는 아카커맨드가 없을 때 버린다(`fire`).
+- 호스트 기능을 더할 때는 아카커맨드 `host.js`의 `services`와 `packages/arca-command-client/src/index.js`의 클라이언트 메서드를 함께 더한다(이름이 같아야 `supports`가 맞는다). 응답이 필요 없는 알림류는 아카커맨드가 없을 때 버린다(`fire`).
 - 클라이언트 스크립트는 Tampermonkey 메뉴를 직접 달지 않고 `setupClientMenu(client, { register: GM_registerMenuCommand, unregister: GM_unregisterMenuCommand, signal })`를 쓴다.
 - 아카커맨드가 없거나 규약 버전이 맞지 않을 때의 화면 안내는 `setupClientNotice(client, { never, signal, installUrl? })`로 띄운다(`never`: 다시 보지 않기 값을 스크립트의 GM 저장소에). 띠는 페이지에 하나만 두고 스크립트끼리 띠의 `data-entries` 속성과 `arca-command:notice` 이벤트로 주고받는다. [설치하기]가 여는 주소(`installUrl`)는 기본이 `ARCA_COMMAND_INSTALL_URL`(최신 Release의 `ArcaCommand.user.js`)이다. `userscript.meta.js`의 `RELEASE`와 같은 주소이므로 바꾸면 함께 고친다.
 - 페이지 스크립트도 같은 이벤트를 보낼 수 있다. 서드파티 등록을 받는 것이 목적이라 막지 않으므로, 메시지로 받는 값은 믿지 말고 모양을 확인해 쓴다.
@@ -155,7 +155,7 @@ tools/                  # 시험 도구 ("브라우저 시험"). scripts.mjs: �
 
 ### 명령어 등록
 
-다른 스크립트는 명령어를 기능의 `run()`에서 `client.registerCommand(정의, signal)`로 **한 번** 등록한다(엔진 안 명령어 `/settings`는 `command/index.js`의 `registerCommand`). 기능이 실행되는 페이지에서만 등록되므로 그 페이지에서만 보인다. 정의 규격(`CommandDef`)은 `arca-command-client`(`packages/command-client/src/index.js`)에 있고, 엔진 쪽 규격(아카커맨드 `command/registry.js`)과 같다.
+다른 스크립트는 명령어를 기능의 `run()`에서 `client.registerCommand(정의, signal)`로 **한 번** 등록한다(엔진 안 명령어 `/settings`는 `command/index.js`의 `registerCommand`). 기능이 실행되는 페이지에서만 등록되므로 그 페이지에서만 보인다. 정의 규격(`CommandDef`)은 `arca-command-client`(`packages/arca-command-client/src/index.js`)에 있고, 엔진 쪽 규격(아카커맨드 `command/registry.js`)과 같다.
 
 - 정의의 함수(`suggest`·`enter`·`pick`·`run`·`picture`)는 기능 쪽에 남고 아카커맨드가 메시지로 부른다(`command/bridge.js`). 그래서 **후보(`Candidate`)·`value`·결과는 JSON으로 옮길 수 있는 값**만 쓴다(함수·DOM·Map 금지, `value`를 견줄 때도 같은 객체라고 기대하지 않는다). `suggest`는 Promise를 돌려줘도 된다.
 
@@ -190,7 +190,7 @@ tools/                  # 시험 도구 ("브라우저 시험"). scripts.mjs: �
 
 ### 색·글꼴
 
-- 색은 `--aha-*` 변수로만 쓴다. 변수의 밝은 값·어두운 값은 **`arca-command-client`의 `THEME_CSS`(`packages/command-client/src/theme.js`) 한 곳에만** 두고, 화면은 Shadow DOM 스타일 맨 앞에 붙인다(`<style>${THEME_CSS}${css}</style>`. 아카커맨드는 `arca-command-client/theme`에서, 기능 쪽은 `arca-command-client`에서 가져온다). 화면 CSS의 `:host`에는 색 변수·`all`·`color-scheme`을 다시 쓰지 않고, 색이 아닌 값(피커의 `--aha-cols` 등)만 둔다. 호스트의 `data-theme`은 **열 때마다** 정한다: 기능의 화면은 `client.isDark()`, 아카커맨드의 화면은 `isDarkPage()`(`site/theme.js`). 열려 있는 동안의 변경은 아카커맨드(`host.js`)가 부른 `followSiteTheme()`이 공개 속성(`data-arca-command`)이 달린 호스트를 모두 찾아 바꾸므로, 호스트에는 반드시 이 속성을 단다(기능은 `client.hostAttribute`로 단다. 화면이 따로 감시하지 않는다). 명령어 엔진의 화면은 엔진의 `createHost`·`applyHostTheme`(`command/config.js`)로 같은 일을 하고, 속성 이름과 `isDark`는 `host.js`가 `startCommands`로 넘긴다.
+- 색은 `--aha-*` 변수로만 쓴다. 변수의 밝은 값·어두운 값은 **`arca-command-client`의 `THEME_CSS`(`packages/arca-command-client/src/theme.js`) 한 곳에만** 두고, 화면은 Shadow DOM 스타일 맨 앞에 붙인다(`<style>${THEME_CSS}${css}</style>`. 아카커맨드는 `arca-command-client/theme`에서, 기능 쪽은 `arca-command-client`에서 가져온다). 화면 CSS의 `:host`에는 색 변수·`all`·`color-scheme`을 다시 쓰지 않고, 색이 아닌 값(피커의 `--aha-cols` 등)만 둔다. 호스트의 `data-theme`은 **열 때마다** 정한다: 기능의 화면은 `client.isDark()`, 아카커맨드의 화면은 `isDarkPage()`(`site/theme.js`). 열려 있는 동안의 변경은 아카커맨드(`host.js`)가 부른 `followSiteTheme()`이 공개 속성(`data-arca-command`)이 달린 호스트를 모두 찾아 바꾸므로, 호스트에는 반드시 이 속성을 단다(기능은 `client.hostAttribute`로 단다. 화면이 따로 감시하지 않는다). 명령어 엔진의 화면은 엔진의 `createHost`·`applyHostTheme`(`command/config.js`)로 같은 일을 하고, 속성 이름과 `isDark`는 `host.js`가 `startCommands`로 넘긴다.
 - 그래서 이름이 같은 변수는 어느 스크립트의 화면에서나 같은 값이다. 쓰임이 다르면 값을 바꾸지 말고 변수를 나눈다(예: 대화상자 `--aha-shadow`, 떠 있는 목록 `--aha-shadow-float`).
 
   | 변수 | 쓰는 곳 |
