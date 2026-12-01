@@ -58,17 +58,19 @@ pnpm workspace 하나에 배포하는 유저스크립트 하나, 클라이언트
 ```
 packages/
 ├─ arca-command-client/src/ # arca-command-client. 이 패키지 밖은 import하지 않는다 (platform/도 쓰지 않는다)
-│  ├─ index.js          # createClient(info, { gate }) → { ready, status·onStatus·mismatch, supports, page, isDark, hostAttribute, registerCommand, registerSettings, openSettings, toast, upload, insertHtml, saveUndo }, 규격 타입
+│  ├─ index.js          # createClient(info, { gate }) → { ready, status·onStatus·mismatch, supports, page, isDark, hostAttribute, registerCommand, registerSettings, openSettings, toast, upload, insertHtml, saveUndo, provide, use }, 규격 타입
 │  ├─ menu.js           # setupClientMenu: Tampermonkey 메뉴를 연결 상태에 따라 `설정`·`⚠ 아카커맨드 필요`·`⚠ 아카커맨드 버전이 맞지 않음`으로
 │  ├─ notice.js         # setupClientNotice: 아카커맨드가 없거나 버전이 맞지 않을 때 화면 아래 안내 띠 (스크립트가 여럿이어도 하나)
 │  ├─ theme.js          # THEME_CSS (arca-command-client/theme): 모든 화면이 함께 쓰는 색 변수와 all: initial·color-scheme
-│  └─ protocol.js       # 메시지 규약 (arca-command-client/protocol): 이벤트 이름·메시지 종류·규약 버전, 파일 싣기(toWire·fromWire), PAGE
+│  └─ protocol.js       # 메시지 규약 (arca-command-client/protocol): 이벤트 이름·메시지 종류·규약 버전, 파일 싣기(toWire·fromWire), PAGE, 라이브러리 이름·버전 비교(serviceScript·satisfies)
 ├─ arca-command-core/src/ # 아카커맨드
 │  ├─ main.js           # 진입점: startHost, HMR
 │  ├─ host.js           # 페이지 판별, startCommands(아카라이브 입력 칸·테마·호스트 속성, 다른 스크립트에 줄 info·services), 테마 감시, Tampermonkey 메뉴 `설정`
 │  ├─ command/          # 명령어 엔진. 사이트·홀로라이브·멤버를 모르고 platform/과 arca-command-client/protocol만 import한다. 밖(host.js)에서는 index.js만 쓴다
 │  │  ├─ index.js       # 입구: startCommands(→ themeChanged), registerCommand·registerSettings·openSettings(엔진 안 `/settings`·메뉴용), fromWire, 규격 타입
-│  │  ├─ bridge.js      # 다른 스크립트와 잇는 다리: 받은 명령어·설정 탭을 대리 정의로 등록하고 콜백은 메시지로 부른다. 클라이언트가 부르는 기능은 services로
+│  │  ├─ bridge.js      # 다른 스크립트와 잇는 다리: 받은 명령어·설정 탭을 대리 정의로 등록하고 콜백은 메시지로 부른다. 클라이언트가 부르는 기능은 services로.
+│  │  │                 #   라이브러리(provide·use) 중개: 이름 주인·상태·버전·부르기를 넘기고 돌려준다
+│  │  ├─ library-notice.js # 필요한 라이브러리가 없거나 버전이 맞지 않을 때의 안내 띠 (아카커맨드가 그린다)
 │  │  ├─ config.js      # startCommands로 받은 설정 (richFields·plainFields·isDark·hostAttribute), 화면 호스트 만들기(createHost·applyHostTheme)
 │  │  ├─ registry.js    # 명령어 등록부 (registerCommand → { refresh }), 명령어 규격(CommandDef: places·suggest·enter·pick·run)
 │  │  ├─ command-line.js # 명령어 줄 읽기: 플래그·인자 파서 (parseArgs), 입력 칸의 `/이름 [플래그] 인자` 읽기 (readFieldCommand), 옵션 줄 내용 (flagLine)
@@ -84,7 +86,7 @@ packages/
 │  │     ├─ flag-line.js # 옵션 줄: 목록과 상태줄 사이에 명령어 옵션(플래그)을 칩으로 (내용은 command-line.js의 flagLine)
 │  │     ├─ picture.js  # 후보 그림: 후보의 picture 키로 명령어의 picture(key)에서 그림(Blob)을 받아 동그란 canvas로 (받기 전에는 twemoji)
 │  │     └─ twemoji.js  # 이모지 → 인라인 SVG (twemoji). CSP 때문에 <img>를 쓰지 않는다
-│  ├─ platform/         # log·dom·ime-keys·http·local-cache·debug-gate
+│  ├─ platform/         # log·dom·ime-keys·http·local-cache·debug-gate·storage
 │  ├─ site/             # 아카라이브에 대한 지식. 사이트가 바뀌면 여기를 고친다
 │  │  ├─ page.js        # 페이지 종류 판별
 │  │  ├─ theme.js       # 사이트 어두운 테마 판별 (isDarkPage), 화면 호스트 속성(HOST_ATTRIBUTE = 공개 규약 data-arca-command), 열린 화면 테마 따라가기 (followSiteTheme)
@@ -137,6 +139,15 @@ tools/                  # 시험 도구 ("브라우저 시험"). scripts.mjs: �
 - 클라이언트 스크립트는 Tampermonkey 메뉴를 직접 달지 않고 `setupClientMenu(client, { register: GM_registerMenuCommand, unregister: GM_unregisterMenuCommand, signal })`를 쓴다.
 - 아카커맨드가 없거나 규약 버전이 맞지 않을 때의 화면 안내는 `setupClientNotice(client, { never, signal, installUrl? })`로 띄운다(`never`: 다시 보지 않기 값을 스크립트의 GM 저장소에). 띠는 페이지에 하나만 두고 스크립트끼리 띠의 `data-entries` 속성과 `arca-command:notice` 이벤트로 주고받는다. [설치하기]가 여는 주소(`installUrl`)는 기본이 `ARCA_COMMAND_INSTALL_URL`(최신 Release의 `ArcaCommand.user.js`)이다. `userscript.meta.js`의 `RELEASE`와 같은 주소이므로 바꾸면 함께 고친다.
 - 페이지 스크립트도 같은 이벤트를 보낼 수 있다. 서드파티 등록을 받는 것이 목적이라 막지 않으므로, 메시지로 받는 값은 믿지 말고 모양을 확인해 쓴다.
+
+#### 라이브러리 (스크립트끼리 주고받는 서비스)
+
+- 클라이언트끼리 바로 이벤트를 주고받지 않는다. 제공(`provide`)·받아 보기(`use`)·부르기(`invoke`)는 늘 아카커맨드(`command/bridge.js`)를 거치고, 아카커맨드가 제공 쪽에 `call`(`m: 'provide'`)로 넘겨 응답(`reply`)을 돌려준다. 손잡기·늦게 뜸·사라짐·HMR 다시 등록·버전·안내는 아카커맨드와 `arca-command-client`가 맡고 기능 쪽 스크립트는 신경 쓰지 않는다.
+- 서비스 이름은 `<스크립트 id>/<서비스>`다. 아카커맨드는 앞부분이 그 클라이언트의 `hello`의 `info.id`와 같고, 그 이름을 먼저 등록한 클라이언트가 살아 있지 않을 때만 받는다(못 받으면 `unprovided`). 사칭은 이것으로 다 막을 수 없으므로 제공 쪽은 받은 인자·`from`을 믿지 않는다.
+- 버전 비교는 `protocol.js`의 `satisfies`(caret 규칙) 한 곳에서 하고, 판정은 아카커맨드가 해서 `service` 메시지의 상태(`ready`·`missing`·`version`)로 알린다. 클라이언트는 `waiting`(이어지기 전)·`unsupported`(옛 아카커맨드)를 더한다.
+- 라이브러리 기능은 `ready`의 `services`에 든 `'provide'`(`LIBRARY_SERVICE`)로 가린다. 없으면 클라이언트는 라이브러리 메시지를 보내지 않고 `provide`는 처음 한 번 알리며, `use`는 `unsupported`가 된다.
+- 꼭 필요한 라이브러리는 `createClient`의 `info.requires`(서비스 단위: `service`·`version`·`name`·`installUrl`)에 적는다. 없거나 버전이 맞지 않으면 **아카커맨드가** 안내 띠(`command/library-notice.js`)와 설정 화면(`라이브러리` 항목, 탭의 ⚠)에 알린다. `setupClientNotice`의 띠는 스크립트마다 패키지 판이 달라 같은 띠를 다르게 그릴 수 있으므로 라이브러리 안내를 싣지 않는다(옛 아카커맨드라 라이브러리를 못 쓸 때의 `mismatch` 줄만).
+- 설정 탭을 등록하지 않은 스크립트도 라이브러리를 제공하거나 필요로 하면 아카커맨드가 그 스크립트의 탭(`라이브러리` 항목만)을 만든다.
 
 ## 명령어 동작 방식
 
@@ -289,7 +300,7 @@ tools/                  # 시험 도구 ("브라우저 시험"). scripts.mjs: �
 아카커맨드를 다른 저장소 없이 시험하려고 둔 클라이언트 스크립트다. 배포하지 않고(`pnpm build`에도 들지 않는다), 시험 서버로 시험 브라우저에만 설치한다.
 
 - 기능 쪽 스크립트와 같은 뼈대(`main.js`·`client.js`·`settings/`·`features/`, 메뉴·안내 띠·시작 지연 장치)를 가진다. 판(A·B)은 `vite.config.js`·`vite.config.b.js`(공통 `vite.shared.js`)의 `__TEST_VARIANT__`로 나뉘고, 이름·id·로그 접두어는 `src/variant.js`에 있다.
-- A의 명령어는 `arca-command-client`의 기능을 하나 이상씩 쓴다: `/tlist`(목록·옵션·별명·Ctrl+Enter·입력창 run·세부 설정), `/tgrid`(격자·묶음·후보 그림·두 번째 단계), `/tasync`(사유·Promise 후보·refresh), `/tresult`(write·remove·open·Promise 결과), `/ttarget`(target·insertHtml·saveUndo), `/tpanel`(기능의 화면·THEME_CSS·테마 따라가기), `/tupload`(upload·진행 알림), `/thost`(toast·removeToast·openSettings·status·supports). 의존 모듈 `test-module`(동작 버튼·세부 설정)을 `requires`로 쓴다. B는 `/tb` 하나다.
+- A의 명령어는 `arca-command-client`의 기능을 하나 이상씩 쓴다: `/tlist`(목록·옵션·별명·Ctrl+Enter·입력창 run·세부 설정), `/tgrid`(격자·묶음·후보 그림·두 번째 단계), `/tasync`(사유·Promise 후보·refresh), `/tresult`(write·remove·open·Promise 결과), `/ttarget`(target·insertHtml·saveUndo), `/tpanel`(기능의 화면·THEME_CSS·테마 따라가기), `/tupload`(upload·진행 알림), `/thost`(toast·removeToast·openSettings·status·supports). 의존 모듈 `test-module`(동작 버튼·세부 설정)을 `requires`로 쓴다. 기능 `test-library`는 라이브러리 `arca-command-test/calc`를 제공한다(`provide`). B는 `/tb`와, A의 라이브러리를 쓰는 `/tbl`(`use`·`info.requires`)이다.
 - **`arca-command-client`나 엔진에 기능(호스트 기능·명령어 규격·결과 값·설정 화면 항목 등)을 더하면, 시험 클라이언트에 그것을 쓰는 곳을 더하고 `tools/browser/command-check.mjs`에 시험을 더한다.**
 - 시험 명령어 이름은 `t`로 시작한다. 기능 쪽 스크립트의 실제 명령어 이름을 쓰지 않는다.
 
@@ -341,7 +352,7 @@ tools/                  # 시험 도구 ("브라우저 시험"). scripts.mjs: �
 | `pnpm browser:chrome start [url...]` | 시험 Chrome 띄우기 (`status`: 탭·잠금, `stop`) |
 | `pnpm browser:firefox start [url...]` | 시험 Firefox 띄우기 (`status`: 탭·잠금, `stop`, `restart`) |
 | `pnpm browser:install [--firefox] [--only=<id>,…]` | 시험용 개발 서버(`dev:test`)의 스크립트를 Tampermonkey에 설치·업데이트 (아카커맨드 먼저). 다른 작업 폴더가 잠금을 잡고 있으면 하지 않는다 |
-| `pnpm browser:test [--firefox] [basic | scenarios]` | 시험 클라이언트로 아카커맨드의 기능을 모두 시험(`tools/browser/command-check.mjs`). basic: 명령어 입력창·설정 화면(탭·동작 버튼)·기능의 화면과 테마, 본문의 후보 목록·옵션·사유·격자·그림·두 번째 단계·늦은 데이터·결과 값·입력 칸 다루기·Ctrl+Enter·그림 올리기, 댓글창. scenarios: 아카커맨드 없음(안내 띠)·늦게 뜸, 클라이언트가 늦게 뜸·하나뿐, 규약 버전이 다름. 엔진·규약·화면을 고쳤으면 두 브라우저로 돌린다 |
+| `pnpm browser:test [--firefox] [basic | scenarios | library]` | 시험 클라이언트로 아카커맨드의 기능을 모두 시험(`tools/browser/command-check.mjs`). basic: 명령어 입력창·설정 화면(탭·동작 버튼)·기능의 화면과 테마, 본문의 후보 목록·옵션·사유·격자·그림·두 번째 단계·늦은 데이터·결과 값·입력 칸 다루기·Ctrl+Enter·그림 올리기, 댓글창. scenarios: 아카커맨드 없음(안내 띠)·늦게 뜸, 클라이언트가 늦게 뜸·하나뿐, 규약 버전이 다름. library: 라이브러리 부르기·JSON·오류·시간 초과·파일·설정 화면·남의 이름 막기, 제공 쪽 없음(안내 띠)·늦게 뜸·버전 불일치·옛 아카커맨드 흉내·끄면 사라짐·HMR 다시 등록(시험 중에 소스 파일 끝에 빈 줄을 더했다 되돌린다). 인자가 없으면 모두. 엔진·규약·화면을 고쳤으면 두 브라우저로 돌린다 |
 | `pnpm browser:check [--firefox] [url] [초]` | 페이지를 열어 스크립트의 로그(`[ArcaCommand]`·`[HoloAssist]`·`[ArcaEssential]`, 스크립트마다 몇 줄인지도)와 스크립트 오류를 출력 (`--keep`, `--all-errors`). 같은 주소의 탭이 열려 있으면 새 탭 대신 그 탭을 새로 고친다. 브라우저가 꺼져 있으면 띄운다(닫지 않는다). `--keep`이면 연 탭도 닫지 않는다 |
 | `pnpm browser:stop [--chrome \| --firefox] [--force]` | 시험 브라우저 닫기 (기본은 둘 다, 꺼져 있으면 건너뜀, 다른 작업 폴더가 잠금을 잡았으면 `--force` 없이는 건너뜀) |
 
@@ -351,6 +362,7 @@ tools/                  # 시험 도구 ("브라우저 시험"). scripts.mjs: �
 - 콘솔 출력은 `console.*`를 직접 쓰지 않고 `platform/log.js`를 쓴다. `log()`는 디버그 빌드에서만 출력되고, `error()`는 배포 빌드에서도 출력된다. 둘 다 스크립트 이름 접두어(`[ArcaCommand]`·`[HoloAssist]`·`[ArcaEssential]`)가 붙는다.
 - 로그 외의 디버그 전용 코드는 `if (__DEBUG_BUILD__) { ... }` 안에 둔다. 배포 빌드에서는 이 분기가 통째로 빠진다.
 - 시험에서 스크립트가 늦게 뜨거나 없는 것을 흉내 낼 때는 디버그 빌드의 `platform/debug-gate.js`(`debugGate(id)`, 사이트 localStorage `arca-command:debug-start:<id>`에 `'off'` 또는 ms)를 쓴다. 시험이 끝나면 그 값을 지운다.
+  - 옛 아카커맨드는 디버그 빌드의 사이트 localStorage `arca-command:debug-hide-service`(숨길 호스트 기능 이름, 쉼표로)로, 시험 A가 제공하는 라이브러리 버전은 `arca-command:debug-lib-version:arca-command-test`로 흉내 낸다. 이것도 시험이 끝나면 지운다.
 - 주석·사용자에게 보이는 문구는 한국어로 쓴다.
 
 ## 여러 세션이 동시에 작업할 때
