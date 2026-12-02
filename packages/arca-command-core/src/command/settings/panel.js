@@ -14,40 +14,25 @@ const PLACES = {
   palette: { label: '명령어 입력', title: '입력칸이 아닌 곳에서 / 를 누르면 뜨는 입력창 (모든 화면)' },
 };
 
-/**
- * 스크립트 안 왼쪽 목록의 묶음. 이 순서대로 제목을 두고 그 아래에 기능을 늘어놓는다(목록 순서 = ↑↓ 순서).
- * 기능이 없는 묶음은 제목도 그리지 않는다
- * @type {{ key: string, label: string, test: (f: Item) => boolean }[]}
- */
-const GROUPS = [
-  { key: 'command', label: '명령어', test: (f) => !f.library && !f.libraries },
-  { key: 'module', label: '의존 모듈', test: (f) => !!f.library },
-  { key: 'libraries', label: '라이브러리', test: (f) => !!f.libraries },
-];
+/** 명령어 보기 왼쪽 목록의 `공통 설정` 항목 id (스크립트의 기능 id와 겹치지 않게) */
+const COMMON_ID = '#common';
+/** 라이브러리 보기 왼쪽 목록의 `없는 라이브러리` 항목 id (스크립트 id와 겹치지 않게) */
+const MISSING_ID = '#missing';
 
-/** 왼쪽 목록의 `라이브러리` 항목 id (스크립트의 기능 id와 겹치지 않게) */
-const LIBRARIES_ID = '#libraries';
-
-/**
- * 스크립트의 왼쪽 목록 항목: 기능과, 라이브러리를 제공하거나 필요로 하면 `라이브러리` 항목 하나
- * @param {Script} script @returns {Item[]}
- */
-function itemsOf(script) {
-  const info = script.libraries?.();
-  if (!info || (!info.provides.length && !info.requires.length)) return script.items;
-  return [...script.items, { id: LIBRARIES_ID, name: '라이브러리', libraries: info }];
-}
-
-/** 왼쪽 목록에 보이는 순서 @param {Script} script */
-const listOrder = (script) => {
-  const items = itemsOf(script);
-  return GROUPS.flatMap((g) => items.filter(g.test));
+/** @param {Script} s */
+const libsOf = (s) => {
+  const info = s.libraries?.() ?? null;
+  return info && (info.provides.length || info.requires.length) ? info : null;
 };
 
-/** 필요한 라이브러리 중 쓸 수 없는 것의 수 (선택 의존은 빼고) @param {Script} script */
-function unmetCount(script) {
-  return script.libraries?.()?.requires.filter((r) => !r.optional && r.status !== 'ready').length ?? 0;
-}
+/** 라이브러리 스크립트: 명령어·기능 없이 라이브러리만 주고받는다. 명령어 보기의 탭에는 없고 라이브러리 보기에만 보인다 @param {Script} s */
+const isLibraryScript = (s) => !s.items.length && !!libsOf(s);
+
+/** 필요한 라이브러리 중 쓸 수 없는 것 (없어도 되는 것은 빼고) @param {Script} s */
+const unmetOf = (s) => libsOf(s)?.requires.filter((r) => !r.optional && r.status !== 'ready') ?? [];
+
+/** 명령어 보기 왼쪽 목록의 순서 (`공통 설정`이 있으면 맨 위) @param {Script} s @returns {string[]} */
+const listOrder = (s) => [...(s.common?.length ? [COMMON_ID] : []), ...s.items.map((f) => f.id)];
 
 /** 서비스 상태를 보일 글자 @param {import('./index.js').LibraryRequirement} r */
 function statusText(r) {
@@ -58,28 +43,35 @@ function statusText(r) {
 
 /**
  * 설정 화면. 화면 중앙의 대화상자로, Shadow DOM 안에 그린다 (settings/index.js).
- * 위에 스크립트 탭(registerSettings로 등록한 스크립트 하나에 탭 하나),
- * 그 아래 왼쪽에 고른 스크립트의 기능 목록(명령어·의존 모듈 묶음), 오른쪽에 고른 기능의 켜기/끄기와 세부 설정·동작을 보인다.
+ * 머리의 `명령어 | 라이브러리`로 보기를 바꾼다(라이브러리를 주고받는 스크립트가 없으면 전환 없이 명령어 보기만).
+ * - 명령어 보기: 위에 스크립트 탭, 왼쪽에 `공통 설정`(있으면 맨 위, 구분선 아래로)과 명령어·기능 목록, 오른쪽에 고른 것의 켜기/끄기·세부 설정·동작.
+ *   필요한 라이브러리를 쓸 수 없으면 탭에 ⚠, 목록 아래에 라이브러리 보기로 가는 ⚠ 줄을 둔다.
+ * - 라이브러리 보기: 왼쪽에 `없는 라이브러리`·라이브러리 스크립트·라이브러리를 주고받는 명령어 스크립트, 오른쪽에 제공하는 것·필요한 것·(라이브러리 스크립트의) 설정.
  * 값은 스크립트의 read로 읽고, 바꾸면 스크립트의 setEnabled·setOption·reset을 부른 뒤 다시 그린다(저장과 적용은 스크립트가 한다).
- * Esc·바깥 클릭·닫기 버튼으로 닫는다. 스크립트 탭은 ←→, 왼쪽 목록은 ↑↓로 옮겨 다닌다.
+ * Esc·바깥 클릭·닫기 버튼으로 닫는다. 보기 전환·스크립트 탭은 ←→, 왼쪽 목록은 ↑↓로 옮겨 다닌다.
  *
  * @typedef {import('./index.js').SettingsScript} Script
  * @typedef {import('./index.js').SettingsItem} Item
+ * @typedef {import('./index.js').CommonSection} Section
  */
 export class SettingsPanel {
   /** @param {Script[]} scripts 등록된 스크립트 (등록부의 배열 그대로. 그릴 때마다 본다) */
   constructor(scripts) {
     this.scripts = scripts;
     this.isOpen = false;
-    /** 위 탭에서 고른 스크립트 */
+    /** @type {'command' | 'library'} */
+    this.view = 'command';
+    /** 명령어 보기의 위 탭에서 고른 스크립트 @type {Script | undefined} */
     this.script = scripts[0];
-    /** 스크립트마다 오른쪽에 보이는 기능 id. 스크립트를 바꿨다 돌아오면 보던 기능을 되살린다 @type {Map<string, string>} */
+    /** 스크립트마다 오른쪽에 보이는 항목 id. 스크립트를 바꿨다 돌아오면 보던 항목을 되살린다 @type {Map<string, string>} */
     this.selectedBy = new Map();
-    /** 그릴 때 읽은 값 @type {import('./index.js').SettingsState} */
+    /** 라이브러리 보기에서 고른 항목 (스크립트 id 또는 MISSING_ID) */
+    this.libSelected = MISSING_ID;
+    /** 그릴 때 읽은 값 (값을 보이는 스크립트의 것) @type {import('./index.js').SettingsState} */
     this.state = { enabled: {}, options: {}, custom: {} };
     /** @type {Element | null} */
     this.returnFocus = null;
-    /** 실행 중인 동작 버튼 (`스크립트/기능/동작`) @type {Set<string>} */
+    /** 실행 중인 동작 버튼 (`스크립트/항목/동작`) @type {Set<string>} */
     this.busy = new Set();
 
     this.host = createHost('settings-panel');
@@ -89,11 +81,12 @@ export class SettingsPanel {
         <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="aha-settings-title">
           <header class="head">
             <h2 id="aha-settings-title" class="title">설정</h2>
+            <div class="views" role="tablist" aria-label="보기"></div>
             <button type="button" class="close" aria-label="닫기">✕</button>
           </header>
           <div class="scripts" role="tablist" aria-label="스크립트"></div>
           <div class="body">
-            <nav class="nav" role="tablist" aria-orientation="vertical" aria-label="기능"></nav>
+            <nav class="nav" role="tablist" aria-orientation="vertical"></nav>
             <section class="detail" role="tabpanel"></section>
           </div>
           <footer class="foot">
@@ -104,6 +97,7 @@ export class SettingsPanel {
       </div>`;
     this.backdrop = this.root.querySelector('.backdrop');
     this.dialog = this.root.querySelector('.dialog');
+    this.viewBar = this.root.querySelector('.views');
     this.scriptBar = this.root.querySelector('.scripts');
     this.nav = this.root.querySelector('.nav');
     this.detail = this.root.querySelector('.detail');
@@ -111,10 +105,14 @@ export class SettingsPanel {
     this.note = this.root.querySelector('.note');
 
     this.root.querySelector('.close').addEventListener('click', () => this.close());
-    this.resetAll.addEventListener('click', () => this.after(this.script.reset()));
+    this.resetAll.addEventListener('click', () => this.script && this.after(this.script.reset()));
     // 바깥(어두운 배경)을 누르면 닫는다
     this.backdrop.addEventListener('mousedown', (e) => {
       if (e.target === this.backdrop) this.close();
+    });
+    this.viewBar.addEventListener('click', (e) => {
+      const tab = /** @type {HTMLElement} */ (e.target).closest('[data-view]');
+      if (tab) this.setView(/** @type {'command' | 'library'} */ (tab.dataset.view));
     });
     this.scriptBar.addEventListener('click', (e) => {
       const tab = /** @type {HTMLElement} */ (e.target).closest('[data-script]');
@@ -122,27 +120,31 @@ export class SettingsPanel {
       if (script) this.selectScript(script);
     });
     this.nav.addEventListener('click', (e) => {
-      const tab = /** @type {HTMLElement} */ (e.target).closest('[data-id]');
-      const item = tab && itemsOf(this.script).find((f) => f.id === tab.dataset.id);
-      if (item) this.select(item);
+      const target = /** @type {HTMLElement} */ (e.target);
+      const tab = target.closest('[data-id]');
+      if (tab) this.select(tab.dataset.id);
+      const lib = target.closest('[data-lib]');
+      if (lib) this.selectLib(lib.dataset.lib);
+      if (target.closest('.nav-warn')) {
+        this.view = 'library';
+        this.selectLib(MISSING_ID);
+      }
     });
     this.detail.addEventListener('change', (e) => this.onChange(/** @type {HTMLInputElement | HTMLSelectElement} */ (e.target)));
     this.detail.addEventListener('click', (e) => {
       const target = /** @type {HTMLElement} */ (e.target);
-      if (target.closest('.reset-one')) this.after(this.script.reset(this.selected.id));
-      const action = /** @type {HTMLButtonElement | null} */ (target.closest('button.action'));
-      if (action) this.runAction(this.selected, action);
-      // 쓰는 모듈 칩: 같은 목록의 그 의존 모듈로 옮겨 간다
-      const chip = /** @type {HTMLElement | null} */ (target.closest('[data-module]'));
-      const module = chip && this.script.items.find((f) => f.id === chip.dataset.module);
-      if (module) this.select(module);
-      // 라이브러리를 쓰는·제공하는 스크립트 칩: 그 스크립트의 라이브러리 항목으로 옮겨 간다
+      const reset = /** @type {HTMLElement | null} */ (target.closest('[data-reset]'));
+      if (reset) this.resetOne(reset.dataset.reset);
+      const action = /** @type {HTMLButtonElement | null} */ (target.closest('button.action[data-action]'));
+      if (action) this.runAction(action);
+      // 다른 스크립트 칩: 라이브러리 보기에 있으면 거기로, 아니면 명령어 보기의 그 탭으로
       const link = /** @type {HTMLElement | null} */ (target.closest('[data-script-link]'));
       const other = link && this.scripts.find((x) => x.id === link.dataset.scriptLink);
-      if (other) {
-        this.selectedBy.set(other.id, LIBRARIES_ID);
-        this.selectScript(other);
-      }
+      if (other) this.goTo(other, this.view === 'library' && !!libsOf(other));
+      // 명령어 보기로: 라이브러리 보기에 보인 명령어 스크립트의 설정
+      const command = /** @type {HTMLElement | null} */ (target.closest('[data-command-link]'));
+      const own = command && this.scripts.find((x) => x.id === command.dataset.commandLink);
+      if (own) this.goTo(own, false);
       // 설치하기: 스크립트가 알린 주소 (http·https만 받는다)
       const install = /** @type {HTMLElement | null} */ (target.closest('[data-install]'));
       if (install?.dataset.install) window.open(install.dataset.install, '_blank', 'noopener');
@@ -152,10 +154,10 @@ export class SettingsPanel {
     this.releaseKeys = stopKeyLeaks(this.host, (e) => this.onKeyDown(e));
   }
 
-  /** @param {string} [scriptId] 이 스크립트의 탭을 연다 */
+  /** @param {string} [scriptId] 이 스크립트를 연다 (라이브러리 스크립트면 라이브러리 보기로) */
   open(scriptId) {
     const script = scriptId ? this.scripts.find((s) => s.id === scriptId) : null;
-    if (script) this.script = script;
+    if (script) this.goTo(script, isLibraryScript(script), false);
     if (!this.host.isConnected) document.body.append(this.host);
     applyHostTheme(this.host);
     if (!this.isOpen) {
@@ -164,7 +166,7 @@ export class SettingsPanel {
     }
     this.render();
     this.backdrop.hidden = false;
-    this.navTab(this.selected)?.focus({ preventScroll: true });
+    this.focusSelected();
   }
 
   close() {
@@ -181,73 +183,151 @@ export class SettingsPanel {
     if (this.isOpen) this.render();
   }
 
-  /**
-   * 스크립트에 값을 바꿔 달라고 한 뒤 다시 그린다. 스크립트가 Promise를 돌려주면 끝난 뒤에
-   * @param {void | Promise<void>} result
-   */
-  after(result) {
-    if (result && typeof result.then === 'function') {
-      result.then(() => this.refresh()).catch((e) => error(`설정 바꾸기 오류: ${this.script.id}`, e));
-    } else {
-      this.render();
-    }
-  }
-
-  /**
-   * 동작 버튼(SettingsItem.actions)을 누르면 실행하고 결과를 아래 안내에 보인다. 실행 중에는 버튼을 막는다
-   * @param {Item} item @param {HTMLButtonElement} button
-   */
-  async runAction(item, button) {
-    const script = this.script;
-    const action = item.actions?.find((a) => a.key === button.dataset.action);
-    const busyKey = action && `${script.id}/${item.id}/${action.key}`;
-    if (!action || this.busy.has(busyKey)) return;
-    this.busy.add(busyKey);
-    button.disabled = true;
-    this.note.textContent = action.busyText ?? `${action.label}…`;
-    try {
-      const message = await script.runAction(item.id, action.key);
-      this.note.textContent = message || `${action.label}: 끝났습니다`;
-    } catch (e) {
-      error(`설정 동작 오류: ${script.id}/${item.id}/${action.key}`, e);
-      this.note.textContent = `${action.label}: 실패했습니다 (${(e && e.message) || e})`;
-    } finally {
-      this.busy.delete(busyKey);
-      // 그사이 다시 그렸으면 새 버튼을 푼다
-      const current = /** @type {HTMLButtonElement | null} */ (this.root.querySelector(`button.action[data-action="${action.key}"]`));
-      if (current) current.disabled = false;
-    }
-  }
-
   destroy() {
     this.close();
     this.releaseKeys();
     this.host.remove();
   }
 
-  /** 오른쪽에 보이는 기능 (고른 스크립트에서) @returns {Item} */
-  get selected() {
+  /** 명령어 보기의 스크립트 탭에 보일 스크립트 */
+  get commandScripts() {
+    return this.scripts.filter((s) => !isLibraryScript(s));
+  }
+
+  /** 라이브러리 보기의 왼쪽 목록: 없는 라이브러리, 라이브러리 스크립트, 라이브러리를 주고받는 명령어 스크립트 */
+  get libraryEntries() {
+    const withLibs = this.scripts.filter((s) => libsOf(s));
+    return {
+      missing: this.scripts.flatMap((s) => unmetOf(s).map((r) => ({ ...r, by: s }))),
+      libraries: withLibs.filter(isLibraryScript),
+      commands: withLibs.filter((s) => !isLibraryScript(s)),
+    };
+  }
+
+  /** 라이브러리 보기의 ↑↓ 순서 @returns {string[]} */
+  get libraryOrder() {
+    const e = this.libraryEntries;
+    return [...(e.missing.length ? [MISSING_ID] : []), ...e.libraries.map((s) => s.id), ...e.commands.map((s) => s.id)];
+  }
+
+  /** 값을 보이고 바꾸는 스크립트: 명령어 보기는 고른 탭, 라이브러리 보기는 고른 스크립트 (없는 라이브러리면 없음) */
+  get active() {
+    if (this.view === 'command') return this.script ?? null;
+    return this.scripts.find((s) => s.id === this.libSelected) ?? null;
+  }
+
+  /** 명령어 보기에서 오른쪽에 보이는 항목 id (COMMON_ID 또는 기능 id) */
+  get selectedId() {
+    if (!this.script) return '';
+    const order = listOrder(this.script);
     const id = this.selectedBy.get(this.script.id);
-    return itemsOf(this.script).find((f) => f.id === id) ?? listOrder(this.script)[0];
+    return id && order.includes(id) ? id : (order[0] ?? '');
   }
 
-  /** @param {Item} item */
-  select(item) {
-    this.selectedBy.set(this.script.id, item.id);
+  /**
+   * 그 스크립트로 옮겨 간다
+   * @param {Script} script @param {boolean} library 라이브러리 보기로 @param {boolean} [draw]
+   */
+  goTo(script, library, draw = true) {
+    if (library) {
+      this.view = 'library';
+      this.libSelected = script.id;
+    } else {
+      this.view = 'command';
+      this.script = script;
+    }
+    if (draw) {
+      this.render();
+      this.focusSelected();
+    }
+  }
+
+  /** @param {'command' | 'library'} view */
+  setView(view) {
+    this.view = view;
     this.render();
-    this.navTab(item)?.focus({ preventScroll: true });
+    /** @type {HTMLElement | null} */ (this.viewBar.querySelector(`[data-view="${this.view}"]`))?.focus({ preventScroll: true });
   }
 
-  /** 위 탭에서 스크립트를 고른다. 그 스크립트에서 보던 기능이 다시 보인다 @param {Script} script */
+  /** 명령어 보기에서 항목을 고른다 @param {string} id */
+  select(id) {
+    if (!this.script) return;
+    this.selectedBy.set(this.script.id, id);
+    this.render();
+    this.focusSelected();
+  }
+
+  /** 라이브러리 보기에서 항목을 고른다 @param {string} id */
+  selectLib(id) {
+    this.libSelected = id;
+    this.render();
+    this.focusSelected();
+  }
+
+  /** 위 탭에서 스크립트를 고른다. 그 스크립트에서 보던 항목이 다시 보인다 @param {Script} script */
   selectScript(script) {
     this.script = script;
     this.render();
     /** @type {HTMLElement | null} */ (this.scriptBar.querySelector(`[data-script="${script.id}"]`))?.focus({ preventScroll: true });
   }
 
-  /** @param {Item} item @returns {HTMLElement | null} */
-  navTab(item) {
-    return this.nav.querySelector(`[data-id="${item.id}"]`);
+  /** 왼쪽 목록에서 고른 줄에 포커스 */
+  focusSelected() {
+    /** @type {HTMLElement | null} */ (this.nav.querySelector('[aria-selected="true"]'))?.focus({ preventScroll: true });
+  }
+
+  /**
+   * 스크립트에 값을 바꿔 달라고 한 뒤 다시 그린다. 스크립트가 Promise를 돌려주면 끝난 뒤에
+   * @param {void | Promise<unknown>} result
+   */
+  after(result) {
+    if (result && typeof result.then === 'function') {
+      result.then(() => this.refresh()).catch((e) => error(`설정 바꾸기 오류: ${this.active?.id}`, e));
+    } else {
+      this.render();
+    }
+  }
+
+  /** 항목 하나(또는 `공통 설정`의 묶음 모두)를 기본값으로 @param {string} id */
+  resetOne(id) {
+    const script = this.active;
+    if (!script) return;
+    if (id !== COMMON_ID) {
+      this.after(script.reset(id));
+      return;
+    }
+    const results = (script.common ?? []).map((s) => script.reset(s.id));
+    this.after(results.some((r) => r && typeof r.then === 'function') ? Promise.all(results) : undefined);
+  }
+
+  /**
+   * 동작 버튼(항목·공통 설정 묶음의 actions)을 누르면 실행하고 결과를 아래 안내에 보인다. 실행 중에는 버튼을 막는다
+   * @param {HTMLButtonElement} button
+   */
+  async runAction(button) {
+    const script = this.active;
+    const owner = button.dataset.owner;
+    const holder = script && [...script.items, ...(script.common ?? [])].find((x) => x.id === owner);
+    const action = holder?.actions?.find((a) => a.key === button.dataset.action);
+    const busyKey = action && `${script.id}/${owner}/${action.key}`;
+    if (!action || this.busy.has(busyKey)) return;
+    this.busy.add(busyKey);
+    button.disabled = true;
+    this.note.textContent = action.busyText ?? `${action.label}…`;
+    try {
+      const message = await script.runAction(owner, action.key);
+      this.note.textContent = message || `${action.label}: 끝났습니다`;
+    } catch (e) {
+      error(`설정 동작 오류: ${busyKey}`, e);
+      this.note.textContent = `${action.label}: 실패했습니다 (${(e && e.message) || e})`;
+    } finally {
+      this.busy.delete(busyKey);
+      // 그사이 다시 그렸으면 새 버튼을 푼다
+      const current = /** @type {HTMLButtonElement | null} */ (
+        this.root.querySelector(`button.action[data-owner="${owner}"][data-action="${action.key}"]`)
+      );
+      if (current) current.disabled = false;
+    }
   }
 
   /** @param {KeyboardEvent} e */
@@ -263,62 +343,158 @@ export class SettingsPanel {
     }
     const target = /** @type {Element} */ (e.composedPath()[0]);
     if (!(target instanceof Element)) return;
-    // 위 탭에서 ←→·Home·End로 스크립트를, 왼쪽 목록에서 ↑↓·Home·End로 기능을 옮긴다. 끝에서 반대쪽 끝으로 돈다
-    if (this.scriptBar.contains(target)) {
-      const next = cycle(this.scripts, this.script, e.key, 'ArrowRight', 'ArrowLeft');
+    // 보기 전환·위 탭은 ←→·Home·End, 왼쪽 목록은 ↑↓·Home·End로 옮긴다. 끝에서 반대쪽 끝으로 돈다
+    if (this.viewBar.contains(target)) {
+      const next = cycle(['command', 'library'], this.view, e.key, 'ArrowRight', 'ArrowLeft');
+      if (!next) return;
+      e.preventDefault();
+      this.setView(/** @type {'command' | 'library'} */ (next));
+    } else if (this.scriptBar.contains(target)) {
+      const next = cycle(this.commandScripts, this.script, e.key, 'ArrowRight', 'ArrowLeft');
       if (!next) return;
       e.preventDefault();
       this.selectScript(next);
-    } else if (this.nav.contains(target)) {
-      // 묶음 제목은 건너뛴다 (listOrder에는 기능만 있다)
-      const next = cycle(listOrder(this.script), this.selected, e.key, 'ArrowDown', 'ArrowUp');
-      if (!next) return;
-      e.preventDefault();
-      this.select(next);
+    } else if (this.nav.contains(target) && !target.closest('.nav-warn')) {
+      // 구분선·묶음 제목은 건너뛴다 (순서에는 항목만 있다)
+      if (this.view === 'command') {
+        if (!this.script) return;
+        const next = cycle(listOrder(this.script), this.selectedId, e.key, 'ArrowDown', 'ArrowUp');
+        if (!next) return;
+        e.preventDefault();
+        this.select(next);
+      } else {
+        const next = cycle(this.libraryOrder, this.libSelected, e.key, 'ArrowDown', 'ArrowUp');
+        if (!next) return;
+        e.preventDefault();
+        this.selectLib(next);
+      }
     }
   }
 
   /** 오른쪽의 값을 바꿨을 때 @param {HTMLInputElement | HTMLSelectElement} el */
   onChange(el) {
-    const { id } = this.selected;
-    if (el.dataset.role === 'enabled') this.after(this.script.setEnabled(id, /** @type {HTMLInputElement} */ (el).checked));
-    else if (el.dataset.option) {
+    const script = this.active;
+    if (!script) return;
+    if (el.dataset.role === 'enabled') this.after(script.setEnabled(this.selectedId, /** @type {HTMLInputElement} */ (el).checked));
+    else if (el.dataset.option && el.dataset.owner) {
       const value = el instanceof HTMLInputElement && el.type === 'checkbox' ? el.checked : el.value;
-      this.after(this.script.setOption(id, el.dataset.option, value));
+      this.after(script.setOption(el.dataset.owner, el.dataset.option, value));
     }
   }
 
   /** 지금 저장된 값으로 다시 그린다. 포커스는 같은 자리에 둔다 */
   render() {
-    // 고른 스크립트가 빠졌으면(다시 실행 등) 첫 스크립트로. 하나도 없으면 닫는다
-    if (!this.scripts.includes(this.script)) this.script = this.scripts[0];
-    if (!this.script) {
+    if (!this.scripts.length) {
       this.close();
       return;
     }
-    this.state = this.script.read();
+    const commands = this.commandScripts;
+    const hasLibraries = this.scripts.some((s) => libsOf(s));
+    // 보일 것이 없는 보기에 머물지 않는다
+    if (this.view === 'library' && !hasLibraries) this.view = 'command';
+    if (this.view === 'command' && !commands.length) this.view = 'library';
+    // 고른 스크립트가 빠졌으면(다시 실행 등) 첫 스크립트로
+    if (!this.script || !commands.includes(this.script)) this.script = commands[0];
+    if (this.view === 'library' && !this.libraryOrder.includes(this.libSelected)) this.libSelected = this.libraryOrder[0];
+
+    const active = this.active;
+    this.state = active ? active.read() : { enabled: {}, options: {}, custom: {} };
     const focused = /** @type {HTMLElement | null} */ (this.root.activeElement);
     const focusKey = focused?.dataset?.focusKey;
 
-    this.scriptBar.replaceChildren(...this.scripts.map((x) => this.renderScriptTab(x)));
-    this.nav.setAttribute('aria-label', `${this.script.name} 기능`);
-    const all = itemsOf(this.script);
-    this.nav.replaceChildren(
-      ...GROUPS.flatMap((g) => {
-        const items = all.filter(g.test);
-        if (!items.length) return [];
-        // 묶음 제목은 누를 수 없는 글자다
-        const label = el('div', 'group-label', g.label);
-        label.setAttribute('role', 'presentation');
-        if (g.key !== 'libraries') label.append(el('span', 'group-count', String(items.length)));
-        return [label, ...items.map((f) => this.renderTab(f))];
-      }),
-    );
-    this.detail.replaceChildren(...this.renderDetail(this.selected));
-    this.detail.setAttribute('aria-label', this.selected.name);
-    this.resetAll.disabled = !this.script.items.some((f) => this.state.custom[f.id]);
+    this.viewBar.hidden = !hasLibraries;
+    if (hasLibraries) this.viewBar.replaceChildren(this.renderViewTab('command', '명령어'), this.renderViewTab('library', '라이브러리'));
+
+    if (this.view === 'command') {
+      this.scriptBar.replaceChildren(...commands.map((x) => this.renderScriptTab(x)));
+      this.renderCommandView();
+    } else {
+      this.scriptBar.replaceChildren(el('span', 'bar-note', '스크립트끼리 주고받는 기능입니다. 아카커맨드가 이어 줍니다.'));
+      this.renderLibraryView();
+    }
+    const script = this.script;
+    this.resetAll.hidden = this.view !== 'command';
+    this.resetAll.disabled = !script || ![...script.items, ...(script.common ?? [])].some((f) => this.state.custom[f.id]);
 
     if (focusKey) /** @type {HTMLElement | null} */ (this.root.querySelector(`[data-focus-key="${focusKey}"]`))?.focus({ preventScroll: true });
+  }
+
+  renderCommandView() {
+    const script = /** @type {Script} */ (this.script);
+    const id = this.selectedId;
+    this.nav.setAttribute('aria-label', `${script.name} 설정`);
+    const rows = [];
+    if (script.common?.length) {
+      rows.push(this.renderTab({ id: COMMON_ID, attr: 'id', name: '공통 설정', state: el('span', 'state'), current: id === COMMON_ID }));
+      if (script.items.length) rows.push(divider());
+    }
+    for (const f of script.items) {
+      const on = !!this.state.enabled[f.id];
+      rows.push(this.renderTab({ id: f.id, attr: 'id', name: shortName(f.name), state: el('span', on ? 'state on' : 'state', on ? '켜짐' : '꺼짐'), current: id === f.id }));
+    }
+    const unmet = unmetOf(script).length;
+    if (unmet) {
+      const warn = el('button', 'nav-warn', `⚠ 필요한 라이브러리 ${unmet}개 · 보기`);
+      warn.type = 'button';
+      warn.dataset.focusKey = 'nav-warn';
+      rows.push(warn);
+    }
+    this.nav.replaceChildren(...rows);
+
+    const item = script.items.find((f) => f.id === id);
+    const detail = id === COMMON_ID ? this.renderCommon(script) : item ? this.renderItem(item) : [el('p', 'hint', '설정할 것이 없습니다')];
+    this.detail.replaceChildren(...detail);
+    this.detail.setAttribute('aria-label', id === COMMON_ID ? '공통 설정' : (item?.name ?? ''));
+  }
+
+  renderLibraryView() {
+    const { missing, libraries, commands } = this.libraryEntries;
+    this.nav.setAttribute('aria-label', '라이브러리');
+    const rows = [];
+    if (missing.length) {
+      rows.push(this.renderTab({ id: MISSING_ID, attr: 'lib', name: '없는 라이브러리', state: el('span', 'state warn', `⚠ ${missing.length}`), current: this.libSelected === MISSING_ID }));
+      if (libraries.length || commands.length) rows.push(divider());
+    }
+    for (const s of libraries) rows.push(this.renderLibTab(s));
+    if (commands.length) {
+      if (libraries.length) rows.push(divider());
+      const label = el('div', 'group-label', '명령어 스크립트');
+      label.setAttribute('role', 'presentation');
+      rows.push(label, ...commands.map((s) => this.renderLibTab(s)));
+    }
+    this.nav.replaceChildren(...rows);
+
+    const script = this.active;
+    this.detail.replaceChildren(...(script ? this.renderLibScript(script) : this.renderMissing(missing)));
+    this.detail.setAttribute('aria-label', script ? script.name : '없는 라이브러리');
+  }
+
+  /** 라이브러리 보기 왼쪽 목록의 스크립트 한 줄 @param {Script} s */
+  renderLibTab(s) {
+    const unmet = unmetOf(s).length;
+    const state = unmet ? el('span', 'state warn', `⚠ ${unmet}`) : el('span', 'state', `v${s.version}`);
+    return this.renderTab({ id: s.id, attr: 'lib', name: s.name, state, current: this.libSelected === s.id });
+  }
+
+  /** @param {'command' | 'library'} view @param {string} label */
+  renderViewTab(view, label) {
+    const tab = el('button', 'view', label);
+    tab.type = 'button';
+    tab.dataset.view = view;
+    tab.dataset.focusKey = `view:${view}`;
+    tab.setAttribute('role', 'tab');
+    const current = view === this.view;
+    tab.setAttribute('aria-selected', String(current));
+    tab.tabIndex = current ? 0 : -1;
+    if (view === 'library') {
+      const n = this.libraryEntries.missing.length;
+      if (n) {
+        const warn = el('span', 'view-warn', `⚠ ${n}`);
+        warn.title = `필요한 라이브러리 ${n}개를 쓸 수 없습니다`;
+        tab.append(warn);
+      }
+    }
+    return tab;
   }
 
   /** 위 탭 하나 @param {Script} script */
@@ -333,7 +509,7 @@ export class SettingsPanel {
     // 탭 줄 안에서는 ←→로 옮기므로 Tab으로는 고른 탭에만 들어간다
     tab.tabIndex = current ? 0 : -1;
     tab.append(script.name, el('span', 'script-version', `v${script.version}`));
-    const unmet = unmetCount(script);
+    const unmet = unmetOf(script).length;
     if (unmet) {
       const warn = el('span', 'script-warn', '⚠');
       warn.title = `필요한 라이브러리 ${unmet}개를 쓸 수 없습니다`;
@@ -342,116 +518,129 @@ export class SettingsPanel {
     return tab;
   }
 
-  /** 왼쪽 목록의 한 줄 @param {Item} f */
-  renderTab(f) {
-    const on = !!this.state.enabled[f.id];
+  /**
+   * 왼쪽 목록의 한 줄
+   * @param {{ id: string, attr: 'id' | 'lib', name: string, state: HTMLElement, current: boolean }} o
+   */
+  renderTab({ id, attr, name, state, current }) {
     const tab = el('button', 'tab');
     tab.type = 'button';
-    tab.dataset.id = f.id;
-    tab.dataset.focusKey = `tab:${f.id}`;
+    tab.dataset[attr] = id;
+    tab.dataset.focusKey = `${attr}:${id}`;
     tab.setAttribute('role', 'tab');
-    const current = f === this.selected;
     tab.setAttribute('aria-selected', String(current));
     // 목록 안에서는 ↑↓로 옮기므로 Tab으로는 고른 줄에만 들어간다
     tab.tabIndex = current ? 0 : -1;
-    let state;
-    if (f.libraries) {
-      const unmet = unmetCount(this.script);
-      state = unmet ? el('span', 'state warn', `⚠ ${unmet}`) : el('span', 'state', f.libraries.provides.length ? `제공 ${f.libraries.provides.length}` : '✓');
-    } else {
-      state = f.library ? el('span', 'state', '의존') : el('span', on ? 'state on' : 'state', on ? '켜짐' : '꺼짐');
-    }
-    tab.append(el('span', 'tab-name', shortName(f.name)), state);
+    tab.append(el('span', 'tab-name', name), state);
     return tab;
   }
 
-  /** 오른쪽 상세 @param {Item} f @returns {HTMLElement[]} */
-  renderDetail(f) {
-    if (f.libraries) return this.renderLibraries(f.libraries);
+  /** `공통 설정` 상세 @param {Script} script @returns {HTMLElement[]} */
+  renderCommon(script) {
+    const head = el('div', 'detail-head');
+    head.append(el('h3', 'detail-title', '공통 설정'));
+    return [
+      head,
+      el('p', 'desc', '이 스크립트의 모든 명령어에 함께 적용됩니다.'),
+      ...this.renderSections(script),
+      this.renderReset(COMMON_ID, '공통 설정 기본값으로', (script.common ?? []).some((s) => this.state.custom[s.id])),
+    ];
+  }
+
+  /** 공통 설정의 묶음들: 제목·설명과, 세부 설정·동작을 한 상자에 @param {Script} script @returns {HTMLElement[]} */
+  renderSections(script) {
+    const out = [];
+    for (const s of script.common ?? []) {
+      if (s.title) out.push(el('h4', 'section', s.title));
+      if (s.description) out.push(el('p', s.title ? 'section-desc' : 'desc', s.description));
+      const values = this.state.options[s.id] ?? {};
+      const box = el('div', 'options');
+      for (const opt of s.options ?? []) box.append(this.renderOption(s.id, opt, values[opt.key], true));
+      for (const a of s.actions ?? []) box.append(this.renderAction(s.id, a));
+      if (box.childElementCount) out.push(box);
+    }
+    return out;
+  }
+
+  /** 명령어·기능 상세 @param {Item} f @returns {HTMLElement[]} */
+  renderItem(f) {
     const on = !!this.state.enabled[f.id];
     const out = [];
 
     const head = el('div', 'detail-head');
-    head.append(el('h3', 'detail-title', f.name));
-    // 의존 모듈은 스스로 켜고 끄지 않는다
-    if (f.library) head.append(el('span', 'kind', '의존 모듈'));
-    else head.append(this.renderSwitch({ checked: on, label: '사용', role: 'enabled', focusKey: 'enabled' }));
+    head.append(el('h3', 'detail-title', f.name), this.renderSwitch({ checked: on, label: '사용', role: 'enabled', focusKey: 'enabled' }));
     out.push(head);
 
     if (f.description) out.push(el('p', 'desc', f.description));
-    if (f.library) {
-      out.push(...this.renderActions(f));
-      // 의존 모듈도 세부 설정은 가질 수 있다
-      if (!f.options?.length) return out;
-    }
     // 명령어는 쓸 수 있는 곳만 보인다(적용 화면은 거기서 정해지므로 겹쳐 보이지 않는다). 그 밖의 기능은 적용 화면을 보인다
-    const where = f.places ? renderPlaces(f.places, this.script.placeLabels) : el('p', 'where', `적용 화면: ${f.pagesText ?? ''}`);
+    const where = f.places ? renderPlaces(f.places, this.script?.placeLabels) : el('p', 'where', `적용 화면: ${f.pagesText ?? ''}`);
     if (f.here === false) where.append(el('span', 'badge', '이 화면에서는 안 씀'));
     out.push(where);
-    if (f.requires?.length) out.push(this.renderModules(f));
 
-    if (!f.library) out.push(...this.renderActions(f));
+    if (f.actions?.length) {
+      const list = el('div', 'options');
+      for (const a of f.actions) list.append(this.renderAction(f.id, a));
+      out.push(el('h4', 'section', '동작'), list);
+    }
 
     const options = f.options ?? [];
     if (options.length) {
       const values = this.state.options[f.id] ?? {};
       const list = el('div', on ? 'options' : 'options off');
-      for (const opt of options) list.append(this.renderOption(opt, values[opt.key], on));
+      for (const opt of options) list.append(this.renderOption(f.id, opt, values[opt.key], on));
       out.push(el('h4', 'section', '세부 설정'), list);
       if (!on) out.push(el('p', 'hint', '기능을 켜면 세부 설정이 적용됩니다'));
     } else {
       out.push(el('p', 'hint', '세부 설정이 없는 기능입니다'));
     }
 
-    const reset = el('button', 'reset-one', '이 기능만 기본값으로');
-    reset.type = 'button';
-    reset.disabled = !this.state.custom[f.id];
-    out.push(reset);
+    out.push(this.renderReset(f.id, '이 기능만 기본값으로', !!this.state.custom[f.id]));
     return out;
   }
 
   /**
-   * `라이브러리` 항목의 상세: 필요한 것(상태·설치하기)과 제공하는 것(버전·쓰는 스크립트)
-   * @param {import('./index.js').LibraryInfo} info @returns {HTMLElement[]}
+   * 라이브러리 보기의 스크립트 상세: 제공하는 것·필요한 것, 라이브러리 스크립트면 설정(공통 설정)
+   * @param {Script} script @returns {HTMLElement[]}
    */
-  renderLibraries(info) {
+  renderLibScript(script) {
+    const info = libsOf(script) ?? { provides: [], requires: [] };
+    const library = isLibraryScript(script);
     const out = [];
     const head = el('div', 'detail-head');
-    head.append(el('h3', 'detail-title', '라이브러리'));
-    if (!this.script.items.length) head.append(el('span', 'kind', '라이브러리만 있는 스크립트'));
+    head.append(el('h3', 'detail-title', script.name), el('span', 'script-version', `v${script.version}`), el('span', 'kind', library ? '라이브러리 스크립트' : '명령어 스크립트'));
     out.push(head);
-    out.push(el('p', 'desc', '스크립트끼리 주고받는 기능입니다. 아카커맨드가 이어 줍니다.'));
-
-    if (info.requires.length) {
-      out.push(el('h4', 'section', '필요한 것'));
-      const list = el('div', 'libs');
-      for (const r of info.requires) {
-        const row = el('div', 'lib');
-        row.append(el('code', 'lib-name', r.service), el('span', r.status === 'ready' ? 'lib-state ok' : 'lib-state bad', statusText(r)));
-        const meta = el('div', 'lib-meta');
-        const words = [r.name !== r.service ? r.name : '', r.version ? `v${r.version} 이상` : '', r.optional ? '없어도 됨' : ''].filter(Boolean);
-        meta.append(words.join(' · '));
-        if (r.provider) meta.append(this.renderScriptChip(r.provider));
-        if (r.status !== 'ready' && r.installUrl) {
-          const button = el('button', 'action', r.status === 'version' ? '업데이트하기' : '설치하기');
-          button.type = 'button';
-          button.dataset.install = r.installUrl;
-          button.dataset.focusKey = `install:${r.service}`;
-          meta.append(button);
-        }
-        row.append(meta);
-        list.append(row);
-      }
-      out.push(list);
+    if (!library) {
+      const p = el('p', 'desc', '명령어 설정은 ');
+      const link = el('button', 'script-chip', `명령어 › ${script.name}`);
+      link.type = 'button';
+      link.dataset.commandLink = script.id;
+      link.dataset.focusKey = `command-link:${script.id}`;
+      p.append(link, '에 있습니다.');
+      out.push(p);
     }
-
-    out.push(el('h4', 'section', '제공하는 것'));
-    if (!info.provides.length) {
-      out.push(el('p', 'hint', '이 스크립트가 다른 스크립트에 주는 라이브러리가 없습니다'));
-      return out;
+    if (info.provides.length || library) {
+      out.push(el('h4', 'section', '제공하는 것'));
+      out.push(info.provides.length ? this.renderProvides(info.provides) : el('p', 'hint', '지금 제공하는 라이브러리가 없습니다'));
     }
+    if (info.requires.length) out.push(el('h4', 'section', '필요한 것'), this.renderRequires(info.requires));
+    if (library && script.common?.length) {
+      out.push(el('h4', 'section', '설정'), ...this.renderSections(script));
+      out.push(this.renderReset(COMMON_ID, '설정 기본값으로', script.common.some((s) => this.state.custom[s.id])));
+    }
+    return out;
+  }
+
+  /** `없는 라이브러리` 상세: 모든 스크립트의 쓸 수 없는 필요한 것 @param {(import('./index.js').LibraryRequirement & { by: Script })[]} missing */
+  renderMissing(missing) {
+    const head = el('div', 'detail-head');
+    head.append(el('h3', 'detail-title', '없는 라이브러리'), el('span', 'kind', `${missing.length}개`));
+    return [head, el('p', 'desc', '설치하거나 업데이트해야 그 스크립트의 기능이 모두 동작합니다.'), this.renderRequires(missing, true)];
+  }
+
+  /** 제공하는 서비스 목록 @param {import('./index.js').LibraryInfo['provides']} provides */
+  renderProvides(provides) {
     const list = el('div', 'libs');
-    for (const p of info.provides) {
+    for (const p of provides) {
       const row = el('div', 'lib');
       row.append(el('code', 'lib-name', p.name), el('span', 'lib-state ok', `v${p.version}`));
       const meta = el('div', 'lib-meta');
@@ -461,77 +650,95 @@ export class SettingsPanel {
       row.append(meta);
       list.append(row);
     }
-    out.push(list);
-    return out;
+    return list;
   }
 
-  /** 다른 스크립트 칩. 설정 탭이 있으면 누를 수 있다 @param {{ id: string, name: string }} who */
+  /**
+   * 필요한 서비스 목록 (상태·설치하기)
+   * @param {(import('./index.js').LibraryRequirement & { by?: Script })[]} requires @param {boolean} [withOwner] 필요한 스크립트도 보인다
+   */
+  renderRequires(requires, withOwner = false) {
+    const list = el('div', 'libs');
+    for (const r of requires) {
+      const row = el('div', 'lib');
+      row.append(el('code', 'lib-name', r.service), el('span', r.status === 'ready' ? 'lib-state ok' : 'lib-state bad', statusText(r)));
+      const meta = el('div', 'lib-meta');
+      const words = [r.name !== r.service ? r.name : '', r.version ? `v${r.version} 이상` : '', r.optional ? '없어도 됨' : ''].filter(Boolean);
+      meta.append(words.join(' · '));
+      if (r.provider) meta.append(el('span', 'lib-users', '제공'), this.renderScriptChip(r.provider));
+      if (withOwner && r.by) meta.append(el('span', 'lib-users', '필요한 곳'), this.renderScriptChip(r.by));
+      if (r.status !== 'ready' && r.installUrl) {
+        const button = el('button', 'action', r.status === 'version' ? '업데이트하기' : '설치하기');
+        button.type = 'button';
+        button.dataset.install = r.installUrl;
+        button.dataset.focusKey = `install:${r.by?.id ?? ''}:${r.service}`;
+        meta.append(button);
+      }
+      row.append(meta);
+      list.append(row);
+    }
+    return list;
+  }
+
+  /** 다른 스크립트 칩. 설정 화면에 있는 스크립트면 누를 수 있다 @param {{ id: string, name: string }} who */
   renderScriptChip(who) {
-    const known = this.scripts.some((x) => x.id === who.id && x !== this.script);
-    if (!known) return el('span', 'module-chip static', who.name);
-    const chip = el('button', 'module-chip', who.name);
+    const known = this.scripts.some((x) => x.id === who.id && x !== this.active);
+    if (!known) return el('span', 'script-chip static', who.name);
+    const chip = el('button', 'script-chip', who.name);
     chip.type = 'button';
     chip.dataset.scriptLink = who.id;
     chip.dataset.focusKey = `script-link:${who.id}`;
-    chip.title = `${who.name} 탭으로 옮겨 가기`;
+    chip.title = `${who.name}(으)로 옮겨 가기`;
     return chip;
   }
 
-  /** 쓰는 의존 모듈 한 줄. 칩을 누르면 그 모듈로 옮겨 간다 @param {Item} f */
-  renderModules(f) {
-    const row = el('p', 'where', '쓰는 모듈:');
-    for (const id of f.requires ?? []) {
-      const module = this.script.items.find((x) => x.id === id);
-      if (!module) continue;
-      const chip = el('button', 'module-chip', shortName(module.name));
-      chip.type = 'button';
-      chip.dataset.module = id;
-      chip.dataset.focusKey = `module:${id}`;
-      chip.title = `${module.name} 설정으로 옮겨 가기`;
-      row.append(chip);
-    }
+  /** 동작 한 줄 @param {string} owner 항목·묶음 id @param {import('./index.js').SettingAction} a */
+  renderAction(owner, a) {
+    const row = el('div', 'action-row');
+    const button = el('button', 'action', a.label);
+    button.type = 'button';
+    button.dataset.owner = owner;
+    button.dataset.action = a.key;
+    button.dataset.focusKey = `action:${owner}:${a.key}`;
+    button.disabled = this.busy.has(`${this.active?.id}/${owner}/${a.key}`);
+    row.append(button);
+    if (a.description) row.append(el('span', 'option-desc', a.description));
     return row;
   }
 
-  /** 동작 버튼 목록 (없으면 빈 배열) @param {Item} f @returns {HTMLElement[]} */
-  renderActions(f) {
-    if (!f.actions?.length) return [];
-    const list = el('div', 'options');
-    for (const a of f.actions) {
-      const row = el('div', 'action-row');
-      const button = el('button', 'action', a.label);
-      button.type = 'button';
-      button.dataset.action = a.key;
-      button.dataset.focusKey = `action:${a.key}`;
-      button.disabled = this.busy.has(`${this.script.id}/${f.id}/${a.key}`);
-      row.append(button);
-      if (a.description) row.append(el('span', 'option-desc', a.description));
-      list.append(row);
-    }
-    return [el('h4', 'section', '동작'), list];
+  /** 기본값으로 버튼 @param {string} id 항목 id 또는 COMMON_ID @param {string} label @param {boolean} enabled */
+  renderReset(id, label, enabled) {
+    const reset = el('button', 'reset-one', label);
+    reset.type = 'button';
+    reset.dataset.reset = id;
+    reset.dataset.focusKey = `reset:${id}`;
+    reset.disabled = !enabled;
+    return reset;
   }
 
   /**
    * 세부 설정 한 줄
-   * @param {import('./index.js').SettingOption} opt @param {any} value @param {boolean} enabled
+   * @param {string} owner 항목·묶음 id @param {import('./index.js').SettingOption} opt @param {any} value @param {boolean} enabled
    */
-  renderOption(opt, value, enabled) {
+  renderOption(owner, opt, value, enabled) {
     const row = el('div', 'option');
     const text = el('div', 'option-text');
-    const id = `aha-opt-${opt.key}`;
+    const id = `aha-opt-${owner}-${opt.key}`;
     const label = el('label', 'option-label', opt.label);
     label.htmlFor = id;
     text.append(label);
     if (opt.description) text.append(el('span', 'option-desc', opt.description));
     row.append(text);
 
+    const focusKey = `opt:${owner}:${opt.key}`;
     if (opt.type === 'toggle') {
-      row.append(this.renderSwitch({ checked: value, id, option: opt.key, focusKey: `opt:${opt.key}`, disabled: !enabled }));
+      row.append(this.renderSwitch({ checked: value, id, owner, option: opt.key, focusKey, disabled: !enabled }));
     } else {
       const select = el('select', 'select');
       select.id = id;
+      select.dataset.owner = owner;
       select.dataset.option = opt.key;
-      select.dataset.focusKey = `opt:${opt.key}`;
+      select.dataset.focusKey = focusKey;
       select.disabled = !enabled;
       for (const c of opt.choices ?? []) {
         const o = el('option', '', c.label);
@@ -546,17 +753,18 @@ export class SettingsPanel {
 
   /**
    * 켜기/끄기 스위치 (체크 상자에 스위치 모양을 입힌 것)
-   * @param {{ checked: boolean, label?: string, id?: string, role?: string, option?: string, focusKey: string, disabled?: boolean }} o
+   * @param {{ checked: boolean, label?: string, id?: string, role?: string, owner?: string, option?: string, focusKey: string, disabled?: boolean }} o
    */
   renderSwitch(o) {
     const wrap = el('label', 'switch');
     const box = el('input', '');
     box.type = 'checkbox';
     box.setAttribute('role', 'switch');
-    box.checked = o.checked;
+    box.checked = !!o.checked;
     box.disabled = !!o.disabled;
     if (o.id) box.id = o.id;
     if (o.role) box.dataset.role = o.role;
+    if (o.owner) box.dataset.owner = o.owner;
     if (o.option) box.dataset.option = o.option;
     box.dataset.focusKey = o.focusKey;
     wrap.append(box, el('span', 'track'));
@@ -567,7 +775,7 @@ export class SettingsPanel {
   /** Tab이 대화상자 밖(사이트)으로 나가지 않게 처음·끝에서 반대쪽으로 돌린다 @param {KeyboardEvent} e */
   trapFocus(e) {
     const items = [...this.dialog.querySelectorAll('button, input, select')].filter(
-      (x) => !(/** @type {HTMLButtonElement} */ (x).disabled) && /** @type {HTMLElement} */ (x).tabIndex >= 0,
+      (x) => !(/** @type {HTMLButtonElement} */ (x).disabled) && /** @type {HTMLElement} */ (x).tabIndex >= 0 && !x.closest('[hidden]'),
     );
     if (!items.length) return;
     const current = this.root.activeElement;
@@ -593,6 +801,13 @@ function el(tag, className, text) {
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
+}
+
+/** 왼쪽 목록의 구분선 (누를 수 없다) */
+function divider() {
+  const line = el('div', 'divider');
+  line.setAttribute('role', 'presentation');
+  return line;
 }
 
 /**

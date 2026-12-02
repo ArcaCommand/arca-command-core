@@ -80,7 +80,9 @@ export { PAGE };
  * @property {string} id
  * @property {string} name
  * @property {string} version
- * @property {object[]} items
+ * @property {object[]} items     명령어·기능 (켜고 끄는 것)
+ * @property {object[]} [common]  공통 설정 묶음 ({ id, title?, description?, options?, actions? }). 왼쪽 목록 맨 위의 `공통 설정` 하나에 모아 보인다.
+ *   묶음의 id는 items의 id와 겹치지 않게 하고, 값은 read·setOption·reset·runAction에서 기능 id 자리로 주고받는다
  * @property {Record<string, { label: string, title: string }>} [placeLabels]
  * @property {() => { enabled: Record<string, boolean>, options: Record<string, Record<string, unknown>>, custom: Record<string, boolean> }} read
  * @property {(id: string, enabled: boolean) => void | Promise<void>} setEnabled
@@ -714,7 +716,7 @@ function commandData(d) {
 
 /** @param {SettingsScript} s */
 function settingsData(s) {
-  return { id: s.id, name: s.name, version: s.version, items: s.items, placeLabels: s.placeLabels };
+  return { id: s.id, name: s.name, version: s.version, items: s.items, common: s.common, placeLabels: s.placeLabels };
 }
 
 /**

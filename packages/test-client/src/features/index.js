@@ -10,7 +10,7 @@
  * @property {boolean} defaultEnabled 설정이 없을 때 켜져 있는지
  * @property {string[]} [requires]    가져다 쓰는 의존 모듈의 id (예: ['members']). 그 기능의 api.js만 import할 수 있다.
  *   적은 기능이 꺼져 있으면 실행하지 않는다 (library 기능은 늘 켜진 것으로 본다)
- * @property {boolean} [library]      의존 모듈인지. 스스로 켜고 끄지 않고, 설정 화면에서는 켜기/끄기 없이 왼쪽 목록의 의존 모듈 묶음에 보인다
+ * @property {boolean} [library]      의존 모듈인지. 스스로 켜고 끄지 않고, 설정 화면에는 명령어와 따로 `공통 설정`의 묶음으로 넘긴다(settings/index.js)
  * @property {FeatureAction[]} [actions] 설정 화면에서 누를 수 있는 동작 (값을 저장하지 않는 버튼)
  * @property {Place[]} [places] 명령어를 쓸 수 있는 곳. 설정 화면에 된다·안 된다로 보이고, 있으면 적용 화면(pages) 대신 이것만 보인다(명령어가 아닌 기능은 생략)
  * @property {FeatureOption[]} [options] 설정 화면에서 바꿀 수 있는 세부 설정

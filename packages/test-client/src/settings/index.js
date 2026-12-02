@@ -46,19 +46,22 @@ export function setupSettings({ features, page, signal }) {
       name: SCRIPT.name,
       version: __BUILD_VERSION__,
       placeLabels: PLACE_LABELS,
-      items: features.map((f) => ({
-        id: f.id,
-        name: f.name,
-        description: f.description,
-        library: f.library,
-        places: f.places,
-        pagesText: describePages(f.pages),
-        here: f.pages.includes(page.type),
-        requires: f.requires,
-        options: f.options,
-        // 실행할 함수(run)는 넘기지 않는다. 누르면 runAction으로 부른다
-        actions: f.actions?.map(({ key, label, description, busyText }) => ({ key, label, description, busyText })),
-      })),
+      items: features
+        .filter((f) => !f.library)
+        .map((f) => ({
+          id: f.id,
+          name: f.name,
+          description: f.description,
+          places: f.places,
+          pagesText: describePages(f.pages),
+          here: f.pages.includes(page.type),
+          options: f.options,
+          actions: wireActions(f),
+        })),
+      // 의존 모듈은 명령어와 따로 공통 설정의 묶음으로 넘긴다 (켜고 끄지 않는다)
+      common: features
+        .filter((f) => f.library)
+        .map((f) => ({ id: f.id, title: f.name, description: f.description, options: f.options, actions: wireActions(f) })),
       read: () => ({
         enabled: Object.fromEntries(features.map((f) => [f.id, isFeatureEnabled(f)])),
         options: Object.fromEntries(features.map((f) => [f.id, getFeatureOptions(f)])),
@@ -79,6 +82,11 @@ export function setupSettings({ features, page, signal }) {
   );
   // 다른 탭에서 바꾼 값도 열린 설정 화면에 보인다
   onSettingsChange(() => settings.changed(), signal);
+}
+
+/** 동작 버튼: 실행할 함수(run)는 넘기지 않는다. 누르면 runAction으로 부른다 @param {import('../features/index.js').Feature} f */
+function wireActions(f) {
+  return f.actions?.map(({ key, label, description, busyText }) => ({ key, label, description, busyText }));
 }
 
 /** @param {string[]} pages */

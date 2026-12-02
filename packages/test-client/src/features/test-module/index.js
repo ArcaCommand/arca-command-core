@@ -1,12 +1,12 @@
 /**
- * 시험 모듈 (의존 모듈). 설정 화면의 `의존 모듈` 묶음·동작 버튼·세부 설정과, 기능의 requires를 시험한다.
+ * 시험 모듈 (의존 모듈). 설정 화면의 `공통 설정`(동작 버튼·세부 설정)과, 기능의 requires를 시험한다.
  * 데이터는 api.js로 준다.
  * @type {import('../index.js').Feature}
  */
 export default {
   id: 'test-module',
   name: '시험 모듈',
-  description: '시험 명령어(/tlist·/tgrid)가 함께 쓰는 과일 데이터. 설정 화면의 의존 모듈·동작 버튼을 시험한다.',
+  description: '시험 명령어(/tlist·/tgrid)가 함께 쓰는 과일 데이터. 설정 화면의 공통 설정·동작 버튼을 시험한다.',
   pages: ['list', 'article', 'write', 'edit', 'other'],
   defaultEnabled: true,
   library: true,

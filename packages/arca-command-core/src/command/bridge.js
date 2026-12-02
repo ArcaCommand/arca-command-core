@@ -277,7 +277,7 @@ export function startBridge({ info, services, onMismatch, signal }) {
     );
   }
 
-  /** 설정 탭이 없는 스크립트(라이브러리만 있는 스크립트 등)의 탭. 기능은 없고 `라이브러리` 항목만 보인다 @param {string} id @param {Client} c */
+  /** 설정 탭이 없는 스크립트(라이브러리만 있는 스크립트 등)의 탭. 기능은 없고 설정 화면의 라이브러리 보기에만 보인다 @param {string} id @param {Client} c */
   function libraryTab(id, c) {
     const nothing = () => {};
     return {
@@ -365,8 +365,8 @@ export function startBridge({ info, services, onMismatch, signal }) {
       id: String(s.id),
       name: String(s.name),
       version: String(s.version ?? ''),
-      // 화면이 붙이는 `라이브러리` 항목의 값은 받지 않는다
-      items: Array.isArray(s.items) ? s.items.map((/** @type {any} */ x) => ({ ...x, libraries: undefined })) : [],
+      items: listOfIds(s.items),
+      common: listOfIds(s.common),
       placeLabels: s.placeLabels,
       libraries: () => libraryInfo(id),
       read: () => state,
@@ -565,3 +565,7 @@ export function startBridge({ info, services, onMismatch, signal }) {
 
 /** 엔진의 입력 칸 문맥에서 메시지로 보낼 것만 @param {import('./registry.js').FieldContext} ctx */
 const wireContext = (ctx) => ({ name: ctx.name, args: ctx.args, flags: ctx.flags, rich: ctx.rich, ctrl: ctx.ctrl, text: ctx.text });
+
+/** 메시지로 받은 설정 항목 목록에서 글자 id가 있는 것만 (모양을 믿지 않는다) @param {unknown} list @returns {any[]} */
+const listOfIds = (list) =>
+  Array.isArray(list) ? list.filter((x) => x && typeof x === 'object' && typeof x.id === 'string' && x.id) : [];

@@ -39,9 +39,9 @@
 .head {
   flex: none;
   display: flex;
-  gap: 8px;
-  align-items: baseline;
-  padding: 12px 16px 10px;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px 10px 16px;
   border-bottom: 1px solid var(--aha-border);
 }
 
@@ -51,6 +51,52 @@
   font-weight: 700;
 }
 
+/* 보기 전환 (명령어 | 라이브러리). 라이브러리를 주고받는 스크립트가 없으면 숨긴다 */
+.views {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--aha-border);
+  border-radius: 7px;
+  background: var(--aha-field);
+}
+
+.views[hidden] {
+  display: none;
+}
+
+.view {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  padding: 2px 10px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--aha-sub);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.view:hover,
+.view:focus-visible {
+  background: var(--aha-hover);
+  color: var(--aha-fg);
+  outline: none;
+}
+
+.view[aria-selected='true'] {
+  background: var(--aha-bg);
+  box-shadow: 0 0 0 1px var(--aha-border);
+  color: var(--aha-fg);
+  font-weight: 600;
+}
+
+.view-warn {
+  color: var(--aha-warn);
+  font-weight: 600;
+}
 
 .close {
   margin-left: auto;
@@ -101,27 +147,54 @@ button.reset-one {
   margin-left: auto;
 }
 
-/* 왼쪽 목록의 묶음 제목 (명령어·의존 모듈). 누를 수 없는 글자 */
+/* 라이브러리 보기 왼쪽 목록의 묶음 제목 (명령어 스크립트). 누를 수 없는 글자 */
 .group-label {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  padding: 10px 10px 4px;
+  flex: none;
+  padding: 4px 10px 4px;
   color: var(--aha-sub);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
 }
 
-.group-label:first-child {
-  padding-top: 4px;
+/* 왼쪽 목록의 구분선: 공통 설정과 명령어 사이 등. 제목 없이 나눈다 */
+.divider {
+  flex: none;
+  height: 1px;
+  margin: 4px 6px 6px;
+  background: var(--aha-border);
 }
 
-.group-count {
-  font-weight: 400;
+/* 명령어 보기 목록 아래: 필요한 라이브러리를 쓸 수 없을 때 라이브러리 보기로 */
+.nav-warn {
+  flex: none;
+  margin-top: auto;
+  padding: 7px 10px;
+  border: 1px solid var(--aha-border);
+  border-radius: 6px;
+  background: var(--aha-bg);
+  color: var(--aha-warn);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
 }
 
-/* 의존 모듈 상세의 이름 옆 표시 */
+.nav-warn:hover,
+.nav-warn:focus-visible {
+  background: var(--aha-hover);
+  outline: none;
+}
+
+/* 라이브러리 보기에서 스크립트 탭 대신 보이는 글 */
+.bar-note {
+  align-self: center;
+  padding: 0 4px;
+  color: var(--aha-sub);
+  font-size: 12px;
+}
+
+/* 상세의 이름 옆 표시 (라이브러리 스크립트·명령어 스크립트 등) */
 .kind {
   flex: none;
   padding: 0 6px;
@@ -131,8 +204,8 @@ button.reset-one {
   font-size: 11px;
 }
 
-/* 명령어 상세의 쓰는 모듈 칩. 누르면 그 모듈로 옮겨 간다 */
-.module-chip {
+/* 다른 스크립트 칩. 누르면 그 스크립트로 옮겨 간다 */
+.script-chip {
   padding: 0 8px;
   border: 1px solid var(--aha-border);
   border-radius: 999px;
@@ -143,8 +216,8 @@ button.reset-one {
   cursor: pointer;
 }
 
-.module-chip:hover,
-.module-chip:focus-visible {
+.script-chip:hover:not(.static),
+.script-chip:focus-visible {
   border-color: var(--aha-active);
   background: var(--aha-hover);
   outline: none;
@@ -185,8 +258,12 @@ button:disabled {
   display: flex;
   gap: 2px;
   align-items: flex-end;
+  /* 라이브러리 보기(탭 대신 글)에서도 높이가 같게 */
+  min-height: 33px;
   padding: 0 10px;
   overflow-x: auto;
+  /* 고른 탭을 아래 테두리에 겹치는 margin-bottom: -1px 때문에 세로 스크롤바가 생기지 않게 */
+  overflow-y: hidden;
   border-bottom: 1px solid var(--aha-border);
 }
 
@@ -239,6 +316,8 @@ button:disabled {
 
 .nav {
   flex: none;
+  display: flex;
+  flex-direction: column;
   width: 180px;
   padding: 6px;
   overflow-y: auto;
@@ -248,6 +327,7 @@ button:disabled {
 
 .tab {
   box-sizing: border-box;
+  flex: none;
   display: flex;
   gap: 8px;
   align-items: center;
@@ -371,6 +451,18 @@ button:disabled {
   color: var(--aha-sub);
   font-size: 12px;
   font-weight: 600;
+}
+
+/* 공통 설정 묶음 제목 아래 설명 */
+.section-desc {
+  margin: -2px 0 6px;
+  color: var(--aha-sub);
+  font-size: 12px;
+}
+
+/* 제목 없는 공통 설정 묶음이 이어질 때 상자 사이를 띄운다 */
+.options + .options {
+  margin-top: 10px;
 }
 
 .options {
@@ -510,7 +602,7 @@ button.reset-one {
   }
 
   .nav {
-    display: flex;
+    flex-direction: row;
     gap: 4px;
     width: auto;
     overflow-x: auto;
@@ -525,8 +617,18 @@ button.reset-one {
   }
 
   .group-label {
-    flex: none;
+    align-self: center;
     padding: 0 2px 0 6px;
+  }
+
+  .divider {
+    width: 1px;
+    height: auto;
+    margin: 4px 2px;
+  }
+
+  .nav-warn {
+    margin: 0 0 0 auto;
   }
 }
 
@@ -586,12 +688,16 @@ button.reset-one {
   font-size: 12px;
 }
 
+.lib-users {
+  margin-left: 4px;
+}
+
 .lib-meta button.action {
   padding: 1px 8px;
   font-size: 12px;
 }
 
-/* 설정 탭이 없는 스크립트의 칩 (누를 수 없음) */
-.module-chip.static {
+/* 설정 화면에 없는 스크립트의 칩 (누를 수 없음) */
+.script-chip.static {
   cursor: default;
 }

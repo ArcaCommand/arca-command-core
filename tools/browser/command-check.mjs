@@ -1,9 +1,10 @@
 // 아카커맨드의 기능을 실제 페이지에서 모두 시험한다. 다른 저장소 없이 이 저장소의 시험 클라이언트(packages/test-client)로 한다.
 //   node tools/browser/command-check.mjs [--firefox] [basic|scenarios|library|all]
-//   basic: 명령어 입력창(/thost·/tlist·/tb·/tpanel)·설정 탭과 동작 버튼, 글쓰기 본문의 후보 목록·옵션·사유·격자·후보 그림·두 번째 단계·
+//   basic: 명령어 입력창(/thost·/tlist·/tb·/tpanel)·설정 탭과 공통 설정(동작 버튼), 글쓰기 본문의 후보 목록·옵션·사유·격자·후보 그림·두 번째 단계·
 //          늦은 데이터(refresh)·결과 값(write·remove·open·Promise)·입력 칸 직접 다루기·Ctrl+Enter·그림 올리기, 댓글창
 //   scenarios: 아카커맨드 없음(안내 띠·닫기·다시 보지 않기)·늦게 뜸, 클라이언트가 늦게 뜸·하나뿐, 규약 버전이 다른 스크립트·아카커맨드
-//   library: 라이브러리(provide·use, 시험 A가 제공하고 B의 /tbl이 쓴다). 부르기·JSON·오류·시간 초과·파일·설정 화면·남의 이름 막기,
+//   library: 라이브러리(provide·use, 시험 A가 제공하고 B의 /tbl이 쓴다). 부르기·JSON·오류·시간 초과·파일·설정 화면(라이브러리 보기·
+//            라이브러리 스크립트 흉내)·남의 이름 막기,
 //            제공 쪽 없음(안내 띠·다시 보지 않기)·늦게 뜸·버전 불일치·옛 아카커맨드 흉내·끄면 사라짐(signal abort)·HMR 다시 등록
 //   (all = basic + scenarios + library)
 // 시험용 개발 서버(`pnpm dev:test`)의 스크립트를 설치(`browser:install`)해 두고 쓴다. 시험 채널은 아카라이브 메인 페이지에서 처음 보이는 채널이다.
@@ -107,9 +108,17 @@ const readSettings = (page) =>
     const root = h.shadowRoot;
     return {
       tabs: [...root.querySelectorAll('[data-script]')].map((t) => t.textContent.replace(/\s+/g, ' ').trim().replace(/v[\d.]+⚠?$/, '') + (t.getAttribute('aria-selected') === 'true' ? '*' : '')),
-      items: [...root.querySelectorAll('[data-id]')].map((t) => t.dataset.id),
+      warnTabs: [...root.querySelectorAll('[data-script]')].filter((t) => t.querySelector('.script-warn')).map((t) => t.dataset.script),
+      items: [...root.querySelectorAll('[data-id], [data-lib]')].map((t) => t.dataset.id ?? t.dataset.lib),
+      dividers: root.querySelectorAll('.nav .divider').length,
+      views: root.querySelector('.views')?.hidden ? null : [...root.querySelectorAll('[data-view]')].map((t) => t.textContent.trim() + (t.getAttribute('aria-selected') === 'true' ? '*' : '')),
+      detail: root.querySelector('.detail')?.textContent?.replace(/\s+/g, ' ').trim() ?? '',
     };
   });
+
+/** 열린 설정 화면에서 누른다 (보기 전환·항목 등) @param {string} selector */
+const clickSettings = (page, selector) =>
+  page.evaluate((sel) => /** @type {HTMLElement | null} */ (document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot?.querySelector(sel))?.click(), selector);
 
 /** 스크립트 로그를 모은다 (클라이언트의 console.error는 `[<이름>]`으로 시작한다) */
 function collectLogs(page) {
@@ -167,17 +176,32 @@ async function basic(browser) {
 
     const s = await settingsTabs(page, A.id);
     check('설정 탭은 이름순, 시험으로 열면 그 탭', s?.tabs.join(',') === `${A.name}*,${B.name}`, JSON.stringify(s?.tabs));
-    check('설정 탭의 기능과 의존 모듈', !!s && ['list-command', 'grid-command', 'host-command', 'test-module'].every((id) => s.items.includes(id)), s?.items.join(','));
+    check(
+      '설정 목록: 맨 위 공통 설정, 구분선 아래 기능 (의존 모듈은 항목이 아님)',
+      !!s && s.items[0] === '#common' && s.dividers === 1 && ['list-command', 'grid-command', 'host-command'].every((id) => s.items.includes(id)) && !s.items.includes('test-module'),
+      JSON.stringify(s?.items),
+    );
+    check('보기 전환: 명령어 | 라이브러리 (A가 라이브러리를 제공)', s?.views?.join(',') === '명령어*,라이브러리', JSON.stringify(s?.views));
 
-    // 설정 화면의 동작 버튼 (의존 모듈): 누르면 스크립트의 runAction이 돌고 돌려준 글자가 안내에 보인다
+    // 공통 설정: 의존 모듈이 묶음으로 보이고, 세부 설정·기본값·동작 버튼이 스크립트의 함수를 부른다
     await page.evaluate((sid) => window.dispatchEvent(new CustomEvent('arca-command:host', { detail: JSON.stringify({ t: 'openSettings', id: sid, c: 'test#1' }) })), A.id);
     await sleep(700);
-    await page.evaluate(() => /** @type {HTMLElement | null} */ (document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot?.querySelector('[data-id="test-module"]'))?.click());
+    await clickSettings(page, '[data-id="#common"]');
     await sleep(400);
-    await page.evaluate(() => /** @type {HTMLElement | null} */ (document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot?.querySelector('button.action[data-action="ping"]'))?.click());
+    const common = await readSettings(page);
+    check('공통 설정: 의존 모듈의 이름·설명이 묶음으로, 사용 스위치 없음', !!common && common.detail.startsWith('공통 설정') && common.detail.includes('시험 모듈') && !common.detail.includes('사용'), common?.detail);
+    const resetState = () =>
+      page.evaluate(() => /** @type {HTMLButtonElement | null} */ (document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot?.querySelector('[data-reset="#common"]'))?.disabled);
+    await clickSettings(page, 'input[data-owner="test-module"][data-option="note"]');
+    await sleep(500);
+    const changed = await resetState();
+    await clickSettings(page, '[data-reset="#common"]');
+    await sleep(500);
+    check('공통 설정: 값을 바꾸면 기본값 버튼이 켜지고, 누르면 되돌아감', changed === false && (await resetState()) === true, `${changed} → ${await resetState()}`);
+    await clickSettings(page, 'button.action[data-owner="test-module"][data-action="ping"]');
     await sleep(1800);
     const note = await page.evaluate(() => document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot?.querySelector('.note')?.textContent ?? '');
-    check('설정 화면 동작 버튼 → 스크립트가 돌려준 안내', note.includes('응답했습니다'), note);
+    check('공통 설정 동작 버튼 → 스크립트가 돌려준 안내', note.includes('응답했습니다'), note);
     await page.keyboard.press('Escape');
     await sleep(300);
 
@@ -534,21 +558,22 @@ async function tbl(page, args, wait = 900) {
   return (await hostText(page, 'toast')) ?? '';
 }
 
-/** 설정 화면을 그 스크립트 탭으로 열고 `라이브러리` 항목을 눌러 읽는다 (열어 둔다) */
-async function openLibraries(page, id) {
+/**
+ * 설정 화면을 그 스크립트로 열어 명령어 보기의 탭·⚠ 줄을 읽고, 라이브러리 보기에서 그 스크립트(lib, 기본은 id)를 눌러 읽는다 (열어 둔다)
+ * @param {string} id @param {string} [lib] 라이브러리 보기에서 누를 항목 (스크립트 id 또는 '#missing')
+ */
+async function openLibraries(page, id, lib = id) {
   await page.evaluate((sid) => window.dispatchEvent(new CustomEvent('arca-command:host', { detail: JSON.stringify({ t: 'openSettings', id: sid, c: 'test#1' }) })), id);
   await sleep(600);
-  await page.evaluate(() => /** @type {HTMLElement | null} */ (document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot?.querySelector('[data-id="#libraries"]'))?.click());
+  const command = await readSettings(page);
+  const warnRow = await page.evaluate(() => document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot?.querySelector('.nav-warn')?.textContent ?? '');
+  await clickSettings(page, '[data-view="library"]');
+  await sleep(300);
+  await clickSettings(page, `[data-lib="${lib}"]`);
   await sleep(400);
-  return page.evaluate(() => {
-    const root = document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot;
-    if (!root) return null;
-    return {
-      tabs: [...root.querySelectorAll('[data-script]')].map((t) => t.textContent.replace(/\s+/g, ' ').trim()),
-      items: [...root.querySelectorAll('[data-id]')].map((t) => /** @type {HTMLElement} */ (t).dataset.id),
-      detail: root.querySelector('.detail')?.textContent?.replace(/\s+/g, ' ').trim() ?? '',
-    };
-  });
+  const library = await readSettings(page);
+  if (!command || !library) return null;
+  return { tabs: command.tabs, warnTabs: command.warnTabs, warnRow, views: library.views, items: library.items, detail: library.detail };
 }
 
 /** 시험 A의 `시험 라이브러리 제공` 기능을 설정 화면에서 켜거나 끈다 (그 기능의 run signal이 abort되어 제공을 거둔다) */
@@ -623,14 +648,36 @@ async function library(browser) {
     check('상태·버전', (await tbl(page, '상태')).includes('상태 ready v1.2.0'), await hostText(page, 'toast'));
     check('있을 때는 안내 띠 없음', !(await libNotice(page)).shown);
 
-    // 설정 화면: B는 필요한 것, A는 제공하는 것과 쓰는 스크립트
+    // 설정 화면의 라이브러리 보기: B는 필요한 것, A는 제공하는 것과 쓰는 스크립트 (둘 다 명령어 스크립트 묶음)
     const sb = await openLibraries(page, B.id);
-    check('설정: B 탭에 라이브러리 항목', !!sb && sb.items.includes('#libraries') && sb.detail.includes('필요한 것') && sb.detail.includes('arca-command-test/calc') && sb.detail.includes('✓ v1.2.0'), JSON.stringify(sb));
+    check(
+      '설정 라이브러리 보기: B의 필요한 것, ⚠ 없음',
+      !!sb && sb.items.includes(B.id) && !sb.items.includes('#missing') && !sb.warnRow && sb.detail.includes('명령어 스크립트') && sb.detail.includes('필요한 것') && sb.detail.includes('arca-command-test/calc') && sb.detail.includes('✓ v1.2.0'),
+      JSON.stringify(sb),
+    );
     await page.keyboard.press('Escape');
     await sleep(300);
     const sa = await openLibraries(page, A.id);
-    check('설정: A 탭에 제공하는 것과 쓰는 스크립트', !!sa && sa.detail.includes('제공하는 것') && sa.detail.includes('v1.2.0') && sa.detail.includes(B.name), JSON.stringify(sa?.detail));
+    check('설정 라이브러리 보기: A의 제공하는 것과 쓰는 스크립트', !!sa && sa.detail.includes('제공하는 것') && sa.detail.includes('v1.2.0') && sa.detail.includes(B.name), JSON.stringify(sa?.detail));
     await page.keyboard.press('Escape');
+    await sleep(300);
+
+    // 라이브러리 스크립트(설정 탭 없이 라이브러리만 제공): 명령어 보기의 탭에 없고, 열면 라이브러리 보기로
+    await page.evaluate(() => {
+      const send = (m) => window.dispatchEvent(new CustomEvent('arca-command:host', { detail: JSON.stringify(m) }));
+      send({ t: 'hello', c: 'lib#1', p: 1, info: { id: 'fakelib', name: '흉내 라이브러리', version: '0.1.0' } });
+      send({ t: 'provide', c: 'lib#1', k: '1', name: 'fakelib/x', version: '1.0.0', description: '시험용 서비스' });
+    });
+    await sleep(400);
+    const sl = await settingsTabs(page, 'fakelib');
+    check(
+      '설정: 라이브러리 스크립트는 라이브러리 보기에만',
+      !!sl && sl.views?.join(',') === '명령어,라이브러리*' && sl.tabs.length === 0 && sl.items.includes('fakelib') && sl.detail.includes('라이브러리 스크립트') && sl.detail.includes('fakelib/x') && sl.detail.includes('쓰는 스크립트 없음'),
+      JSON.stringify(sl),
+    );
+    const sc = await settingsTabs(page, A.id);
+    check('설정: 명령어 보기의 탭에는 라이브러리 스크립트가 없음', !!sc && !sc.tabs.some((x) => x.startsWith('흉내')), JSON.stringify(sc?.tabs));
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('arca-command:host', { detail: JSON.stringify({ t: 'bye', c: 'lib#1' }) })));
     await sleep(300);
 
     // 남의 이름 막기: 페이지 스크립트가 흉내 낸 provide는 받지 않는다
@@ -656,8 +703,12 @@ async function library(browser) {
     check('없으면 기다리지 않는 부르기는 바로 거절', (await tbl(page, '바로 1 2')).includes('제공하는 스크립트가 없습니다'), await hostText(page, 'toast'));
     const gone = await libNotice(page);
     check('사라지면 안내 띠 (설치하기·사이트 테마)', gone.shown && gone.text.includes(`${B.name}: ${A.name}이(가) 있어야`) && gone.install === 1 && ['dark', 'light'].includes(gone.theme), JSON.stringify(gone));
-    const sw = await openLibraries(page, B.id);
-    check('설정: B 탭에 ⚠와 없음', !!sw && sw.tabs.some((x) => x.startsWith(B.name) && x.includes('⚠')) && sw.detail.includes('⚠ 없음') && sw.detail.includes('설치하기'), JSON.stringify(sw));
+    const sw = await openLibraries(page, B.id, '#missing');
+    check(
+      '설정: B 탭·보기 전환에 ⚠, 목록 아래 ⚠ 줄, 없는 라이브러리에 설치하기',
+      !!sw && sw.warnTabs.join(',') === B.id && sw.warnRow.includes('⚠') && sw.views?.[1]?.includes('⚠ 1') && sw.detail.startsWith('없는 라이브러리') && sw.detail.includes('⚠ 없음') && sw.detail.includes('설치하기') && sw.detail.includes(B.name),
+      JSON.stringify(sw),
+    );
     await page.keyboard.press('Escape');
     await sleep(300);
     // 기다리는 부르기는 다시 켜면 답을 받는다

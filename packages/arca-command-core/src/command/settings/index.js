@@ -3,7 +3,10 @@ import { SettingsPanel } from './panel.js';
 
 /**
  * 설정 화면. 명령어 엔진을 쓰는 스크립트마다 registerSettings로 설정 묶음(탭 하나)을 등록하면,
- * 위에 스크립트 탭, 왼쪽에 명령어·의존 모듈 묶음 목록, 오른쪽에 켜기/끄기·세부 설정·동작을 그린다.
+ * 머리의 `명령어 | 라이브러리`로 보기를 나눈다.
+ * - 명령어 보기: 위에 스크립트 탭, 왼쪽 목록 맨 위에 `공통 설정`(제목 없이 구분선으로 나눔)과 그 아래 명령어·기능, 오른쪽에 켜기/끄기·세부 설정·동작.
+ * - 라이브러리 보기: 왼쪽에 없는 라이브러리·라이브러리 스크립트·라이브러리를 주고받는 명령어 스크립트, 오른쪽에 제공하는 것·필요한 것·설정.
+ *   라이브러리 스크립트는 명령어·기능(items) 없이 라이브러리만 주고받는 스크립트로, 명령어 보기의 탭에는 보이지 않는다.
  *
  * 화면은 그리기만 하고 값을 저장하지 않는다. 값 읽기·바꾸기·기본값으로 돌리기·동작 실행은 등록한 스크립트의 함수를 부른다
  * (GM 저장소는 스크립트마다 따로라서, 한 스크립트가 다른 스크립트의 값을 읽거나 쓸 수 없기 때문이다).
@@ -15,7 +18,8 @@ import { SettingsPanel } from './panel.js';
  * @property {string} id
  * @property {string} name           탭에 보일 이름
  * @property {string} version
- * @property {SettingsItem[]} items  목록에 보일 기능 (이 순서대로, 명령어·의존 모듈 묶음 안에서)
+ * @property {SettingsItem[]} items  목록에 보일 명령어·기능 (이 순서대로)
+ * @property {CommonSection[]} [common]  공통 설정. 모든 묶음을 왼쪽 목록 맨 위의 `공통 설정` 하나에 모아 보인다
  * @property {Partial<Record<Place, { label: string, title: string }>>} [placeLabels]
  *   쓸 수 있는 곳의 이름과 풀이 (없으면 엔진의 기본 이름)
  * @property {() => SettingsState} read  지금 값
@@ -24,8 +28,16 @@ import { SettingsPanel } from './panel.js';
  * @property {(id?: string) => void | Promise<void>} reset  바꾼 값을 지워 기본값으로. id가 없으면 그 스크립트 모두
  * @property {(id: string, key: string) => Promise<string | void>} runAction  동작 버튼. 돌려준 글자를 안내에 보인다
  * @property {() => LibraryInfo | null} [libraries]
- *   스크립트끼리 주고받는 라이브러리(bridge.js가 채운다). 제공하거나 필요한 것이 있으면 왼쪽 목록에 `라이브러리` 항목이 생긴다
+ *   스크립트끼리 주고받는 라이브러리(bridge.js가 채운다). 제공하거나 필요한 것이 있으면 라이브러리 보기에 보인다
  *
+ * @typedef {object} CommonSection  공통 설정의 묶음 하나 (예전의 의존 모듈 하나). 켜고 끄지 않는다
+ * @property {string} id             items의 id와 겹치지 않게. 값은 read·setOption·reset·runAction에서 기능 id 자리로 주고받는다
+ * @property {string} [title]        묶음 제목 (없으면 제목 없이 상자만)
+ * @property {string} [description]
+ * @property {SettingOption[]} [options]
+ * @property {SettingAction[]} [actions]
+ *
+ * @typedef {{ key: string, label: string, description?: string, busyText?: string }} SettingAction  동작 버튼
  * @typedef {object} LibraryInfo
  * @property {{ name: string, version: string, description: string, users: { id: string, name: string }[] }[]} provides  제공하는 서비스
  * @property {LibraryRequirement[]} requires  필요한 서비스 (info.requires와, 거기 없이 use만 한 것은 optional)
@@ -44,14 +56,11 @@ import { SettingsPanel } from './panel.js';
  * @property {string} id
  * @property {string} name
  * @property {string} [description]
- * @property {boolean} [library]     의존 모듈인지 (스스로 켜고 끄지 않는다. `의존 모듈` 묶음에 보인다)
  * @property {Place[]} [places]      명령어면 쓸 수 있는 곳
  * @property {string} [pagesText]    명령어가 아니면 적용 화면 (예: '글쓰기 · 글 수정')
  * @property {boolean} [here]        지금 화면에서 쓰는지. false면 `이 화면에서는 안 씀`
- * @property {string[]} [requires]   쓰는 의존 모듈 id
  * @property {SettingOption[]} [options]
- * @property {{ key: string, label: string, description?: string, busyText?: string }[]} [actions]
- * @property {LibraryInfo} [libraries]  화면이 붙이는 `라이브러리` 항목에만 있다 (스크립트가 넘기는 값이 아니다)
+ * @property {SettingAction[]} [actions]
  *
  * @typedef {object} SettingOption  세부 설정 하나
  * @property {string} key
