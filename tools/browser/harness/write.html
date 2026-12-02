@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko" class="theme-light">
+  <head>
+    <meta charset="utf-8" />
+    <title>하네스: 글쓰기</title>
+    <style>
+      /* 아카라이브 대신 쓰는 빈 페이지 (tools/browser/harness.mjs). 아카라이브처럼 <html>의 theme-dark·theme-light로 테마를 정한다 */
+      html.theme-light body { background: #fff; color: #222; }
+      html.theme-dark body { background: #1e1e1e; color: #ddd; }
+      body { margin: 0; padding: 16px; font: 14px/1.5 system-ui, sans-serif; min-height: 100vh; box-sizing: border-box; }
+      .field { display: block; width: 480px; margin: 0 0 12px; padding: 6px; border: 1px solid #888; font: inherit; box-sizing: border-box; }
+      textarea.field { height: 60px; resize: none; }
+      .fr-element { min-height: 60px; }
+      /* 화면 아래쪽 칸: 피커가 칸 위로 뒤집혀 뜨는지 본다 */
+      .bottom { position: fixed; left: 16px; bottom: 16px; margin: 0; }
+    </style>
+    <script>
+      // 페이지(사이트)의 키 핸들러: 화면 안에서 친 키가 여기에 닿으면 stopKeyLeaks가 새는 것이다
+      window.__harness = { leaks: [] };
+      for (const type of ['keydown', 'keyup', 'keypress']) {
+        document.addEventListener(type, (e) => {
+          if (e.composedPath().some((n) => n instanceof Element && n.hasAttribute('data-arca-command'))) window.__harness.leaks.push({ type, key: e.key });
+        }, true);
+      }
+    </script>
+  </head>
+  <body>
+    <!-- 아카커맨드의 입력 필드 선택자(site/fields.js)에 맞춘 칸. 실제 에디터(Froala)는 없다: 에디터에 닿는 것은 smoke가 본다 -->
+    <textarea class="field reply-form-textarea" data-field="comment" placeholder="댓글창 (plain)"></textarea>
+    <div class="field fr-element" data-field="body" contenteditable="true"></div>
+    <textarea class="field reply-form-textarea bottom" data-field="bottom" placeholder="아래쪽 칸"></textarea>
+  </body>
+</html>

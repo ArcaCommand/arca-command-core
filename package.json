@@ -20,7 +20,7 @@
     "browser:check": "node tools/browser/check-site.mjs",
     "browser:test": "node tools/browser/command-check.mjs",
     "browser:stop": "node tools/browser/stop.mjs",
-    "browser:ui": "node tools/browser/ui-check.mjs"
+    "browser:ui": "node tools/browser/command-check.mjs ui"
   },
   "devDependencies": {
     "happy-dom": "^21.0.4",

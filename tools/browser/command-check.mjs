@@ -1,13 +1,18 @@
-// 아카커맨드를 실제 페이지에서 테스트한다. 다른 저장소 없이 이 저장소의 테스트 클라이언트(packages/test-client)로 한다.
-// 판단·프로토콜·브리지·화면의 키와 그리기는 유닛 테스트(`pnpm test`), 레이아웃은 `browser:ui`가 맡는다.
-// 여기서는 사이트·Tampermonkey(샌드박스·HMR)·host.js가 연결하는 것만 본다. 다른 테스트가 보는 것은 다시 넣지 않는다.
-//   node tools/browser/command-check.mjs [--firefox] [smoke|basic|scenarios|library|all]
-//   smoke(기본): 평소에 돌리는 묶음. 두 스크립트가 샌드박스를 넘어 이어지는지(팔레트·라이브러리 호출), 기능의 화면과 사이트 테마,
-//          글쓰기 본문(목록·후보 이미지·target·insertHtml·업로드)
-//   basic: smoke에 더해 새 버전 확인(host.js → GitHub), 본문 remove(contenteditable)
-//   scenarios: 아카커맨드 없음(두 스크립트가 안내 배너 하나를 함께 씀), 프로토콜 버전이 다른 스크립트(host.js의 알림)
-//   library: 끄면 안내 배너, 실제 HMR 재등록, 제공 쪽 없음·늦게·버전 불일치·옛 아카커맨드의 라이브러리 안내 배너
-//   all = basic + scenarios + library (main에 머지하기 전에)
+// 아카커맨드를 실제 브라우저·Tampermonkey로 테스트한다. 다른 저장소 없이 이 저장소의 테스트 클라이언트(packages/test-client)로 한다.
+// 판단·프로토콜·브리지·화면의 키와 그리기는 유닛 테스트(`pnpm test`)가 맡는다. 여기서는 실제 레이아웃·Tampermonkey(샌드박스·HMR)·사이트만 본다.
+//   node tools/browser/command-check.mjs [--firefox] [smoke|ui|basic|scenarios|library|harness|all]
+// 묶음은 두 곳에서 돈다.
+//   하네스(tools/browser/harness.mjs): 로컬 빈 페이지. 디버그 빌드 헤더의 @include로 Tampermonkey가 세 스크립트를 실제로 주입한다.
+//          사이트에 가지 않으므로 봇 검사·사이트 쓰기 걱정이 없다.
+//     ui: 화면이 화면 안에 놓이는지(팔레트 가운데·토스트·피커 위치와 위로 뒤집기·그리드 칸·설정 화면과 드롭다운·좁은 창),
+//         사이트 테마로 열고 따라가는지, 화면 안에서 친 키가 페이지로 새지 않는지(stopKeyLeaks)
+//     basic: 두 스크립트가 샌드박스를 넘어 이어지는지(팔레트·/thost·라이브러리 호출), 새 버전 확인(host.js → GitHub), 기능의 화면과 테마 따라가기
+//     scenarios: 아카커맨드 없음(두 스크립트가 안내 배너 하나를 함께 씀), 프로토콜 버전이 다른 스크립트(host.js의 알림)
+//     library: 끄면 안내 배너, 실제 HMR 재등록, 제공 쪽 없음·늦게·버전 불일치·옛 아카커맨드의 라이브러리 안내 배너
+//     harness = ui + basic + scenarios + library
+//   아카라이브(실제 사이트):
+//     smoke(기본): 사이트가 바뀌면 깨지는 것만. 세 스크립트 주입·연결, 사이트 테마, 글쓰기 본문 에디터(목록·후보 이미지·remove·target·insertHtml·업로드)
+//   all = harness + smoke (배포하려고 버전을 올리기 전에)
 // 테스트용 개발 서버(`pnpm dev:test`)의 스크립트를 설치(`browser:install`)해 두고 쓴다. 테스트 채널은 아카라이브 메인 페이지에서 처음 보이는 채널이다.
 // 고정 시간을 기다리지 않고 조건(로그·DOM)이 맞을 때까지 기다린다(until). 안내 배너가 "뜨지 않음"을 볼 때만 배너의 대기 시간만큼 기다린다.
 // scenarios·library는 디버그 빌드의 시작 지연 장치(platform/debug-gate.js, localStorage `arca-command:debug-start:<id>`)로 뜨는 순서를 바꾼다.
@@ -16,13 +21,17 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { devPorts, findTestChannel, handleDialogs, ignoreBrokenPipe, openPage, pickBrowser, releasePage, scriptLogPrefix } from './profiles.mjs';
+import { startHarness } from './harness.mjs';
 
 ignoreBrokenPipe();
-const { mod, rest } = await pickBrowser();
+const { mod, rest, firefox } = await pickBrowser();
 const { withBrowser } = mod;
 const what = rest[0] ?? 'smoke';
-const SUITES = ['smoke', 'basic', 'scenarios', 'library', 'all'];
+const HARNESS_SUITES = ['ui', 'basic', 'scenarios', 'library'];
+const SUITES = ['smoke', ...HARNESS_SUITES, 'harness', 'all'];
 if (!SUITES.includes(what)) throw new Error(`묶음은 ${SUITES.join('·')} 중 하나다: ${what}`);
+/** @param {string} suite */
+const wants = (suite) => what === suite || what === 'all' || (what === 'harness' && HARNESS_SUITES.includes(suite));
 
 /** 테스트 클라이언트 두 판 (packages/test-client/src/variant.js) */
 const A = { id: 'arca-command-test', name: '아카커맨드 테스트' };
@@ -33,8 +42,8 @@ const IDS = ['arca-command', A.id, B.id];
 const CLIENT_NOTICE_MS = 2000;
 const LIBRARY_NOTICE_MS = 3000;
 
-const served = Object.keys(devPorts());
-const lacking = IDS.filter((id) => !served.includes(id));
+const PORTS = devPorts();
+const lacking = IDS.filter((id) => !(id in PORTS));
 if (lacking.length) throw new Error(`테스트 서버에 ${lacking.join(', ')}이(가) 없다. \`pnpm dev:test\`를 다시 띄운 뒤 \`pnpm browser:install\``);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -43,8 +52,11 @@ const check = (name, ok, extra = '') => {
   console.log(`${ok ? 'OK ' : 'FAIL'} ${name}${extra ? ` — ${String(extra).slice(0, 300)}` : ''}`);
   if (!ok) fails++;
 };
-/** 테스트할 채널의 글 목록 주소 (withBrowser 안에서 정한다) */
-let LIST = '';
+
+/** 하네스 주소 (withBrowser 전에 띄운다) @type {{ list: string, write: string, origin: string } | null} */
+let H = null;
+/** 아카라이브 테스트 채널의 글 목록 주소 (smoke를 돌릴 때 withBrowser 안에서 정한다) */
+let SITE_LIST = '';
 
 /**
  * fn()이 참이 될 때까지 기다린다. 시간이 넘으면 마지막 값을 돌려준다 (check가 실패로 본다)
@@ -76,6 +88,8 @@ async function settled(fn, { quiet = 250, timeout = 2500 } = {}) {
   return fn();
 }
 
+// ── 페이지에서 읽는 것 ──
+
 /** 섀도 호스트의 shadow 글자 */
 const hostText = (page, name) =>
   page.evaluate((n) => {
@@ -99,16 +113,19 @@ const paletteState = (page) =>
     const p = document.querySelector('[data-arca-command="command-palette"]')?.shadowRoot?.querySelector('.palette');
     return p && !p.hidden ? p.textContent.replace(/\s+/g, ' ').trim() : null;
   });
-/** 입력 필드 피커(command-list)의 모양: 열렸는지·목록/그리드·항목·이미지(canvas) 수·글자 */
+/** 입력 필드 피커(command-list)의 모양: 열렸는지·목록/그리드·항목·줄 수·이미지(canvas) 수·글자 */
 const picker = (page) =>
   page.evaluate(() => {
     const h = document.querySelector('[data-arca-command="command-list"]');
-    const p = h?.shadowRoot?.querySelector('.picker');
-    if (!p || p.hidden) return { open: false, layout: null, items: [], canvases: 0, text: '' };
+    const p = /** @type {HTMLElement | null} */ (h?.shadowRoot?.querySelector('.picker') ?? null);
+    if (!p || p.hidden) return { open: false, layout: null, items: [], rows: 0, canvases: 0, text: '' };
+    const opts = [...p.querySelectorAll('[role="option"]')];
     return {
       open: true,
       layout: p.dataset.layout,
-      items: [...p.querySelectorAll('[role="option"]')].map((o) => o.textContent.replace(/\s+/g, ' ').trim()),
+      items: opts.map((o) => o.textContent.replace(/\s+/g, ' ').trim()),
+      // 그리드면 한 줄에 여러 칸이 놓인다
+      rows: new Set(opts.map((o) => Math.round(o.getBoundingClientRect().top))).size,
       canvases: p.querySelectorAll('canvas').length,
       text: p.textContent.replace(/\s+/g, ' ').trim(),
     };
@@ -118,6 +135,37 @@ const pickerUntil = (page, cond, timeout = 3000) => until(async () => {
   const p = await picker(page);
   return cond(p) ? p : null;
 }, { timeout }).then(async (p) => p ?? picker(page));
+/** 피커가 열려 있으면 Esc로 닫는다 (두 번째 단계·그리드는 여러 번) */
+async function closePicker(page) {
+  for (let i = 0; i < 3 && (await picker(page)).open; i++) {
+    await page.keyboard.press('Escape');
+    await until(async () => !(await picker(page)).open, { timeout: 700 });
+  }
+}
+
+/** 화면 이름의 섀도 루트 안 요소의 위치 (보이지 않으면 null) */
+const rectOf = (page, host, selector) =>
+  page.evaluate((h, sel) => {
+    const el = /** @type {HTMLElement | null} */ (document.querySelector(`[data-arca-command="${h}"]`)?.shadowRoot?.querySelector(sel));
+    if (!el || el.closest('[hidden]')) return null;
+    const r = el.getBoundingClientRect();
+    return { top: r.top, left: r.left, bottom: r.bottom, right: r.right, width: r.width, height: r.height, vw: innerWidth, vh: innerHeight };
+  }, host, selector);
+/** @param {{ top: number, left: number, bottom: number, right: number, width: number, height: number, vw: number, vh: number } | null} r */
+const inView = (r) => !!r && r.width > 0 && r.height > 0 && r.top >= 0 && r.left >= 0 && r.bottom <= r.vh + 0.5 && r.right <= r.vw + 0.5;
+/** 화면 호스트의 data-theme과 안쪽 요소의 배경색 */
+const themeOf = (page, host, selector) =>
+  page.evaluate((h, sel) => {
+    const el = /** @type {HTMLElement | null} */ (document.querySelector(`[data-arca-command="${h}"]`));
+    const inner = el?.shadowRoot?.querySelector(sel);
+    return { theme: el?.dataset.theme ?? null, bg: inner ? getComputedStyle(inner).backgroundColor : null };
+  }, host, selector);
+/** 사이트 테마를 바꾼다 (아카라이브처럼 <html>의 theme-dark·theme-light) @param {boolean} dark */
+const setSiteDark = (page, dark) =>
+  page.evaluate((d) => {
+    document.documentElement.classList.toggle('theme-dark', d);
+    document.documentElement.classList.toggle('theme-light', !d);
+  }, dark);
 
 /** 토스트 글자를 비운다 (같은 글자가 다시 와도 새로 온 것을 알 수 있게) */
 const clearToast = (page) =>
@@ -208,6 +256,23 @@ function collectLogs(page) {
 }
 /** from 번째 뒤의 로그 중 re에 맞는 것의 수 */
 const countLogs = (logs, from, re) => logs.slice(from).filter((l) => re.test(l)).length;
+/** 스크립트 오류 로그 (except에 맞는 기대한 실패는 뺀다) */
+const errorLogs = (logs, except) => logs.filter((l) => /오류|error/i.test(l) && !(except && except.test(l)));
+
+/**
+ * 페이지의 오류를 모은다: 페이지 오류와, 하네스·테스트 서버에서 온 코드가 낸 콘솔 오류.
+ * 테스트 프로필의 다른 유저스크립트(다른 프로젝트의 개발 스크립트 등)가 낸 오류는 세지 않는다
+ */
+function collectErrors(page) {
+  const origins = [H?.origin, ...Object.values(PORTS).flatMap((p) => [`http://127.0.0.1:${p}`, `http://localhost:${p}`])].filter(Boolean);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => {
+    const at = m.location()?.url ?? '';
+    if (m.type() === 'error' && origins.some((o) => at.startsWith(/** @type {string} */ (o)))) errors.push(`${m.text()} (${at})`);
+  });
+  return errors;
+}
 
 /**
  * 아카커맨드가 그 스크립트들과 이어지고(호스트 로그 `스크립트 연결: <이름> <버전>`) 등록을 마칠 때까지 기다린다
@@ -235,44 +300,194 @@ async function setGates(page, gates) {
   );
 }
 
-/** 본문을 비우고 첫 줄에 커서를 둔다 (임시 저장에서 되살아난 본문이 있을 수 있다) */
-async function clearBody(page) {
-  await page.evaluate(() => {
-    const el = /** @type {HTMLElement} */ (document.querySelector('.fr-element'));
-    el.innerHTML = '<p><br></p>';
+/** 하네스 탭을 열고 그 주소로 간다. 키가 페이지로 들어가도록 창을 앞으로 가져온다 */
+async function openHarness(browser, url) {
+  const page = await openPage(browser);
+  handleDialogs(page);
+  const logs = collectLogs(page);
+  const errors = collectErrors(page);
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  // Firefox는 빈 탭(특권 페이지)에서 창 크기를 못 바꾸므로 페이지로 간 뒤에 정한다
+  await page.setViewport({ width: 1280, height: 800 });
+  // 주소창 등 브라우저 화면에 포커스가 남아 있으면 Chrome이 키를 페이지로 보내지 않는다
+  await page.bringToFront();
+  return { page, logs, errors };
+}
+/** 탭을 치운다 (하네스에서 바꾼 창 크기도 되돌린다) */
+async function closeTab(browser, page) {
+  await setGates(page, {}).catch(() => {});
+  await page.setViewport(null).catch(() => {});
+  await releasePage(browser, page);
+}
+
+// ── ui (하네스 글쓰기): 실제 레이아웃·테마·키 격리 ──
+
+/** 하네스의 칸을 비우고 포커스 @param {string} field data-field 값 */
+async function focusField(page, field) {
+  await page.evaluate((f) => {
+    const el = /** @type {HTMLElement} */ (document.querySelector(`[data-field="${f}"]`));
     el.focus();
+    if (el instanceof HTMLTextAreaElement) {
+      el.value = '';
+      return;
+    }
+    // 본문은 사이트 에디터처럼 빈 줄 하나를 두고 그 안에 커서를 둔다 (Firefox는 focus만으로는 빈 칸 안에 커서를 두지 않는다)
+    el.innerHTML = '<p><br></p>';
     const r = document.createRange();
     r.setStart(/** @type {Element} */ (el.firstElementChild), 0);
     r.collapse(true);
     getSelection()?.removeAllRanges();
     getSelection()?.addRange(r);
-  });
+  }, field);
 }
-const bodyHtml = (page) => page.$eval('.fr-element', (e) => e.innerHTML);
-/** 본문이 cond를 채울 때까지 기다려 읽는다 */
-const bodyUntil = (page, cond, timeout = 3000) => until(async () => {
-  const h = await bodyHtml(page);
-  return cond(h) ? h : null;
-}, { timeout }).then(async (h) => h ?? bodyHtml(page));
-/** 피커가 열린 채 Esc로 닫는다 */
-async function closePicker(page) {
-  await page.keyboard.press('Escape');
-  await until(async () => !(await picker(page)).open, { timeout: 1500 });
+const fieldText = (page, field) =>
+  page.evaluate((f) => {
+    const el = /** @type {HTMLElement} */ (document.querySelector(`[data-field="${f}"]`));
+    return el instanceof HTMLTextAreaElement ? el.value : el.innerHTML;
+  }, field);
+const settingsOpen = (page) =>
+  page.evaluate(() => {
+    const d = document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot?.querySelector('.dialog');
+    return !!d && !d.closest('[hidden]');
+  });
+
+async function ui(browser) {
+  const { page, logs, errors } = await openHarness(browser, /** @type {any} */ (H).write);
+  try {
+    check('하네스 글쓰기: 세 스크립트가 주입·연결됨', await waitConnected(logs, 0), logs.join(' / '));
+    // 키가 페이지에 들어오는지 먼저 본다 (안 들어오면 뒤의 검사가 모두 실패하므로 여기서 멈춘다)
+    await focusField(page, 'comment');
+    await page.keyboard.type('ok');
+    const typed = await fieldText(page, 'comment');
+    await focusField(page, 'comment');
+    if (typed !== 'ok') throw new Error(`키가 페이지에 들어오지 않는다 (받은 글자: ${JSON.stringify(typed)}). 테스트 브라우저 창의 주소창 등에 포커스가 있으면 닫고 다시 돌린다`);
+
+    // --- 명령어 팔레트: 가운데·포커스·테마·토스트
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.keyboard.press('/');
+    check('팔레트: /로 열림', !!(await until(() => paletteState(page))));
+    const pr = await rectOf(page, 'command-palette', '.palette');
+    check('팔레트: 화면 안·가로 가운데', inView(pr) && Math.abs((pr.left + pr.right) / 2 - pr.vw / 2) < 2, JSON.stringify(pr));
+    const focused = await page.evaluate(() => document.querySelector('[data-arca-command="command-palette"]')?.shadowRoot?.activeElement?.className ?? '');
+    check('팔레트: 입력창에 포커스', /input/.test(focused), focused);
+    await page.keyboard.type('tlist 사');
+    const rows = await until(() => page.evaluate(() => document.querySelector('[data-arca-command="command-palette"]')?.shadowRoot?.querySelectorAll('.list [role="option"]').length ?? 0));
+    check('팔레트: 후보가 보임', rows > 0, rows);
+    const lightBg = (await themeOf(page, 'command-palette', '.palette')).bg;
+    await clearToast(page);
+    await page.keyboard.press('Enter');
+    check('팔레트: Enter로 실행하면 닫힘', await until(async () => (await paletteState(page)) === null));
+    const toast = await until(() => page.evaluate(() => {
+      const box = document.querySelector('[data-arca-command="toast"]')?.shadowRoot?.querySelector('.toast');
+      return box?.textContent && getComputedStyle(box).opacity === '1' ? box.textContent : null;
+    }));
+    check('토스트: 실행 결과가 보임', toast === 'tlist: 사과', toast);
+    const tr = await rectOf(page, 'toast', '.toast');
+    check('토스트: 화면 아래 가운데', inView(tr) && tr.bottom > tr.vh / 2 && Math.abs((tr.left + tr.right) / 2 - tr.vw / 2) < 2, JSON.stringify(tr));
+
+    // 어두운 테마로 열고, 열린 동안 사이트 테마를 따라간다
+    await setSiteDark(page, true);
+    await page.keyboard.press('/');
+    await until(() => paletteState(page));
+    const dark = await until(async () => {
+      const t = await themeOf(page, 'command-palette', '.palette');
+      return t.theme === 'dark' ? t : null;
+    }) ?? (await themeOf(page, 'command-palette', '.palette'));
+    check('팔레트: 어두운 사이트에서 열면 어두운 색', dark.theme === 'dark' && !!lightBg && dark.bg !== lightBg, JSON.stringify({ lightBg, dark }));
+    await setSiteDark(page, false);
+    const back = await until(async () => {
+      const t = await themeOf(page, 'command-palette', '.palette');
+      return t.theme === 'light' ? t : null;
+    });
+    check('팔레트: 열린 동안 사이트 테마를 따라감', back?.bg === lightBg, JSON.stringify(back));
+    await page.keyboard.press('Escape');
+    check('팔레트: Esc로 닫힘', await until(async () => (await paletteState(page)) === null));
+
+    // --- 입력 필드 피커: 커서 아래, 아래쪽 칸에서는 위로
+    await focusField(page, 'comment');
+    await page.keyboard.type('/tlist 사');
+    const p1 = await pickerUntil(page, (p) => p.items.length > 0);
+    const fr = await page.$eval('[data-field="comment"]', (e) => e.getBoundingClientRect().toJSON());
+    const kr = await settled(() => rectOf(page, 'command-list', '.picker'));
+    check('피커(댓글창): 목록이 칸 아래·화면 안', p1.layout === 'list' && inView(kr) && kr.top >= fr.top && kr.left >= fr.left - 1, JSON.stringify({ kr, fr }));
+    await page.keyboard.press('Enter');
+    check('피커(댓글창): 고르면 글자로', (await until(async () => ((await fieldText(page, 'comment')).includes('사과') ? true : null))) === true, await fieldText(page, 'comment'));
+    await closePicker(page);
+
+    await focusField(page, 'bottom');
+    await page.keyboard.type('/tlist');
+    await pickerUntil(page, (p) => p.items.length > 0);
+    const br = await page.$eval('[data-field="bottom"]', (e) => e.getBoundingClientRect().toJSON());
+    // 후보는 브리지를 거쳐 늦게 오고, 온 뒤에 크기에 맞춰 자리를 다시 잡는다
+    const kb = await settled(() => rectOf(page, 'command-list', '.picker'));
+    check('피커(아래쪽 칸): 공간이 없으면 칸 위로 뒤집힘', inView(kb) && kb.bottom <= br.top + 30, JSON.stringify({ kb, br }));
+    await closePicker(page);
+    await focusField(page, 'bottom');
+
+    // --- 그리드(본문 contenteditable): 칸이 줄마다 여럿·후보 이미지(샌드박스를 넘은 Blob)·검색창
+    await focusField(page, 'body');
+    await page.keyboard.type('/tgrid');
+    await pickerUntil(page, (p) => p.open);
+    await page.keyboard.press('Enter');
+    const g = await pickerUntil(page, (p) => p.layout === 'grid' && p.items.length === 8 && p.canvases > 0);
+    check('그리드: 8칸이 여러 줄보다 적은 줄에 (가로로 놓임)', g.layout === 'grid' && g.items.length === 8 && g.rows < g.items.length, JSON.stringify({ ...g, items: g.items.length }));
+    check('그리드: 후보 이미지(canvas)', g.canvases > 0, g.canvases);
+    check('그리드: 화면 안', inView(await rectOf(page, 'command-list', '.picker')));
+    await page.keyboard.type('딸');
+    const g2 = await pickerUntil(page, (p) => p.items.length === 1);
+    check('그리드: 검색창에 친 글자로 거름', g2.items.length === 1, JSON.stringify(g2.items));
+    await page.keyboard.press('Enter');
+    const body = await until(async () => ((await fieldText(page, 'body')).includes('딸기') ? fieldText(page, 'body') : null));
+    check('그리드: 고르면 본문에', !!body && !body.includes('/tgrid'), body ?? (await fieldText(page, 'body')));
+    await closePicker(page);
+    await focusField(page, 'body');
+    await page.evaluate(() => document.activeElement?.blur());
+
+    // --- 설정 화면: 대화상자·드롭다운·좁은 창
+    await openSettingsMsg(page, A.id);
+    check('설정 화면: 열림', await until(() => settingsOpen(page)));
+    check('설정 화면: 대화상자가 화면 안', inView(await rectOf(page, 'settings-panel', '.dialog')), JSON.stringify(await rectOf(page, 'settings-panel', '.dialog')));
+    await page.evaluate(() => /** @type {HTMLElement | null} */ (document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot?.querySelector('.picker-button'))?.focus());
+    await page.keyboard.press('ArrowDown');
+    const menu = await until(() => rectOf(page, 'settings-panel', '.script-menu'), { timeout: 1500 });
+    check('설정 화면: 드롭다운이 화면 안', inView(menu), JSON.stringify(menu));
+    await page.keyboard.press('Escape');
+    await until(async () => !(await rectOf(page, 'settings-panel', '.script-menu')), { timeout: 1000 });
+    for (const [w, h] of [[800, 600], [480, 640]]) {
+      await page.setViewport({ width: w, height: h });
+      await sleep(100);
+      const d = await rectOf(page, 'settings-panel', '.dialog');
+      const overflow = await page.evaluate(() => {
+        const root = document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot;
+        // 가로로 넘쳐 잘리는 칸 (스크롤바 없이 넘치는 글자 등). 좁은 창의 탭 목록(.nav)처럼 가로 스크롤로 만든 칸은 넘쳐도 된다
+        return [...(root?.querySelectorAll('.dialog, .detail, .nav') ?? [])]
+          .filter((el) => el.scrollWidth > el.clientWidth + 1 && !['auto', 'scroll'].includes(getComputedStyle(el).overflowX))
+          .map((el) => el.className);
+      });
+      check(`설정 화면: ${w}×${h} 창에서도 화면 안·가로로 넘치지 않음`, inView(d) && overflow.length === 0, JSON.stringify({ d, overflow }));
+    }
+    await page.setViewport({ width: 1280, height: 800 });
+    await page.keyboard.press('Escape');
+    check('설정 화면: Esc로 닫힘', await until(async () => !(await settingsOpen(page))));
+
+    // --- 키 격리·오류
+    const leaked = await page.evaluate(() => window.__harness.leaks.slice());
+    check('화면 안에서 친 키가 페이지(document capture)에 닿지 않음 (stopKeyLeaks)', leaked.length === 0, JSON.stringify(leaked.slice(0, 5)));
+    const errs = [...errors, ...errorLogs(logs)];
+    check('스크립트 오류 없음', errs.length === 0, errs.join(' / '));
+  } finally {
+    await closeTab(browser, page);
+  }
 }
 
-/** @param {boolean} full false면 smoke (사이트·샌드박스·화면에 닿는 것만) */
-async function basic(browser, full) {
-  const page = await openPage(browser);
-  handleDialogs(page);
-  const logs = collectLogs(page);
+// ── basic (하네스 글 목록): 샌드박스를 넘는 연결·host.js의 서비스 ──
+
+async function basic(browser) {
+  const { page, logs, errors } = await openHarness(browser, /** @type {any} */ (H).list);
   try {
-    // --- 글 목록: 명령어 팔레트·설정 화면
-    let from = logs.length;
-    await page.goto(LIST, { waitUntil: 'domcontentloaded' });
-    await setGates(page, {});
-    check('세 스크립트가 이어짐', await waitConnected(logs, from), logs.join(' / '));
+    check('세 스크립트가 이어짐', await waitConnected(logs, 0), logs.join(' / '));
     const names = await paletteNames(page);
-    // 팔레트의 목록·거르기, 설정 화면의 목록·켜고 끄기·보기 전환은 유닛 테스트(palette·panel·bridge-proxy)와 browser:ui가 본다.
+    // 팔레트의 목록·거르기, 설정 화면의 목록·켜고 끄기·보기 전환은 유닛 테스트(palette·panel·bridge-proxy)가 본다.
     // 여기서는 두 스크립트가 샌드박스를 넘어 등록·호출되는지만
     check('명령어 팔레트: 두 스크립트의 명령어와 /settings', ['/settings', '/tlist', '/thost', '/tpanel', '/tb', '/tbl'].every((n) => names.includes(n)), names.join(' '));
 
@@ -281,114 +496,39 @@ async function basic(browser, full) {
     const sum = await runForToast(page, 'tbl 3 4');
     check('라이브러리: B가 A의 함수를 아카커맨드를 거쳐 호출', sum.includes('tbl: 합 7'), sum);
 
-    if (full) {
-      // 화면 동작은 유닛 테스트(settings/panel.test.js), 레이아웃은 browser:ui가 본다. 여기서는 host.js가 넘긴 새 버전 확인(GitHub)만
-      await readInfo(page);
-      await clickSettings(page, '[data-update-check]');
-      const upd = await until(async () => {
-        const r = await readSettings(page);
-        return r && /최신 버전 \(v[\d.]+\)|새 버전 v[\d.]+/.test(r.detail) ? r : null;
-      }, { timeout: 10000 });
-      check('정보 보기: 새 버전 확인 (GitHub 최신 Release와 견줌)', !!upd, upd?.detail ?? (await readSettings(page))?.detail);
-      await closeSettings(page);
-    }
+    // 화면 동작은 유닛 테스트(settings/panel.test.js), 레이아웃은 ui가 본다. 여기서는 host.js가 넘긴 새 버전 확인(GM_xmlhttpRequest → GitHub)만
+    await readInfo(page);
+    await clickSettings(page, '[data-update-check]');
+    const upd = await until(async () => {
+      const r = await readSettings(page);
+      return r && /최신 버전 \(v[\d.]+\)|새 버전 v[\d.]+/.test(r.detail) ? r : null;
+    }, { timeout: 10000 });
+    check('정보 보기: 새 버전 확인 (GitHub 최신 Release와 견줌)', !!upd, upd?.detail ?? (await readSettings(page))?.detail);
+    await closeSettings(page);
 
     // 기능의 화면: 사이트 테마로 열고, 열린 동안 테마를 따라간다
+    await setSiteDark(page, true);
     await paletteRun(page, 'tpanel');
     const panel = await until(() => page.evaluate(() => {
-      const h = document.querySelector('[data-arca-command="test-panel"]');
-      const dark = document.documentElement.classList.contains('theme-dark');
-      return h?.shadowRoot?.textContent?.includes('ready') ? { theme: /** @type {HTMLElement} */ (h).dataset.theme, dark } : null;
+      const h = /** @type {HTMLElement | null} */ (document.querySelector('[data-arca-command="test-panel"]'));
+      return h?.shadowRoot?.textContent?.includes('ready') ? { theme: h.dataset.theme } : null;
     }), { timeout: 3000 });
-    check('팔레트 /tpanel → 기능의 화면 (사이트 테마·호스트 속성)', !!panel && panel.theme === (panel.dark ? 'dark' : 'light'), JSON.stringify(panel));
-    const flipped = await page.evaluate(async () => {
-      const html = document.documentElement;
-      const dark = html.classList.contains('theme-dark');
-      const want = dark ? 'light' : 'dark';
-      html.classList.toggle('theme-dark', !dark);
-      html.classList.toggle('theme-light', dark);
-      const host = () => /** @type {HTMLElement | null} */ (document.querySelector('[data-arca-command="test-panel"]'));
-      const end = Date.now() + 3000;
-      while (host()?.dataset.theme !== want && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
-      const theme = host()?.dataset.theme;
-      html.classList.toggle('theme-dark', dark);
-      html.classList.toggle('theme-light', !dark);
-      return { before: dark ? 'dark' : 'light', after: theme };
-    });
-    check('열린 화면이 사이트 테마를 따라감', flipped.after !== flipped.before, JSON.stringify(flipped));
+    check('팔레트 /tpanel → 기능의 화면 (사이트 테마·호스트 속성)', panel?.theme === 'dark', JSON.stringify(panel));
+    await setSiteDark(page, false);
+    const after = await until(() => page.evaluate(() => {
+      const h = /** @type {HTMLElement | null} */ (document.querySelector('[data-arca-command="test-panel"]'));
+      return h?.dataset.theme === 'light' ? 'light' : null;
+    }), { timeout: 3000 });
+    check('열린 화면이 사이트 테마를 따라감', after === 'light', after);
 
-    // --- 글쓰기 본문
-    from = logs.length;
-    await page.goto(`${LIST}/write`, { waitUntil: 'domcontentloaded' });
-    const hasEditor = await until(() => page.$('.fr-element'), { timeout: 10000 });
-    check('글쓰기 화면 본문 에디터', !!hasEditor, page.url());
-    await waitConnected(logs, from);
-    if (hasEditor) {
-      // 사용자처럼 본문을 눌러 커서를 둔다 (page.focus만 하면 갓 연 에디터의 커서가 <p> 밖에 있다)
-      await page.click('.fr-element');
-      await clearBody(page);
-
-      // 후보 목록·고르면 HTML로
-      await page.keyboard.type('/tlist 사');
-      const p1 = await pickerUntil(page, (p) => p.items.some((o) => o.includes('사과')));
-      check('/tlist 사 → 목록에 사과', p1.layout === 'list' && p1.items.some((o) => o.includes('사과')), p1.items.join(' | '));
-      await page.keyboard.press('Enter');
-      const h1 = await bodyUntil(page, (h) => h.includes('data-test="tlist">사과 apple'));
-      check('고르면 본문에 HTML (write.html)', h1.includes('data-test="tlist">사과 apple'), h1.slice(0, 200));
-
-      await clearBody(page);
-
-      // 후보 이미지: picture가 돌려준 Blob이 샌드박스를 넘어 그려지는지 (그리드 모양은 browser:ui가 본다)
-      await page.keyboard.type('/tgrid');
-      await pickerUntil(page, (p) => p.open);
-      await page.keyboard.press('Enter');
-      const g1 = await pickerUntil(page, (p) => p.canvases > 0);
-      check('후보 이미지(picture) → canvas', g1.canvases > 0, g1.canvases);
-      // Esc로 닫은 그리드는 명령어 글자를 남긴다
-      await closePicker(page);
-      await clearBody(page);
-
-      if (full) {
-        // 키 흐름·결과 값은 유닛 테스트(field/field.test.js, 댓글창)가 본다. 본문(contenteditable)에서만 도는 지우기(빈 줄의 <br> 되살리기)만
-        await page.keyboard.type('/tresult 지우기');
-        await pickerUntil(page, (p) => p.items.length > 0);
-        await page.keyboard.press('Enter');
-        const h3 = await bodyUntil(page, (h) => !h.includes('/tresult'));
-        check('본문 remove → 명령어 글자 지우고 빈 줄은 이어 쓸 수 있게', !h3.includes('/tresult') && /<br>/.test(h3), h3.slice(0, 200));
-        await clearBody(page);
-      }
-
-      // 입력 필드 직접 다루기·두 번째 스크립트
-      await page.keyboard.type('/ttarget');
-      await pickerUntil(page, (p) => p.open);
-      await page.keyboard.press('Enter');
-      const t1 = await bodyUntil(page, (h) => h.includes('data-test="ttarget"') && !h.includes('/ttarget'));
-      check('/ttarget → target().remove + insertHtml', t1.includes('data-test="ttarget"') && !t1.includes('/ttarget'), t1.slice(0, 200));
-      await page.keyboard.type(' /tb');
-      await pickerUntil(page, (p) => p.open);
-      await page.keyboard.press('Enter');
-      check('/tb (두 번째 스크립트) → 본문에', (await bodyUntil(page, (h) => h.includes('data-test="tb"'))).includes('data-test="tb"'));
-
-      // 이미지 업로드 (테스트 브라우저는 아카라이브 쓰기 요청을 막으므로 "올리지 못함"까지 온다)
-      await page.keyboard.type(' /tupload');
-      await pickerUntil(page, (p) => p.open);
-      const up = await toastAfter(page, () => page.keyboard.press('Enter'), { timeout: 8000, cond: (t) => /tupload: (올림|올리지 못함)/.test(t) });
-      check('/tupload → upload 호출·결과 알림', /tupload: (올림|올리지 못함)/.test(up), up);
-
-      await page.$eval('.fr-element', (e) => (e.innerHTML = '<p><br></p>'));
-    }
-
-    // 댓글창(textarea)의 피커·글자 넣기는 유닛 테스트(field/field.test.js)와 browser:ui의 댓글창 피커가 본다.
-    // 아카커맨드 없음 안내 배너는 유닛 테스트(arca-command-client notice.test.js)와 scenarios가 본다.
-
-    // /tupload의 "올리지 못함"은 테스트 브라우저가 막아서 생기는 기대한 결과다
-    const errs = logs.filter((l) => /오류|error/i.test(l) && !l.includes('tupload: 올리지 못함'));
-    check('스크립트 오류 로그 없음', errs.length === 0, errs.join(' / '));
+    const errs = [...errors, ...errorLogs(logs)];
+    check('스크립트 오류 없음', errs.length === 0, errs.join(' / '));
   } finally {
-    await setGates(page, {}).catch(() => {});
-    await releasePage(browser, page);
+    await closeTab(browser, page);
   }
 }
+
+// ── scenarios (하네스 글 목록): 안내 배너·호환 ──
 
 /** 아카커맨드가 없을 때의 안내 배너 (arca-command-client/src/notice.js): 배너 개수·글자·설치하기 버튼 */
 const notice = (page) =>
@@ -412,27 +552,21 @@ const notice = (page) =>
 /**
  * 안내 배너에 두 스크립트(A·B)가 다 들어올 때까지 기다린다. 스크립트마다 자기가 뜬 때부터 대기 시간을 세고 줄을 더하므로,
  * 배너가 뜬 직후에는 먼저 뜬 스크립트의 줄만 있을 수 있다. 끝내 다 들어오지 않으면 마지막 모양을 돌려준다.
- * 첫 줄이 뜬 때부터 다 들어온 때까지(lagMs)를 함께 돌려준다.
  */
 async function noticeBoth(page) {
-  let first = 0;
   const both = await until(async () => {
     const x = await notice(page);
-    if (x.count && !first) first = Date.now();
     return x.entries.includes(A.name) && x.entries.includes(B.name) ? x : null;
   }, { timeout: CLIENT_NOTICE_MS + 6000 });
-  return both ? { ...both, lagMs: Date.now() - first } : await notice(page);
+  return both ?? (await notice(page));
 }
 /** 안내 배너 수가 n이 될 때까지 (뜨는 것은 대기 시간이 지나야 하므로 넉넉히) */
 const noticeCount = (page, n, timeout = CLIENT_NOTICE_MS + 6000) => until(async () => (await notice(page)).count === n, { timeout });
 
 async function scenarios(browser) {
-  const page = await openPage(browser);
-  handleDialogs(page);
-  const logs = collectLogs(page);
+  const { page, logs } = await openHarness(browser, /** @type {any} */ (H).list);
   let from = 0;
   const run = async (title, gates) => {
-    if (!page.url().startsWith(LIST)) await page.goto(LIST, { waitUntil: 'domcontentloaded' });
     await setGates(page, gates);
     from = logs.length;
     await page.reload({ waitUntil: 'domcontentloaded' });
@@ -457,12 +591,11 @@ async function scenarios(browser) {
     );
     check('아카커맨드가 알림으로 안내', toast3.includes('옛스크립트') && toast3.includes('아카커맨드를 업데이트'), toast3);
   } finally {
-    await setGates(page, {}).catch(() => {});
-    await releasePage(browser, page);
+    await closeTab(browser, page);
   }
 }
 
-// ── 라이브러리 ──
+// ── library (하네스 글 목록): 라이브러리 제공·구독·HMR·안내 배너 ──
 
 /** 아카커맨드가 그리는 라이브러리 안내 배너 (command/library-notice.js) */
 const libNotice = (page) =>
@@ -489,7 +622,7 @@ async function setLibraryProvided(page, logs, on) {
   await until(() => countLogs(logs, from, on ? /calc 상태: ready/ : /calc 상태: missing/) > 0, { timeout: 4000 });
 }
 
-/** 사이트 localStorage의 디버그 값 (아카커맨드: 숨길 기능, 테스트 A: 제공할 버전) */
+/** 페이지 localStorage의 디버그 값 (아카커맨드: 숨길 기능, 테스트 A: 제공할 버전) */
 async function setLibraryDebug(page, { hide, version } = {}) {
   await page.evaluate(
     (h, v, id) => {
@@ -526,12 +659,9 @@ async function touchForHmr(rel, logs) {
 }
 
 async function library(browser) {
-  const page = await openPage(browser);
-  handleDialogs(page);
-  const logs = collectLogs(page);
+  const { page, logs } = await openHarness(browser, /** @type {any} */ (H).list);
   let from = 0;
   const load = async (title, { gates = {}, hide, version } = {}) => {
-    if (!page.url().startsWith(LIST)) await page.goto(LIST, { waitUntil: 'domcontentloaded' });
     await setGates(page, gates);
     await setLibraryDebug(page, { hide, version });
     from = logs.length;
@@ -599,31 +729,148 @@ async function library(browser) {
     await sleep(LIBRARY_NOTICE_MS + 500);
     check('옛 아카커맨드는 라이브러리 배너를 그리지 않음', !(await libNotice(page)).shown);
 
-    const errs = logs.filter((l) => /오류|error/i.test(l) && !l.includes('(provide)'));
+    const errs = errorLogs(logs, /\(provide\)/);
     check('라이브러리 테스트 중 스크립트 오류 로그 없음', errs.length === 0, errs.join(' / '));
   } finally {
     if (libraryOff) await setLibraryProvided(page, logs, true).catch(() => {});
-    await setGates(page, {}).catch(() => {});
     await setLibraryDebug(page, {}).catch(() => {});
+    await closeTab(browser, page);
+  }
+}
+
+// ── smoke (실제 아카라이브): 사이트가 바뀌면 깨지는 것 ──
+
+/** 본문을 비우고 첫 줄에 커서를 둔다 (임시 저장에서 되살아난 본문이 있을 수 있다) */
+async function clearBody(page) {
+  await page.evaluate(() => {
+    const el = /** @type {HTMLElement} */ (document.querySelector('.fr-element'));
+    el.innerHTML = '<p><br></p>';
+    el.focus();
+    const r = document.createRange();
+    r.setStart(/** @type {Element} */ (el.firstElementChild), 0);
+    r.collapse(true);
+    getSelection()?.removeAllRanges();
+    getSelection()?.addRange(r);
+  });
+}
+const bodyHtml = (page) => page.$eval('.fr-element', (e) => e.innerHTML);
+/** 본문이 cond를 채울 때까지 기다려 읽는다 */
+const bodyUntil = (page, cond, timeout = 3000) => until(async () => {
+  const h = await bodyHtml(page);
+  return cond(h) ? h : null;
+}, { timeout }).then(async (h) => h ?? bodyHtml(page));
+
+async function smoke(browser) {
+  const page = await openPage(browser);
+  handleDialogs(page);
+  const logs = collectLogs(page);
+  try {
+    // --- 글 목록: 실제 아카라이브에 세 스크립트가 주입·연결되는지, 사이트 테마를 읽는지 (site/theme.js)
+    let from = logs.length;
+    await page.goto(SITE_LIST, { waitUntil: 'domcontentloaded' });
+    await setGates(page, {});
+    check('세 스크립트가 이어짐', await waitConnected(logs, from), logs.join(' / '));
+    await paletteRun(page, 'tpanel');
+    const panel = await until(() => page.evaluate(() => {
+      const h = document.querySelector('[data-arca-command="test-panel"]');
+      const dark = document.documentElement.classList.contains('theme-dark');
+      return h?.shadowRoot?.textContent?.includes('ready') ? { theme: /** @type {HTMLElement} */ (h).dataset.theme, dark } : null;
+    }), { timeout: 3000 });
+    check('기능의 화면이 사이트 테마로 열림', !!panel && panel.theme === (panel.dark ? 'dark' : 'light'), JSON.stringify(panel));
+
+    // --- 글쓰기 본문 (에디터 Froala: site/fields.js·editor.js·upload.js)
+    from = logs.length;
+    await page.goto(`${SITE_LIST}/write`, { waitUntil: 'domcontentloaded' });
+    const hasEditor = await until(() => page.$('.fr-element'), { timeout: 10000 });
+    check('글쓰기 화면 본문 에디터', !!hasEditor, page.url());
+    await waitConnected(logs, from);
+    if (hasEditor) {
+      // 사용자처럼 본문을 눌러 커서를 둔다 (page.focus만 하면 갓 연 에디터의 커서가 <p> 밖에 있다)
+      await page.click('.fr-element');
+      await clearBody(page);
+
+      // 후보 목록·고르면 HTML로
+      await page.keyboard.type('/tlist 사');
+      const p1 = await pickerUntil(page, (p) => p.items.some((o) => o.includes('사과')));
+      check('/tlist 사 → 목록에 사과', p1.layout === 'list' && p1.items.some((o) => o.includes('사과')), p1.items.join(' | '));
+      await page.keyboard.press('Enter');
+      const h1 = await bodyUntil(page, (h) => h.includes('data-test="tlist">사과 apple'));
+      check('고르면 본문에 HTML (write.html)', h1.includes('data-test="tlist">사과 apple'), h1.slice(0, 200));
+      await clearBody(page);
+
+      // 후보 이미지: 사이트 CSP 아래에서도 그려지는지 (그리드 모양은 ui가 본다)
+      await page.keyboard.type('/tgrid');
+      await pickerUntil(page, (p) => p.open);
+      await page.keyboard.press('Enter');
+      const g1 = await pickerUntil(page, (p) => p.canvases > 0);
+      check('후보 이미지(picture) → canvas', g1.canvases > 0, g1.canvases);
+      // Esc로 닫은 그리드는 명령어 글자를 남긴다
+      await closePicker(page);
+      await clearBody(page);
+
+      // 키 흐름·결과 값은 유닛 테스트(field/field.test.js, 댓글창)가 본다. 에디터 본문에서만 도는 지우기(빈 줄의 <br> 되살리기)만
+      await page.keyboard.type('/tresult 지우기');
+      await pickerUntil(page, (p) => p.items.length > 0);
+      await page.keyboard.press('Enter');
+      const h3 = await bodyUntil(page, (h) => !h.includes('/tresult'));
+      check('본문 remove → 명령어 글자 지우고 빈 줄은 이어 쓸 수 있게', !h3.includes('/tresult') && /<br>/.test(h3), h3.slice(0, 200));
+      await clearBody(page);
+
+      // 입력 필드 직접 다루기(에디터의 insertHtml)·두 번째 스크립트
+      await page.keyboard.type('/ttarget');
+      await pickerUntil(page, (p) => p.open);
+      await page.keyboard.press('Enter');
+      const t1 = await bodyUntil(page, (h) => h.includes('data-test="ttarget"') && !h.includes('/ttarget'));
+      check('/ttarget → target().remove + insertHtml', t1.includes('data-test="ttarget"') && !t1.includes('/ttarget'), t1.slice(0, 200));
+      await page.keyboard.type(' /tb');
+      await pickerUntil(page, (p) => p.open);
+      await page.keyboard.press('Enter');
+      check('/tb (두 번째 스크립트) → 본문에', (await bodyUntil(page, (h) => h.includes('data-test="tb"'))).includes('data-test="tb"'));
+
+      // 이미지 업로드 (테스트 브라우저는 아카라이브 쓰기 요청을 막으므로 "올리지 못함"까지 온다)
+      await page.keyboard.type(' /tupload');
+      await pickerUntil(page, (p) => p.open);
+      const up = await toastAfter(page, () => page.keyboard.press('Enter'), { timeout: 8000, cond: (t) => /tupload: (올림|올리지 못함)/.test(t) });
+      check('/tupload → upload 호출·결과 알림', /tupload: (올림|올리지 못함)/.test(up), up);
+
+      await page.$eval('.fr-element', (e) => (e.innerHTML = '<p><br></p>'));
+    }
+
+    // /tupload의 "올리지 못함"은 테스트 브라우저가 막아서 생기는 기대한 결과다
+    const errs = errorLogs(logs, /tupload: 올리지 못함/);
+    check('스크립트 오류 로그 없음', errs.length === 0, errs.join(' / '));
+  } finally {
+    await setGates(page, {}).catch(() => {});
     await releasePage(browser, page);
   }
 }
 
 const started = Date.now();
-await withBrowser(async (browser) => {
-  const finder = await openPage(browser);
-  LIST = await findTestChannel(finder);
-  console.log(`테스트 채널: ${LIST} (묶음: ${what})`);
-  await releasePage(browser, finder);
-  const timed = async (name, fn) => {
-    const t = Date.now();
-    await fn();
-    console.log(`(${name} ${Math.round((Date.now() - t) / 1000)}초)`);
-  };
-  if (what === 'smoke') await timed('smoke', () => basic(browser, false));
-  if (what === 'basic' || what === 'all') await timed('basic', () => basic(browser, true));
-  if (what === 'scenarios' || what === 'all') await timed('scenarios', () => scenarios(browser));
-  if (what === 'library' || what === 'all') await timed('library', () => library(browser));
-});
+const harnessNeeded = HARNESS_SUITES.some(wants);
+const harness = harnessNeeded ? await startHarness() : null;
+H = harness;
+try {
+  if (harness) console.log(`하네스: ${harness.origin} (${firefox ? 'firefox' : 'chrome'}, 묶음: ${what})`);
+  await withBrowser(async (browser) => {
+    const timed = async (name, fn) => {
+      const t = Date.now();
+      await fn();
+      console.log(`(${name} ${Math.round((Date.now() - t) / 1000)}초)`);
+    };
+    if (wants('ui')) await timed('ui', () => ui(browser));
+    if (wants('basic')) await timed('basic', () => basic(browser));
+    if (wants('scenarios')) await timed('scenarios', () => scenarios(browser));
+    if (wants('library')) await timed('library', () => library(browser));
+    if (wants('smoke')) {
+      const finder = await openPage(browser);
+      SITE_LIST = await findTestChannel(finder);
+      console.log(`테스트 채널: ${SITE_LIST}`);
+      await releasePage(browser, finder);
+      await timed('smoke', () => smoke(browser));
+    }
+  });
+} finally {
+  await harness?.close();
+}
 console.log(`${fails ? `실패 ${fails}` : '모두 통과'} (${Math.round((Date.now() - started) / 1000)}초)`);
 process.exitCode = fails ? 1 : 0;

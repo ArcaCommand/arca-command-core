@@ -64,6 +64,8 @@ export function testClientConfig(variant) {
             version: pkg.version,
             description: `${v.title}: 아카커맨드의 기능을 테스트하는 클라이언트 스크립트 (배포하지 않음)`,
             match: ['https://arca.live/b/*'],
+            // 브라우저 테스트 하네스 페이지 (아카커맨드 userscript.meta.js의 HARNESS_INCLUDE와 같게)
+            include: ['http://127.0.0.1:*/b/aha-harness*'],
             'run-at': 'document-idle',
             grant: [],
           },
