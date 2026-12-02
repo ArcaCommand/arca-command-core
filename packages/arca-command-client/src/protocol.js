@@ -6,8 +6,10 @@
  * detail에는 JSON 문자열만 싣는다(Firefox는 다른 샌드박스가 만든 객체를 읽지 못한다).
  * dispatchEvent는 동기라서, 받는 쪽 핸들러가 동기면 보낸 쪽이 돌아오기 전에 처리가 끝난다.
  *
+ * 서로 누구이고 프로토콜 버전이 맞는지는 호환 층(compat.js의 announce)에서 먼저 알아낸다. 버전이 같은 상대와만 아래 데이터 층을 연다.
+ *
  * 클라이언트 → 호스트 (TO_HOST), c: 클라이언트 id
- * - hello { info, p, settings }            처음 뜰 때·새 호스트를 만났을 때
+ * - hello { info, settings }               버전이 같은 호스트의 announce를 받았을 때 (새 호스트면 다시)
  *                                          settings: { placeLabels?, common: 함수를 뺀 공통 설정 섹션, commonState: { [섹션]: { values, custom } } }
  * - bye                                    정리될 때
  * - command { k, def, state } / uncommand { k } / refresh { k }   명령어 등록
@@ -21,9 +23,8 @@
  * - invoke { n, name, method, a }          서비스 호출 (a: 인자 배열). 응답은 reply, 취소는 cancel { n }
  *
  * 호스트 → 클라이언트 (TO_CLIENT), h: 호스트 id, to: 받을 클라이언트 (없으면 모두)
- * - ready { p, info }                      뜰 때 모두에게, hello에는 그 클라이언트에게. info: { page, dark, hostAttribute, services }
+ * - ready { info }                         hello에 답한다 (to: 그 클라이언트). info: { page, dark, hostAttribute, services }
  *                                          services: 호스트 서비스 이름 (없으면 옛 호스트: 모두 있는 것으로 본다)
- *                                          p가 다르면 클라이언트는 연결하지 않고, hello를 보내 호스트도 안내하게 한다
  * - theme { dark }                         사이트 테마가 바뀌었다
  * - bye                                    호스트가 정리될 때
  * - call { n, m, k, a }                    클라이언트가 등록한 것의 콜백 호출 (suggest·enter·pick·run·picture)
@@ -42,8 +43,10 @@
  * 클라이언트끼리 바로 주고받지 않는다(손잡기·소유권·안내를 호스트 한 곳에서 맡는다).
  */
 
-/** 프로토콜 버전. 메시지 모양을 하위 호환되지 않게 바꾸면 올린다 */
+/** 데이터 층 프로토콜 버전. 메시지 모양을 하위 호환되지 않게 바꾸면 올린다 (호환 층의 announce로 알린다) */
 export const PROTOCOL = 1;
+
+export * from './compat.js';
 
 export const TO_HOST = 'arca-command:host';
 export const TO_CLIENT = 'arca-command:client';

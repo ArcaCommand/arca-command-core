@@ -570,12 +570,12 @@ async function scenarios(browser) {
     await sleep(CLIENT_NOTICE_MS);
     check('이어진 뒤 안내 배너 없음', (await notice(page)).count === 0);
 
-    // 3. 프로토콜 버전이 다른 스크립트가 아카커맨드에 hello (페이지에서 모킹): host.js가 연결한 알림 (정보 보기는 유닛 테스트)
+    // 3. 프로토콜 버전이 다른 스크립트가 호환 층에 announce (페이지에서 모킹): host.js가 연결한 알림 (정보 보기는 유닛 테스트)
     await run('프로토콜 버전이 다른 클라이언트', {});
     await waitConnected(logs, from);
     const toast3 = await toastAfter(page, () =>
       page.evaluate(() =>
-        window.dispatchEvent(new CustomEvent('arca-command:host', { detail: JSON.stringify({ t: 'hello', c: 'old#1', p: 99, info: { id: 'old', name: '옛스크립트', version: '9.9' } }) })),
+        window.dispatchEvent(new CustomEvent('arca-command:compat', { detail: JSON.stringify({ t: 'announce', role: 'client', id: 'old#1', name: '옛스크립트', version: '9.9', p: 99, ask: true }) })),
       ),
     );
     check('아카커맨드가 알림으로 안내', toast3.includes('옛스크립트') && toast3.includes('아카커맨드를 업데이트'), toast3);
@@ -590,10 +590,10 @@ async function scenarios(browser) {
     check('늦게 뜨는 동안은 안내 배너', await noticeCount(page, 1));
     check('아카커맨드가 뜨면 배너가 사라짐', await noticeCount(page, 0, 6000));
 
-    // 4. 프로토콜 버전이 다른 아카커맨드 (아카커맨드를 끄고 페이지에서 ready를 모킹): 클라이언트의 안내 배너
+    // 4. 프로토콜 버전이 다른 아카커맨드 (아카커맨드를 끄고 페이지에서 호환 층 announce를 모킹): 클라이언트의 안내 배너
     await run('프로토콜 버전이 다른 아카커맨드', { 'arca-command': 'off' });
     await until(() => countLogs(logs, from, /로드됨/) >= 2, { timeout: 8000 });
-    await page.evaluate(() => window.dispatchEvent(new CustomEvent('arca-command:client', { detail: JSON.stringify({ t: 'ready', h: 'fake', p: 99, info: {} }) })));
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('arca-command:compat', { detail: JSON.stringify({ t: 'announce', role: 'host', id: 'fake', name: '아카커맨드', version: '9.9.9', p: 99, ask: true }) })));
     const n4 = await until(async () => {
       const x = await notice(page);
       return x.count === 1 && x.text.includes('버전 맞지 않음') ? x : null;

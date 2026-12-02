@@ -1,5 +1,9 @@
 import { THEME_CSS, NOTICE_CSS, NOTICE_ICONS } from './theme.js';
-import { LIBRARY_SERVICE } from './protocol.js';
+import { LIBRARY_SERVICE, parseVersion } from './protocol.js';
+import { NOTICE_EVENT, NOTICE_HOST_ATTR, NOTICE_OWNER_ATTR, readNoticeEntries } from './compat.js';
+import { version as CLIENT_VERSION } from '../package.json';
+
+export { NOTICE_EVENT };
 
 /** 아카커맨드 설치 주소: 가장 최근 GitHub Release의 배포본 (아카커맨드 userscript.meta.js의 downloadURL과 같다) */
 export const ARCA_COMMAND_INSTALL_URL = 'https://github.com/ArcaCommand/arca-command-core/releases/latest/download/ArcaCommand.user.js';
@@ -13,7 +17,9 @@ export const ARCA_COMMAND_INSTALL_URL = 'https://github.com/ArcaCommand/arca-com
  *   아카커맨드와 이어진 뒤의 문제(라이브러리 없음·버전)는 아카커맨드가 같은 모양(NOTICE_CSS)의 카드로 알린다.
  *
  * - 클라이언트 스크립트가 여럿이어도 배너는 하나다: 먼저 띄운 스크립트가 그리고(주인), 다른 스크립트는 배너의 속성에 자기 줄을 더한다.
- *   페이지 DOM은 스크립트끼리 함께 보므로 속성으로 주고받는다 (data-entries: { 스크립트 이름: { kind, update } } JSON).
+ *   페이지 DOM은 스크립트끼리 함께 보므로 속성으로 주고받는다 (data-entries: { 스크립트 이름: { kind, update, client } } JSON).
+ *   주인보다 이 패키지의 판이 높은 스크립트가 줄을 넣으면 그 스크립트가 배너를 다시 그린다(늘 가장 새 판의 모양·문구로 보인다).
+ *   배너의 모양(속성·줄·버튼 이벤트)은 호환 층(compat.js)이라 바꾸지 않는다.
  * - [다시 보지 않기]·닫기는 window 이벤트(NOTICE_EVENT)로 모든 스크립트에 알린다. 다시 보지 않기는 스크립트마다 자기 저장소에 남긴다.
  * - 아카커맨드가 없으면 사이트 테마를 알 수 없어(client.isDark()) 어느 테마에서나 눈에 띄게 늘 어두운 테마(THEME_CSS의 data-theme="dark" 값)로 그린다.
  * - 아카커맨드와 이어지면(늦게 떠도) 자기 줄을 빼고, 줄이 없으면 배너를 지운다. 다시 보지 않기도 푼다.
@@ -87,26 +93,27 @@ export function setupClientNotice(client, { never, signal, waitMs = 2000, instal
   );
 }
 
-/** 배너의 버튼을 누르면 보내는 window 이벤트. detail: JSON { t: 'never' | 'close' } */
-export const NOTICE_EVENT = 'arca-command:notice';
-/** 배너 호스트에 다는 속성 (스크립트 사이에 함께 본다) */
-const HOST_ATTR = 'data-arca-command-notice';
+const HOST_ATTR = NOTICE_HOST_ATTR;
 
 /** @returns {HTMLElement | null} */
 const findHost = () => document.querySelector(`[${HOST_ATTR}]`);
 
-/** @param {HTMLElement} host @returns {Record<string, { kind: string, update?: string }>} */
-function readEntries(host) {
-  try {
-    const v = JSON.parse(host.getAttribute('data-entries') || '{}');
-    return v && typeof v === 'object' ? v : {};
-  } catch {
-    return {};
-  }
+/** @param {HTMLElement} host */
+const readEntries = (host) => readNoticeEntries(host.getAttribute('data-entries'));
+
+/** 패키지 버전 a가 b보다 높은지 (모양이 틀린 버전은 가장 낮게 본다) @param {unknown} a @param {unknown} b */
+function newer(a, b) {
+  const x = parseVersion(a);
+  const y = parseVersion(b);
+  if (!x) return false;
+  if (!y) return true;
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
+  return false;
 }
 
 /**
- * 배너에 이 스크립트의 줄을 넣거나(entry) 뺀다(null). 배너가 없으면 이 스크립트가 주인이 되어 만든다
+ * 배너에 이 스크립트의 줄을 넣거나(entry) 뺀다(null). 배너가 없으면 이 스크립트가 주인이 되어 만든다.
+ * 배너를 그린 판보다 이 판이 높으면 줄을 그대로 옮겨 이 판으로 다시 그린다
  * @param {string} name @param {{ kind: string, update?: string } | null} entry @param {string} [installUrl]
  */
 function setEntry(name, entry, installUrl) {
@@ -114,9 +121,14 @@ function setEntry(name, entry, installUrl) {
   if (!host) {
     if (!entry) return;
     host = createHost(installUrl);
+  } else if (entry && newer(CLIENT_VERSION, host.getAttribute(NOTICE_OWNER_ATTR))) {
+    const old = host;
+    host = createHost(installUrl);
+    host.setAttribute('data-entries', old.getAttribute('data-entries') || '{}');
+    old.remove();
   }
   const entries = readEntries(host);
-  if (entry) entries[name] = entry;
+  if (entry) entries[name] = { ...entry, client: CLIENT_VERSION };
   else delete entries[name];
   if (!Object.keys(entries).length) host.remove();
   else host.setAttribute('data-entries', JSON.stringify(entries));
@@ -158,6 +170,7 @@ const LIST_HTML = `
 function createHost(installUrl) {
   const host = document.createElement('div');
   host.setAttribute(HOST_ATTR, '');
+  host.setAttribute(NOTICE_OWNER_ATTR, CLIENT_VERSION);
   // 사이트 테마를 알 수 없으므로 늘 어두운 값을 쓴다
   host.dataset.theme = 'dark';
   const root = host.attachShadow({ mode: 'open' });
@@ -167,8 +180,8 @@ function createHost(installUrl) {
   let mode = '';
   const render = () => {
     const entries = Object.entries(readEntries(host));
-    // 모두 아카커맨드 없음이면 아카커맨드 카드 하나. 버전이 맞지 않는 스크립트가 있으면 스크립트별 목록
-    const next = entries.every(([, e]) => e.kind !== 'mismatch') ? 'solo' : 'list';
+    // 모두 아카커맨드 없음이면 아카커맨드 카드 하나. 버전이 맞지 않는(또는 이 판이 모르는 kind의) 스크립트가 있으면 스크립트별 목록
+    const next = entries.every(([, e]) => e.kind === 'missing') ? 'solo' : 'list';
     if (next !== mode) {
       mode = next;
       frame.innerHTML = mode === 'solo' ? SOLO_HTML(installUrl) : LIST_HTML;
@@ -199,7 +212,7 @@ function createHost(installUrl) {
 function row(name, e, installUrl) {
   const li = document.createElement('li');
   const dot = document.createElement('span');
-  dot.className = e.kind === 'mismatch' ? 'dot warn' : 'dot';
+  dot.className = e.kind === 'missing' ? 'dot' : 'dot warn';
   const label = document.createElement('span');
   label.className = 'name';
   label.textContent = name;
@@ -209,11 +222,13 @@ function row(name, e, installUrl) {
   issue.className = 'issue';
   const text = document.createElement('span');
   const update = e.update ?? '아카커맨드';
-  if (e.kind !== 'mismatch') text.textContent = '아카커맨드 없음';
+  if (e.kind === 'missing') text.textContent = '아카커맨드 없음';
+  // 다른 판이 넣은, 이 판이 모르는 kind (배너 모양은 호환 층이라 kind가 늘 수 있다)
+  else if (e.kind !== 'mismatch') text.textContent = '아카커맨드와 연결하지 못함';
   else text.textContent = update === '아카커맨드' ? '아카커맨드가 옛 버전' : `아카커맨드와 버전 맞지 않음 · ${update} 업데이트`;
   issue.append(text);
   // 아카커맨드를 받아야 할 때만 버튼 (스크립트 쪽 업데이트 주소는 모른다)
-  if (installUrl && (e.kind !== 'mismatch' || update === '아카커맨드')) {
+  if (installUrl && (e.kind === 'missing' || (e.kind === 'mismatch' && update === '아카커맨드'))) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'install small';

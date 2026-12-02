@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { useBridgeHarness, settings, tick, TO_CLIENT, TO_HOST, PROTOCOL } from './bridge-harness.js';
 import { listCommands } from '../../src/command/registry.js';
-import { fromWire } from 'arca-command-client/protocol';
+import { fromWire, COMPAT_EVENT, sendAnnounce, listenAnnounce } from 'arca-command-client/protocol';
 
 vi.mock('../../src/command/settings/index.js', () => import('./bridge-mocks.js').then((m) => m.settingsModule));
 vi.mock('../../src/command/library-notice.js', () => import('./bridge-mocks.js').then((m) => m.noticeModule));
@@ -97,32 +97,85 @@ describe('핸드셰이크', () => {
   });
 });
 
+describe('호환 층 (announce)', () => {
+  /** 호환 층으로 오가는 announce를 모은다 */
+  const recordAnnounce = () => {
+    /** @type {any[]} */
+    const got = [];
+    const ac = new AbortController();
+    listenAnnounce((a) => got.push(a), ac.signal);
+    return { got, stop: () => ac.abort() };
+  };
+
+  it('양쪽이 뜰 때 ask로 알리고 반대 역할이 답한다', async () => {
+    const rec = recordAnnounce();
+    h.host();
+    const c = h.client({ name: '알림 테스트', version: '3.0.0' });
+    await c.ready;
+    rec.stop();
+    const host = rec.got.find((a) => a.role === 'host' && a.ask);
+    const client = rec.got.find((a) => a.role === 'client' && a.ask);
+    expect(host).toMatchObject({ name: '명령어 엔진', p: PROTOCOL });
+    expect(client).toMatchObject({ name: '알림 테스트', version: '3.0.0', p: PROTOCOL });
+    expect(typeof client.client).toBe('string');
+    // 먼저 뜬 호스트가 늦게 뜬 클라이언트에 답한다
+    expect(rec.got).toContainEqual(expect.objectContaining({ role: 'host', to: client.id, ask: false }));
+  });
+
+  it('데이터 층의 ready는 announce로 알아본 호스트에서만 받는다', async () => {
+    const c = h.client();
+    await tick();
+    h.raw.toClient({ t: 'ready', h: 'stranger', info: { page: { type: 'list' } } });
+    h.raw.toClient({ t: 'ready', h: 'stranger', to: 'nobody', info: { page: { type: 'list' } } });
+    expect(c.status).toBe('waiting');
+  });
+
+  it('모양이 틀린 announce는 버린다', async () => {
+    const onMismatch = vi.fn();
+    h.host({ onMismatch });
+    window.dispatchEvent(new CustomEvent(COMPAT_EVENT, { detail: JSON.stringify({ t: 'announce', role: 'client', id: 'x#1', p: '2' }) }));
+    window.dispatchEvent(new CustomEvent(COMPAT_EVENT, { detail: JSON.stringify({ t: 'announce', role: 'owner', id: 'x#1', p: 2 }) }));
+    window.dispatchEvent(new CustomEvent(COMPAT_EVENT, { detail: '{' }));
+    expect(onMismatch).not.toHaveBeenCalled();
+    expect(settings.connections()).toEqual([]);
+  });
+});
+
 describe('메시지 프로토콜 버전이 다를 때', () => {
-  it('클라이언트는 연결하지 않고 mismatch가 된다', async () => {
+  it('클라이언트는 연결하지 않고 mismatch가 되며 hello를 보내지 않는다', async () => {
     const toHost = h.raw.record(TO_HOST);
     const c = h.client();
     await tick();
-    toHost.length = 0;
-    h.raw.toClient({ t: 'ready', p: PROTOCOL + 1, h: 'future', info: {} });
+    sendAnnounce({ role: 'host', id: 'future', name: '아카커맨드', version: '9.0.0', p: PROTOCOL + 1, ask: true });
     expect(c.status).toBe('mismatch');
-    expect(c.mismatch).toEqual({ host: PROTOCOL + 1, client: PROTOCOL });
-    // 그 호스트가 안내할 수 있게 자기 버전을 알린다
-    expect(toHost).toMatchObject([{ t: 'hello', p: PROTOCOL }]);
+    expect(c.mismatch).toEqual({ host: PROTOCOL + 1, client: PROTOCOL, name: '아카커맨드', version: '9.0.0' });
+    expect(toHost.filter((m) => m.t === 'hello')).toEqual([]);
+  });
+
+  it('클라이언트는 ask에 자기 버전으로 답한다 (그 호스트가 안내한다)', async () => {
+    const c = h.client({ name: '답 테스트' });
+    await tick();
+    /** @type {any[]} */
+    const got = [];
+    const ac = new AbortController();
+    listenAnnounce((a) => got.push(a), ac.signal);
+    sendAnnounce({ role: 'host', id: 'future', name: '아카커맨드', version: '9.0.0', p: PROTOCOL + 1, ask: true });
+    ac.abort();
+    expect(c.status).toBe('mismatch');
+    expect(got).toContainEqual(expect.objectContaining({ role: 'client', name: '답 테스트', to: 'future', p: PROTOCOL }));
   });
 
   it('호스트는 연결하지 않고 알린 뒤 정보 뷰에만 보인다', async () => {
     const onMismatch = vi.fn();
     h.host({ onMismatch });
-    const toClient = h.raw.record(TO_CLIENT);
-    h.raw.toHost({ t: 'hello', c: 'old#1', p: PROTOCOL + 1, info: { id: 'old', name: '옛 스크립트', version: '0.1.0' } });
+    sendAnnounce({ role: 'client', id: 'old#1', name: '옛 스크립트', version: '0.1.0', p: PROTOCOL + 1, ask: true });
     expect(onMismatch).toHaveBeenCalledWith({ name: '옛 스크립트', version: '0.1.0' }, PROTOCOL + 1);
-    expect(toClient).toMatchObject([{ t: 'ready', to: 'old#1', p: PROTOCOL }]);
     expect(settings.connections()).toEqual([
-      { id: 'old', name: '옛 스크립트', version: '0.1.0', protocol: PROTOCOL + 1, compatible: false, commands: 0 },
+      { id: 'old#1', name: '옛 스크립트', version: '0.1.0', protocol: PROTOCOL + 1, compatible: false, commands: 0 },
     ]);
-    // 등록은 받지 않는다
-    h.raw.toHost({ t: 'command', c: 'old#1', k: '1', def: command('told') });
-    expect(settings.connections().find((x) => x.id === 'old')?.compatible).toBe(false);
+    // 같은 스크립트가 다시 뜨면 앞의 것을 지운다
+    sendAnnounce({ role: 'client', id: 'old#2', name: '옛 스크립트', version: '0.1.0', p: PROTOCOL + 1, ask: true });
+    expect(settings.connections().map((x) => x.id)).toEqual(['old#2']);
   });
 });
 
@@ -225,10 +278,13 @@ describe('호스트 서비스', () => {
     ]);
   });
 
-  it('services를 알리지 않는 옛 호스트는 모두 있는 것으로 본다', async () => {
+  it('services를 알리지 않는 호스트는 모두 있는 것으로 본다', async () => {
     const c = h.client();
     await tick();
-    h.raw.toClient({ t: 'ready', p: PROTOCOL, h: 'old-host', info: { page: { type: 'list' } } });
+    const toHost = h.raw.record(TO_HOST);
+    sendAnnounce({ role: 'host', id: 'old-host', name: '아카커맨드', version: '0.1.0', p: PROTOCOL });
+    const me = toHost.find((m) => m.t === 'hello')?.c;
+    h.raw.toClient({ t: 'ready', h: 'old-host', to: me, info: { page: { type: 'list' } } });
     await c.ready;
     expect(c.supports('insertHtml')).toBe(true);
     expect(c.supports('anything')).toBe(true);

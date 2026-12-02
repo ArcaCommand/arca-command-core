@@ -2,6 +2,7 @@
 import { error, log } from '../platform/log.js';
 import {
   PROTOCOL, TO_HOST, TO_CLIENT, LIBRARY_SERVICE, send, listen, errorText, fromWire, serviceScript, parseVersion, versionText, satisfies,
+  sendAnnounce, listenAnnounce,
 } from 'arca-command-client/protocol';
 import { getConfig } from './config.js';
 import { registerCommand } from './registry.js';
@@ -22,13 +23,15 @@ import { LibraryNotice } from './library-notice.js';
  * - invoke: 제공 쪽에 call로 넘기고 응답을 호출한 쪽에 돌려준다. 제공 쪽이 사라지면 넘긴 것을 모두 거절한다
  * - 스크립트가 info.requires에 적은 라이브러리가 없거나 버전이 맞지 않으면 안내 배너(library-notice.js)와 설정 화면에 알린다
  *
+ * 연결은 호환 층(arca-command-client/protocol의 announce)에서 시작한다: 뜰 때 announce를 보내고, 클라이언트의 announce에 답한다.
+ * 프로토콜 버전이 같은 클라이언트는 hello를 보내 오고, 다른 클라이언트는 연결하지 않고 안내만 한다.
  * 설정 화면의 정보 뷰에는 이어진 스크립트와, 메시지 프로토콜 버전이 달라 연결하지 않은 스크립트를 알린다(setConnections).
  *
  * @typedef {(args: any, ctx: { progress: (v: unknown) => void, signal: AbortSignal }) => unknown} Service
  *
  * @param {{ info: Record<string, unknown>, services: Record<string, Service>, onMismatch?: (client: { name: string, version: string }, protocol: number) => void, signal: AbortSignal }} options
  *   info: ready에 실어 보낼 것 (page 등. dark·hostAttribute·services 이름은 엔진이 붙인다)
- *   onMismatch: 프로토콜 버전이 다른 스크립트가 hello를 보냈을 때 (연결하지 않는다. 사용자에게 알릴 때 쓴다)
+ *   onMismatch: 프로토콜 버전이 다른 스크립트가 announce를 보냈을 때 (연결하지 않는다. 사용자에게 알릴 때 쓴다)
  * @returns {{ themeChanged: () => void }} themeChanged: 사이트 테마가 바뀌면 호출한다 (클라이언트의 isDark를 맞춘다)
  */
 export function startBridge({ info, services, onMismatch, signal }) {
@@ -67,7 +70,8 @@ export function startBridge({ info, services, onMismatch, signal }) {
   const providers = new Map();
 
   /**
-   * 메시지 프로토콜 버전이 달라 연결하지 않은 스크립트 (설정 화면의 정보 보기에만 보인다). 그런 스크립트는 bye를 보내지 않으므로 페이지가 바뀔 때까지 둔다
+   * 메시지 프로토콜 버전이 달라 연결하지 않은 스크립트 (announce의 id → 설정 화면의 정보 보기에만 보일 것).
+   * 그런 스크립트는 bye를 보내지 않으므로 페이지가 바뀔 때까지 두고, 같은 이름이 다시 뜨면 앞의 것을 지운다
    * @type {Map<string, { id: string, name: string, version: string, protocol: number }>}
    */
   const incompatible = new Map();
@@ -497,21 +501,9 @@ export function startBridge({ info, services, onMismatch, signal }) {
   function handle(id, msg) {
     switch (msg.t) {
       case 'hello': {
-        if (msg.p !== PROTOCOL) {
-          const who = { name: String(msg.info?.name ?? id), version: String(msg.info?.version ?? '') };
-          const sid = typeof msg.info?.id === 'string' && msg.info.id ? msg.info.id : id;
-          // 같은 스크립트가 다시 뜨면(새 인스턴스) 앞의 것을 지운다
-          for (const [k, x] of incompatible) if (x.id === sid) incompatible.delete(k);
-          incompatible.set(id, { id: sid, ...who, protocol: Number(msg.p) || 0 });
-          refreshSettings();
-          error(`프로토콜 버전이 다른 스크립트: ${who.name} ${who.version} (그 스크립트 ${msg.p}, 아카커맨드 ${PROTOCOL})`);
-          // 그 스크립트에 이 버전을 알린다 (그쪽도 연결하지 않고 안내한다). 등록은 받지 않는다
-          post({ t: 'ready', to: id, p: PROTOCOL, info: readyInfo() });
-          onMismatch?.(who, Number(msg.p));
-          return;
-        }
+        // 프로토콜 버전은 호환 층(announce)에서 이미 맞춰 보았다. 버전이 다른 스크립트는 hello를 보내지 않는다
+        if (incompatible.delete(id)) refreshSettings();
         const c = clientOf(id);
-        for (const [k, x] of incompatible) if (k === id || x.id === msg.info?.id) incompatible.delete(k);
         if (msg.info && typeof msg.info === 'object') {
           const i = msg.info;
           c.info = {
@@ -529,7 +521,7 @@ export function startBridge({ info, services, onMismatch, signal }) {
         if (!c.hello) c.since = Date.now();
         c.hello = true;
         log(`스크립트 연결: ${c.info.name} ${c.info.version}`);
-        post({ t: 'ready', to: id, p: PROTOCOL, info: readyInfo() });
+        post({ t: 'ready', to: id, info: readyInfo() });
         libraryChanged();
         return;
       }
@@ -624,8 +616,27 @@ export function startBridge({ info, services, onMismatch, signal }) {
     }
   }
 
-  // 먼저 떠 있던 클라이언트에 알린다. 클라이언트는 hello와 등록한 것을 보낸다
-  post({ t: 'ready', p: PROTOCOL, info: readyInfo() });
+  /** 아카커맨드를 호환 층에 알린다 @param {{ ask?: boolean, to?: string }} [opts] */
+  const announceSelf = (opts = {}) => {
+    const about = getConfig().about;
+    sendAnnounce({ role: 'host', id: me, name: about.name, version: about.version, p: PROTOCOL, ...opts });
+  };
+
+  // 호환 층: 클라이언트가 누구이고 프로토콜 버전이 맞는지 받는다. 맞으면 클라이언트가 hello를 보내 온다
+  listenAnnounce((a) => {
+    if (a.role !== 'client' || (a.to && a.to !== me)) return;
+    if (a.ask) announceSelf({ to: a.id });
+    if (a.p === PROTOCOL) return;
+    // 같은 스크립트가 다시 뜨면(새 인스턴스) 앞의 것을 지운다
+    for (const [k, x] of incompatible) if (x.name === a.name) incompatible.delete(k);
+    incompatible.set(a.id, { id: a.id, name: a.name, version: a.version, protocol: a.p });
+    refreshSettings();
+    error(`프로토콜 버전이 다른 스크립트: ${a.name} ${a.version} (그 스크립트 ${a.p}, 아카커맨드 ${PROTOCOL})`);
+    onMismatch?.({ name: a.name, version: a.version }, a.p);
+  }, signal);
+
+  // 먼저 떠 있던 클라이언트에 알린다. 버전이 같은 클라이언트는 hello와 등록한 것을 보낸다
+  announceSelf({ ask: true });
 
   signal.addEventListener(
     'abort',

@@ -1,4 +1,5 @@
-import { PROTOCOL, TO_HOST, TO_CLIENT, PAGE, LIBRARY_SERVICE, send, listen, errorText, toWire, serviceScript, parseVersion, versionText } from './protocol.js';
+import { PROTOCOL, TO_HOST, TO_CLIENT, PAGE, LIBRARY_SERVICE, send, listen, errorText, toWire, serviceScript, parseVersion, versionText, sendAnnounce, listenAnnounce } from './protocol.js';
+import { version as CLIENT_VERSION } from '../package.json';
 import { createSettingStore, commonKey } from './store.js';
 
 /**
@@ -151,7 +152,7 @@ export { PAGE };
  * 아카커맨드와 이어진 상태
  * - waiting: 아직 아카커맨드를 만나지 못했다 (없거나 늦게 뜬다, HMR로 다시 뜨는 중)
  * - ready: 이어졌다
- * - mismatch: 아카커맨드는 있지만 프로토콜 버전이 달라 연결하지 않았다 (protocol에 두 버전)
+ * - mismatch: 아카커맨드는 있지만 프로토콜 버전이 달라 연결하지 않았다 (client.mismatch에 두 버전과 그 아카커맨드)
  * @typedef {'waiting' | 'ready' | 'mismatch'} Status
  */
 export { setupClientMenu } from './menu.js';
@@ -181,8 +182,10 @@ export function createClient(info, { gate = Promise.resolve(true), storage, comm
   let host = null;
   /** @type {Status} */
   let status = 'waiting';
-  /** 프로토콜 버전이 다른 아카커맨드를 만났을 때 두 버전 @type {{ host: number, client: number } | null} */
+  /** 프로토콜 버전이 다른 아카커맨드를 만났을 때 두 버전과 그 아카커맨드 @type {{ host: number, client: number, name: string, version: string } | null} */
   let mismatch = null;
+  /** hello를 보낸(버전이 같은) 호스트 id. 이 호스트의 ready만 받는다 @type {string | null} */
+  let helloTo = null;
   /** @type {Set<(s: Status) => void>} */
   const statusListeners = new Set();
   /** @param {Status} next */
@@ -218,7 +221,7 @@ export function createClient(info, { gate = Promise.resolve(true), storage, comm
 
   const post = (msg) => send(TO_HOST, { ...msg, c: me });
   /** 이 스크립트를 알린다. 공통 설정·쓸 수 있는 곳 이름과 공통 설정의 지금 값도 싣는다 */
-  const hello = () => post({ t: 'hello', info, p: PROTOCOL, settings: { placeLabels, common: common.map(sectionData), commonState: commonState() } });
+  const hello = () => post({ t: 'hello', info, settings: { placeLabels, common: common.map(sectionData), commonState: commonState() } });
 
   /** 명령어가 켜져 있는지 @param {CommandDef} d */
   const enabledOf = (d) => store.enabled(d.name, d.defaultEnabled !== false);
@@ -318,6 +321,25 @@ export function createClient(info, { gate = Promise.resolve(true), storage, comm
     return text;
   }
 
+  /** 이 스크립트를 호환 층에 알린다 @param {{ ask?: boolean, to?: string }} [opts] */
+  const announceSelf = (opts = {}) => sendAnnounce({ role: 'client', id: me, name: info.name, version: String(info.version ?? ''), p: PROTOCOL, client: CLIENT_VERSION, ...opts });
+
+  /** 호환 층: 아카커맨드가 누구이고 프로토콜 버전이 맞는지 받는다 (gate가 열린 뒤) */
+  const startCompat = () => listenAnnounce((a) => {
+    if (a.role !== 'host' || (a.to && a.to !== me)) return;
+    if (a.ask) announceSelf({ to: a.id });
+    if (a.p !== PROTOCOL) {
+      // 프로토콜이 다르면 데이터 층의 메시지 모양을 믿을 수 없어 연결하지 않는다. 호스트도 이 announce로 안내한다
+      if (mismatch?.host !== a.p) console.error(`[${info.name}] 아카커맨드 프로토콜 버전이 맞지 않습니다 (${a.name} ${a.version}: ${a.p}, 이 스크립트 ${PROTOCOL})`);
+      mismatch = { host: a.p, client: PROTOCOL, name: a.name, version: a.version };
+      if (!hostId) setStatus('mismatch');
+      return;
+    }
+    if (a.id === helloTo) return;
+    helloTo = a.id;
+    hello();
+  }, ac.signal);
+
   /** 아카커맨드의 메시지를 받기 시작한다 (gate가 열린 뒤) */
   const startListening = () => listen(
     TO_CLIENT,
@@ -325,20 +347,12 @@ export function createClient(info, { gate = Promise.resolve(true), storage, comm
       if (msg.to && msg.to !== me) return;
       switch (msg.t) {
         case 'ready': {
-          if (msg.p !== PROTOCOL) {
-            // 프로토콜이 다르면 메시지 모양을 믿을 수 없어 연결하지 않는다. 그 호스트에는 hello로 이 스크립트를 알린다(호스트가 안내한다)
-            if (mismatch?.host !== msg.p) console.error(`[${info.name}] 아카커맨드 프로토콜 버전이 맞지 않습니다 (아카커맨드 ${msg.p}, 이 스크립트 ${PROTOCOL})`);
-            mismatch = { host: Number(msg.p), client: PROTOCOL };
-            if (!msg.to && !hostId) hello();
-            if (!hostId) setStatus('mismatch');
-            return;
-          }
+          // 호환 층에서 버전이 같다고 알아본 호스트만 받는다
+          if (!msg.to || msg.h !== helloTo) return;
           host = msg.info;
           if (msg.h === hostId) return;
           if (hostId) disconnect();
           hostId = msg.h;
-          // 모두에게 알린 ready면 호스트가 아직 이 스크립트를 모른다
-          if (!msg.to) hello();
           for (const k of regs.keys()) announce(k);
           mismatch = null;
           setStatus('ready');
@@ -349,6 +363,7 @@ export function createClient(info, { gate = Promise.resolve(true), storage, comm
           if (host && msg.h === hostId) host = { ...host, dark: !!msg.dark };
           return;
         case 'bye':
+          if (msg.h === helloTo) helloTo = null;
           if (msg.h === hostId) disconnect();
           return;
         case 'call':
@@ -589,11 +604,12 @@ export function createClient(info, { gate = Promise.resolve(true), storage, comm
     return k;
   }
 
-  // 아카커맨드가 먼저 떠 있으면 ready로 답한다. 없으면 뜰 때 ready를 모두에게 보낸다
+  // 아카커맨드가 먼저 떠 있으면 announce로 답한다. 없으면 뜰 때 announce를 보낸다. 버전이 같으면 hello → ready로 이어진다
   Promise.resolve(gate).then((open) => {
     if (!open || ac.signal.aborted) return;
     startListening();
-    hello();
+    startCompat();
+    announceSelf({ ask: true });
   });
 
   return {
@@ -605,7 +621,7 @@ export function createClient(info, { gate = Promise.resolve(true), storage, comm
     get status() {
       return status;
     },
-    /** 프로토콜 버전이 달라 연결하지 않았을 때 두 버전, 아니면 null */
+    /** 프로토콜 버전이 달라 연결하지 않았을 때 두 버전과 그 아카커맨드(name·version), 아니면 null */
     get mismatch() {
       return mismatch;
     },

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
-import { useBridgeHarness, settings, notice, tick, TO_CLIENT, PROTOCOL } from './bridge-harness.js';
+import { useBridgeHarness, settings, notice, tick, TO_CLIENT } from './bridge-harness.js';
 
 vi.mock('../../src/command/settings/index.js', () => import('./bridge-mocks.js').then((m) => m.settingsModule));
 vi.mock('../../src/command/library-notice.js', () => import('./bridge-mocks.js').then((m) => m.noticeModule));
@@ -167,7 +167,7 @@ describe('라이브러리', () => {
     it('아카커맨드도 hello의 id와 다른 이름은 받지 않는다 (페이지 스크립트의 사칭)', () => {
       h.host();
       const toClient = h.raw.record(TO_CLIENT);
-      h.raw.toHost({ t: 'hello', c: 'evil#1', p: PROTOCOL, info: { id: 'evil', name: '사칭', version: '1' } });
+      h.raw.toHost({ t: 'hello', c: 'evil#1', info: { id: 'evil', name: '사칭', version: '1' } });
       h.raw.toHost({ t: 'provide', c: 'evil#1', k: '1', name: NAME, version: '1.0.0' });
       expect(toClient.find((m) => m.t === 'unprovided')).toMatchObject({ to: 'evil#1', k: '1' });
     });
@@ -184,7 +184,7 @@ describe('라이브러리', () => {
       provider();
       await tick();
       const toClient = h.raw.record(TO_CLIENT);
-      h.raw.toHost({ t: 'hello', c: 'tlib-a#2', p: PROTOCOL, info: { id: 'tlib-a', name: '둘째', version: '1' } });
+      h.raw.toHost({ t: 'hello', c: 'tlib-a#2', info: { id: 'tlib-a', name: '둘째', version: '1' } });
       h.raw.toHost({ t: 'provide', c: 'tlib-a#2', k: '1', name: NAME, version: '9.0.0' });
       expect(toClient.find((m) => m.t === 'unprovided')?.e).toMatch(/이미/);
     });
