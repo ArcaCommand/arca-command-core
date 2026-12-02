@@ -20,7 +20,6 @@ import { drawPicture } from '../ui/picture.js';
  * - options: 두 번째 단계 후보 (Candidate.options). Esc는 앞 단계(목록이나 그리드)로
  *
  * 명령어는 무엇을 보일지(suggest)·무엇을 할지(enter·pick)만 정하고, 키·IME·`/` 검사·옵션 바·글자 바꾸기는 여기서 한다.
- * 보이는 모습은 FEATURE.md의 "명령어 목록"을 따른다.
  * @param {AbortSignal} signal abort되면(HMR) 피커와 핸들러를 거둔다
  */
 export function setupFieldCommands(signal) {

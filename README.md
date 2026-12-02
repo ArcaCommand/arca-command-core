@@ -10,8 +10,6 @@ Tampermonkey 등 유저스크립트 관리자에서 아래 주소를 연다. 업
 
 <https://github.com/ArcaCommand/arca-command-core/releases/latest/download/ArcaCommand.user.js>
 
-기능 목록은 [FEATURE.md](packages/arca-command-core/FEATURE.md)에 있다.
-
 ## 프로젝트 구성
 
 pnpm workspace다. 구현 규칙은 [AGENTS.md](AGENTS.md)에 있다.

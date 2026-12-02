@@ -6,7 +6,7 @@ import { log } from './log.js';
  * 사이트 localStorage의 `arca-command:debug-start:<id>` 값을 본다 (테스트 스크립트가 넣고 페이지를 새로 고친다).
  * - 'off': 시작하지 않는다 (false)
  * - 숫자: 그만큼(ms) 늦게 시작한다
- * @param {string} id 스크립트 id (arca-command·holo-assist·arca-essential)
+ * @param {string} id 스크립트 id (arca-command·arca-command-test 등)
  * @returns {Promise<boolean>} 시작할지
  */
 export function debugGate(id) {

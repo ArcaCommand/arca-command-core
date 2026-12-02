@@ -524,7 +524,12 @@ async function scenarios(browser) {
     // 1. 아카커맨드 없음
     await run('아카커맨드 없음', { 'arca-command': 'off' });
     check('안내 배너가 뜸', await noticeCount(page, 1));
-    const n1 = await notice(page);
+    // 스크립트마다 뜬 때부터 기다렸다가 배너에 이름을 더하므로, 늦게 뜬 스크립트가 합류할 때까지 기다린다
+    const both = new RegExp(`${names}: 아카커맨드`);
+    const n1 = (await until(async () => {
+      const x = await notice(page);
+      return both.test(x.text) ? x : null;
+    }, { timeout: CLIENT_NOTICE_MS + 6000 })) ?? (await notice(page));
     check('안내 배너 하나에 두 스크립트가 한 줄로', n1.count === 1 && new RegExp(`${names}: 아카커맨드`).test(n1.text), JSON.stringify(n1));
     check('안내 배너에 설치하기 버튼', n1.install);
     const p1 = await paletteNames(page, 800);
