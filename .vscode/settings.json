@@ -4,7 +4,7 @@
   "explorer.fileNesting.expand": false,
   "explorer.fileNesting.patterns": {
     "package.json": "pnpm-lock.yaml, pnpm-workspace.yaml",
-    "README.md": "AGENT.md, CLAUDE.md, LICENSE",
+    "README.md": "AGENTS.md, CLAUDE.md, LICENSE",
     "vite.config.js": "userscript.meta.js, jsconfig.json"
   }
 }
