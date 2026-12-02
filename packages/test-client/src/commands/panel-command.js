@@ -1,6 +1,6 @@
-import { client, PAGE } from '../../client.js';
+import { client, PAGE } from '../client.js';
 import { THEME_CSS } from 'arca-command-client';
-import { stopKeyLeaks } from '../../platform/dom.js';
+import { stopKeyLeaks } from '../platform/dom.js';
 
 const CSS = `
 .panel {
@@ -64,32 +64,24 @@ function openPanel(signal) {
 
 /**
  * /tpanel: 기능이 띄우는 자기 화면을 테스트한다 (테마·호스트 속성·THEME_CSS·키 막기). 명령어 팔레트에서도 연다
- * @type {import('../index.js').Feature}
+ * @param {AbortSignal} signal
  */
-export default {
-  id: 'panel-command',
-  name: '/tpanel 화면',
-  description: '기능의 화면(테마 따라가기·THEME_CSS·키 막기)과 아카커맨드가 알려 준 정보를 테스트한다.',
-  pages: ['list', 'article', 'write', 'edit', 'other'],
-  places: ['body', 'comment', 'palette'],
-  defaultEnabled: true,
-  run({ signal }) {
-    client.registerCommand(
-      {
-        name: 'tpanel',
-        places: ['body', 'comment', 'palette'],
-        description: '테스트 화면 열기 (테스트)',
-        glyph: '🪟',
-        noArgs: true,
-        enter() {
-          openPanel(signal);
-          return { remove: true };
-        },
-        run() {
-          openPanel(signal);
-        },
+export default function panelCommand(signal) {
+  client.registerCommand(
+    {
+      name: 'tpanel',
+      places: ['body', 'comment', 'palette'],
+      description: '테스트 화면 열기 (테스트)',
+      glyph: '🪟',
+      noArgs: true,
+      enter() {
+        openPanel(signal);
+        return { remove: true };
       },
-      signal,
-    );
-  },
-};
+      run() {
+        openPanel(signal);
+      },
+    },
+    signal,
+  );
+}

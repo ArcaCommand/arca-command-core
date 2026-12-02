@@ -171,6 +171,7 @@ const readSettings = (page) =>
       tabs: [...root.querySelectorAll('[data-script]')].map((t) => t.textContent.replace(/\s+/g, ' ').trim().replace(/v[\d.]+⚠?$/, '') + (t.getAttribute('aria-selected') === 'true' ? '*' : '')),
       warnTabs: [...root.querySelectorAll('[data-script]')].filter((t) => t.querySelector('.script-warn')).map((t) => t.dataset.script),
       items: [...root.querySelectorAll('[data-id], [data-lib], [data-info]')].map((t) => t.dataset.id ?? t.dataset.lib ?? t.dataset.info),
+      names: [...root.querySelectorAll('.nav .tab .tab-name')].map((t) => t.textContent ?? ''),
       states: [...root.querySelectorAll('.nav .tab')].map((t) => t.querySelector('.state')?.textContent ?? ''),
       copy: !root.querySelector('.copy-info')?.hidden,
       dividers: root.querySelectorAll('.nav .divider').length,
@@ -198,6 +199,26 @@ async function settingsTabs(page, id) {
 /** 열린 설정 화면에서 누른다 (보기 전환·항목 등) @param {string} selector */
 const clickSettings = (page, selector) =>
   page.evaluate((sel) => /** @type {HTMLElement | null} */ (document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot?.querySelector(sel))?.click(), selector);
+/** 설정 화면에서 그 스크립트의 명령어(목록 이름)를 켜거나 끄고 닫는다 @param {string} id @param {string} name @param {boolean} on */
+async function setCommandEnabled(page, id, name, on) {
+  await openSettings(page, id);
+  await page.evaluate((n) => {
+    const root = document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot;
+    const tab = [...(root?.querySelectorAll('.nav .tab') ?? [])].find((t) => t.querySelector('.tab-name')?.textContent === n);
+    /** @type {HTMLElement | undefined} */ (tab)?.click();
+  }, name);
+  await page.evaluate((want) => {
+    const box = /** @type {HTMLInputElement | null} */ (document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot?.querySelector('input[data-role="enabled"]'));
+    if (box && box.checked !== want) box.click();
+  }, on);
+  // 클라이언트가 저장하고 새 값을 돌려주면 목록의 켜짐·꺼짐이 바뀐다
+  await until(async () => {
+    const r = await readSettings(page);
+    const i = r?.names.indexOf(name) ?? -1;
+    return i >= 0 && r?.states[i] === (on ? '켜짐' : '꺼짐');
+  }, { timeout: 3000 });
+  await closeSettings(page);
+}
 /** 누르고 다시 그려질 때까지 기다려 읽는다 */
 async function clickAndRead(page, selector) {
   await clickSettings(page, selector);
@@ -296,10 +317,16 @@ async function basic(browser, full) {
     const s = await settingsTabs(page, A.id);
     check('설정 탭은 이름순, 테스트로 열면 그 탭', s?.tabs.join(',') === `${A.name}*,${B.name}`, JSON.stringify(s?.tabs));
     check(
-      '설정 목록: 맨 위 공통 설정, 구분선 아래 기능 (의존 모듈은 항목이 아님)',
-      !!s && s.items[0] === '#common' && s.dividers === 1 && ['list-command', 'grid-command', 'host-command'].every((id) => s.items.includes(id)) && !s.items.includes('test-module'),
-      JSON.stringify(s?.items),
+      '설정 목록: 맨 위 공통 설정, 구분선 아래 등록한 명령어 (공통 설정 섹션은 항목이 아님)',
+      !!s && s.items[0] === '#common' && s.dividers === 1 && s.names.slice(1, 4).join(',') === '/tlist,/tgrid,/tasync' && s.names.includes('/thost') && !s.names.includes('테스트 모듈'),
+      JSON.stringify(s?.names),
     );
+    // 끈 명령어는 팔레트에서 빠지고, 켜면 돌아온다 (값은 테스트 A가 저장한다)
+    await setCommandEnabled(page, A.id, '/tlist', false);
+    const off = await paletteNames(page);
+    await setCommandEnabled(page, A.id, '/tlist', true);
+    const on = await paletteNames(page);
+    check('설정에서 끈 명령어는 팔레트에서 빠지고 켜면 돌아옴', !off.includes('/tlist') && off.includes('/thost') && on.includes('/tlist'), `${off.join(' ')} → ${on.join(' ')}`);
     check('보기 전환: 명령어 | 라이브러리 | 정보 (A가 라이브러리를 제공)', s?.views?.join(',') === '명령어*,라이브러리,정보', JSON.stringify(s?.views));
 
     if (full) {
@@ -575,19 +602,12 @@ const libNoticeUntil = (page, cond, timeout = LIBRARY_NOTICE_MS + 5000) =>
 const clickLibNotice = (page, which) =>
   page.evaluate((w) => /** @type {HTMLElement | null} */ (document.querySelector('[data-arca-command="library-notice"]')?.shadowRoot?.querySelector(`.${w}`))?.click(), which);
 
-/** 테스트 A의 `테스트 라이브러리 제공` 기능을 설정 화면에서 켜거나 끈다 (그 기능의 run signal이 abort되어 제공을 거둔다) */
-async function setLibraryFeature(page, logs, on) {
+/** 테스트 A의 테스트 라이브러리를 거두거나 다시 제공한다 (디버그 빌드의 `arca-command-test:library` 이벤트, library/test-library.js) */
+async function setLibraryProvided(page, logs, on) {
   const from = logs.length;
-  await openSettings(page, A.id);
-  await page.evaluate((want) => {
-    const root = document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot;
-    /** @type {HTMLElement | null} */ (root?.querySelector('[data-id="test-library"]'))?.click();
-    const box = /** @type {HTMLInputElement | null} */ (root?.querySelector('input[data-role="enabled"]'));
-    if (box && box.checked !== want) box.click();
-  }, on);
+  await page.evaluate((want) => window.dispatchEvent(new CustomEvent('arca-command-test:library', { detail: JSON.stringify({ on: want }) })), on);
   // B가 받아 보는 상태가 바뀔 때까지
   await until(() => countLogs(logs, from, on ? /calc 상태: ready/ : /calc 상태: missing/) > 0, { timeout: 4000 });
-  await closeSettings(page);
 }
 
 /** 사이트 localStorage의 디버그 값 (아카커맨드: 숨길 기능, 테스트 A: 제공할 버전) */
@@ -639,24 +659,24 @@ async function library(browser) {
     await page.reload({ waitUntil: 'domcontentloaded' });
     console.log(`--- 라이브러리: ${title}`);
   };
-  let featureOff = false;
+  let libraryOff = false;
   try {
     // 1. 기본: 이어지면 B가 A의 라이브러리를 받아 보고, 배너는 없다
     await load('기본');
     await waitConnected(logs, from);
     check('B가 A의 라이브러리를 받아 봄 (onChange)', await until(() => countLogs(logs, from, /calc 상태: ready v1\.2\.0/) > 0), logs.slice(from).join(' / '));
 
-    // 2. 끄면 사라짐: 실제 기능을 끄면(signal abort) 안내 배너, 다시 켜면 사라진다 (설정 화면의 ⚠는 유닛 테스트)
-    featureOff = true;
-    await setLibraryFeature(page, logs, false);
+    // 2. 거두면 사라짐: 실제로 제공을 거두면(signal abort) 안내 배너, 다시 제공하면 사라진다 (설정 화면의 ⚠는 유닛 테스트)
+    libraryOff = true;
+    await setLibraryProvided(page, logs, false);
     const gone = await libNoticeUntil(page, (n) => n.shown);
     check('사라지면 안내 배너 (설치하기·사이트 테마)', gone.shown && gone.text.includes(`${B.name}: ${A.name}이(가) 있어야`) && gone.install === 1 && ['dark', 'light'].includes(gone.theme), JSON.stringify(gone));
-    await setLibraryFeature(page, logs, true);
-    featureOff = false;
+    await setLibraryProvided(page, logs, true);
+    libraryOff = false;
     check('다시 제공하면 안내 배너가 사라짐', !(await libNoticeUntil(page, (n) => !n.shown, 3000)).shown);
 
     // 3. 실제 HMR: 제공 쪽(A)과 아카커맨드가 다시 떠도 재등록한다 (판단은 유닛 테스트, 여기서는 Vite HMR로 정리·재실행되는지)
-    await touchForHmr('packages/test-client/src/features/test-library/index.js', logs);
+    await touchForHmr('packages/test-client/src/library/test-library.js', logs);
     const s1 = await runForToast(page, 'tbl 2 2');
     check('A가 HMR로 다시 뜨면 다시 제공', s1.includes('합 4'), s1);
     const hmrFrom = await touchForHmr('packages/arca-command-core/src/host.js', logs);
@@ -709,7 +729,7 @@ async function library(browser) {
     const errs = logs.filter((l) => /오류|error/i.test(l) && !l.includes('(provide)'));
     check('라이브러리 테스트 중 스크립트 오류 로그 없음', errs.length === 0, errs.join(' / '));
   } finally {
-    if (featureOff) await setLibraryFeature(page, logs, true).catch(() => {});
+    if (libraryOff) await setLibraryProvided(page, logs, true).catch(() => {});
     await setGates(page, {}).catch(() => {});
     await setLibraryDebug(page, {}).catch(() => {});
     await releasePage(browser, page);

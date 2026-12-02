@@ -70,10 +70,11 @@ export function useBridgeHarness() {
     /**
      * 클라이언트를 띄운다. id가 없으면 겹치지 않게 만든다
      * @param {Partial<import('arca-command-client').ScriptInfo>} [info]
+     * @param {Parameters<typeof createClient>[1]} [options] createClient의 옵션 (storage·common 등)
      */
-    client(info = {}) {
+    client(info = {}, options = {}) {
       seq += 1;
-      const c = createClient({ id: `test-${seq}`, name: `테스트 ${seq}`, version: '1.0.0', ...info });
+      const c = createClient({ id: `test-${seq}`, name: `테스트 ${seq}`, version: '1.0.0', ...info }, options);
       clients.push(c);
       return c;
     },

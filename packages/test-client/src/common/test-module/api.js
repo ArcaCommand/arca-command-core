@@ -1,5 +1,5 @@
 /**
- * 테스트 모듈의 공개 입구. 테스트 명령어가 함께 쓰는 과일 데이터와 이미지를 준다 (의존 모듈 `requires`를 테스트한다).
+ * 테스트 모듈의 공개 입구. 테스트 명령어가 함께 쓰는 과일 데이터와 이미지를 준다 (명령어가 공통 모듈의 api.js를 가져다 쓴다).
  */
 
 /** @typedef {{ id: string, ko: string, glyph: string, group: string, color: string }} Fruit */

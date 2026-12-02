@@ -1,15 +1,12 @@
 /**
- * 테스트 모듈 (의존 모듈). 설정 화면의 `공통 설정`(동작 버튼·세부 설정)과, 기능의 requires를 테스트한다.
- * 데이터는 api.js로 준다.
- * @type {import('../index.js').Feature}
+ * 테스트 모듈의 공통 설정 섹션. 설정 화면의 `공통 설정`(세부 설정·동작 버튼)을 테스트한다.
+ * 데이터는 api.js로 주고, 명령어(/tlist·/tgrid·/tupload)가 가져다 쓴다.
+ * @type {import('arca-command-client').CommonSection}
  */
 export default {
   id: 'test-module',
-  name: '테스트 모듈',
+  title: '테스트 모듈',
   description: '테스트 명령어(/tlist·/tgrid)가 함께 쓰는 과일 데이터. 설정 화면의 공통 설정·동작 버튼을 테스트한다.',
-  pages: ['list', 'article', 'write', 'edit', 'other'],
-  defaultEnabled: true,
-  library: true,
   options: [{ key: 'note', label: '테스트용 값', description: '저장·기본값 되돌리기를 테스트하는 값 (동작은 없다)', type: 'toggle', default: false }],
   actions: [
     {

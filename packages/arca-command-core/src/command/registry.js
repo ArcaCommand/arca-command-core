@@ -5,8 +5,7 @@
  *   엔진(field/index.js)이 맡고, 명령어는 무엇을 보일지(suggest)·Enter로 무엇을 할지(enter)·고르면 무엇을 할지(pick)만 정한다.
  * - 명령어 팔레트(palette): 입력 필드가 아닌 곳에서 `/`를 누르면 뜨는 팔레트에서 고른 뒤 run을 호출한다.
  *
- * 기능은 run()에서 등록한다. 기능이 실행되는 페이지에서만 등록되므로 명령어도 그 페이지에서만 보인다.
- * signal이 abort되면(기능을 끄거나 HMR) 빠진다.
+ * signal이 abort되면(스크립트 정리·HMR) 빠진다. 설정에서 끈 명령어는 등록한 채로 두고 목록에서만 뺀다(enabled).
  *
  * 다른 스크립트의 명령어는 bridge.js가 이 스펙의 프록시 정의로 바꿔 등록한다(콜백은 메시지로 호출한다).
  * 그래서 suggest·enter·pick이 돌려주는 값과 후보는 함수·DOM이 아닌 JSON으로 옮길 수 있는 값으로 두고, suggest는 Promise여도 된다.
@@ -40,6 +39,7 @@
  * @property {(ctx: { args: string, flags: Record<string, true | string>, choice?: Candidate }) => void | Promise<void>} [run]
  *   명령어 팔레트에서 실행했을 때 (팔레트를 닫은 뒤 호출한다). suggest가 있으면 choice는 고른 후보
  * @property {(key: string) => Promise<Blob | null>} [picture]  후보의 picture 글자로 이미지를 준다 (예: 멤버 프로필 사진 JPEG)
+ * @property {() => boolean} [enabled]  켜져 있는지 (없으면 늘 켜짐). 꺼지면 목록·팔레트·입력 필드에서 뺀다. 바뀌면 refresh()를 부른다
  *
  * @typedef {object} ListOptions
  * @property {string} [title]       목록·그리드의 이름 (접근성)
@@ -121,8 +121,8 @@ function addUntilAbort(set, item, signal, onChange) {
   );
 }
 
-/** @template {{ name: string }} T @param {Iterable<T>} items @returns {T[]} */
-const byName = (items) => [...items].sort((a, b) => a.name.localeCompare(b.name));
+/** 켜진 명령어 (이름순) @param {Iterable<CommandDef>} items @returns {CommandDef[]} */
+const byName = (items) => [...items].filter((c) => c.enabled?.() !== false).sort((a, b) => a.name.localeCompare(b.name));
 
 /**
  * @param {CommandDef} command

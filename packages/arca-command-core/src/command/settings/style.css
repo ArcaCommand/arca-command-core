@@ -506,16 +506,6 @@ button:disabled {
   margin: 8px 0 0;
 }
 
-.where {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-  margin: 4px 0 0;
-  color: var(--aha-sub);
-  font-size: 12px;
-}
-
 .places {
   display: flex;
   flex-wrap: wrap;
@@ -542,18 +532,6 @@ button:disabled {
 .place.off {
   color: var(--aha-sub);
   opacity: 0.7;
-}
-
-/* 쓸 수 있는 곳 칩과 헷갈리지 않게 떼어 둔다 */
-.places .badge {
-  margin-left: 8px;
-}
-
-.badge {
-  padding: 0 6px;
-  border: 1px solid var(--aha-border);
-  border-radius: 4px;
-  font-size: 11px;
 }
 
 .section {

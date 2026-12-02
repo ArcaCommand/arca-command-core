@@ -7,11 +7,12 @@
  * dispatchEvent는 동기라서, 받는 쪽 핸들러가 동기면 보낸 쪽이 돌아오기 전에 처리가 끝난다.
  *
  * 클라이언트 → 호스트 (TO_HOST), c: 클라이언트 id
- * - hello { info, p }                      처음 뜰 때·새 호스트를 만났을 때
+ * - hello { info, p, settings }            처음 뜰 때·새 호스트를 만났을 때
+ *                                          settings: { placeLabels?, common: 함수를 뺀 공통 설정 섹션, commonState: { [섹션]: { values, custom } } }
  * - bye                                    정리될 때
- * - command { k, def } / uncommand { k } / refresh { k }      명령어 등록 (def는 함수를 뺀 CommandData)
- * - settings { k, script, state } / unsettings { k } / state { k, state }  설정 탭 등록, 값이 바뀌었음
- * - openSettings { id? }                   설정 화면 열기 (id: 열 탭. 이 스크립트가 등록한 설정 탭의 id)
+ * - command { k, def, state } / uncommand { k } / refresh { k }   명령어 등록
+ *                                          def: 함수를 뺀 CommandData (설정의 options·actions 포함), state: { enabled, values, custom }
+ * - openSettings { id? }                   설정 화면 열기 (id: 이 스크립트의 info.id)
  * - call { n, m, a } / cancel { n }        호스트 서비스 호출 (toast·upload 등). 응답은 reply
  * - reply { n, ok, v?, e? }                호스트가 호출한 것(call)의 응답
  * 라이브러리 (호스트의 services에 'provide'가 있을 때만 보낸다):
@@ -25,7 +26,11 @@
  *                                          p가 다르면 클라이언트는 연결하지 않고, hello를 보내 호스트도 안내하게 한다
  * - theme { dark }                         사이트 테마가 바뀌었다
  * - bye                                    호스트가 정리될 때
- * - call { n, m, k, a }                    클라이언트가 등록한 것의 콜백 호출 (suggest·enter·pick·run·picture·settings.*)
+ * - call { n, m, k, a }                    클라이언트가 등록한 것의 콜백 호출 (suggest·enter·pick·run·picture)
+ *                                          설정 화면 (응답 v: { value?, state }):
+ *                                            명령어(k): setting.enable { enabled } · setting.option { key, value } · setting.reset · setting.action { key }
+ *                                            공통 설정(k 없음): common.option { section, key, value } · common.reset { section? } · common.action { section, key }
+ *                                            스크립트 전체(k 없음): script.reset → v: { commands: { [k]: state }, common: commonState }
  * - reply { n, ok, v?, e? } / progress { n, v }   클라이언트가 호출한 것(call)의 응답·진행 상황
  * 라이브러리:
  * - service { k, state }                   use로 받아 보는 서비스의 상태 (ServiceState). 바뀔 때마다

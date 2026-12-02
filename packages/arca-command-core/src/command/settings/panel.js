@@ -15,7 +15,7 @@ const PLACES = {
   palette: { label: '명령어 입력', title: '입력칸이 아닌 곳에서 / 를 누르면 뜨는 입력창 (모든 화면)' },
 };
 
-/** 명령어 보기 왼쪽 목록의 `공통 설정` 항목 id (스크립트의 기능 id와 겹치지 않게) */
+/** 명령어 보기 왼쪽 목록의 `공통 설정` 항목 id (명령어 항목 id와 겹치지 않게) */
 const COMMON_ID = '#common';
 /** 라이브러리 보기 왼쪽 목록의 `없는 라이브러리` 항목 id (스크립트 id와 겹치지 않게) */
 const MISSING_ID = '#missing';
@@ -32,8 +32,8 @@ const libsOf = (s) => {
   return info && (info.provides.length || info.requires.length) ? info : null;
 };
 
-/** 라이브러리 스크립트: 명령어·기능 없이 라이브러리만 주고받는다. 명령어 보기의 스크립트 고르기에는 없고 라이브러리 보기에만 보인다 @param {Script} s */
-const isLibraryScript = (s) => !s.items.length && !!libsOf(s);
+/** 라이브러리 스크립트: 명령어·공통 설정 없이 라이브러리만 주고받는다. 명령어 보기의 스크립트 고르기에는 없고 라이브러리 보기에만 보인다 @param {Script} s */
+const isLibraryScript = (s) => !s.items.length && !s.common?.length && !!libsOf(s);
 
 /** 필요한 라이브러리 중 쓸 수 없는 것 (없어도 되는 것은 빼고) @param {Script} s */
 const unmetOf = (s) => libsOf(s)?.requires.filter((r) => !r.optional && r.status !== 'ready') ?? [];
@@ -56,7 +56,7 @@ function statusText(r) {
  * - 라이브러리 보기: 왼쪽에 `없는 라이브러리`·라이브러리 스크립트·라이브러리를 주고받는 명령어 스크립트, 오른쪽에 제공하는 것·필요한 것·(라이브러리 스크립트의) 설정.
  * - 정보 보기: 왼쪽에 엔진 자신과 이어진 스크립트, 오른쪽에 버전·메시지 프로토콜 버전·호환성(엔진 자신은 새 버전 확인·바로 가기도). 아래 줄에 `버전 정보 복사`.
  *   메시지 프로토콜 버전이 달라 이어지지 않은 스크립트는 `⚠ 호환성`으로 보이고, 보기 전환의 `정보`에도 ⚠가 붙는다.
- * 값은 스크립트의 read로 읽고, 바꾸면 스크립트의 setEnabled·setOption·reset을 호출한 뒤 리렌더한다(저장과 적용은 스크립트가 한다).
+ * 값은 스크립트의 read로 읽고, 바꾸면 스크립트의 setEnabled·setOption·reset(공통 설정은 setCommonOption·resetCommon)을 호출한 뒤 리렌더한다(저장과 적용은 스크립트가 한다).
  * Esc·바깥 클릭·닫기 버튼으로 닫는다(드롭다운이 열려 있으면 드롭다운부터). 보기 전환은 ←→, 왼쪽 목록은 ↑↓로 옮겨 다닌다.
  * 스크립트 드롭다운: ↓↑·Enter·Space로 열고, 열린 동안 ↑↓·Tab으로 옮기며(끝에서 반대쪽 끝으로) Enter·Space·숫자 1~9로 고르고 Esc·바깥 클릭으로 닫는다.
  *
@@ -90,7 +90,7 @@ export class SettingsPanel {
     /** 라이브러리 보기에서 고른 항목 (스크립트 id 또는 MISSING_ID) */
     this.libSelected = MISSING_ID;
     /** 그릴 때 읽은 값 (값을 보이는 스크립트의 것) @type {import('./index.js').SettingsState} */
-    this.state = { enabled: {}, options: {}, custom: {} };
+    this.state = emptyState();
     /** @type {Element | null} */
     this.returnFocus = null;
     /** 실행 중인 동작 버튼 (`스크립트/항목/동작`) @type {Set<string>} */
@@ -113,7 +113,7 @@ export class SettingsPanel {
           </div>
           <footer class="foot">
             <span class="note" role="status"></span>
-            <button type="button" class="reset-all" title="고른 스크립트의 켜기/끄기·세부 설정을 모두 지웁니다">이 스크립트 모두 기본값으로</button>
+            <button type="button" class="reset-all" title="고른 스크립트의 켜기/끄기·세부 설정·공통 설정을 모두 지웁니다">이 스크립트 모두 기본값으로</button>
             <button type="button" class="copy-info" title="버전과 브라우저 정보를 한 번에 복사합니다 (문제를 알릴 때 붙여 넣기)">버전 정보 복사</button>
           </footer>
         </div>
@@ -129,7 +129,7 @@ export class SettingsPanel {
     this.note = this.root.querySelector('.note');
 
     this.root.querySelector('.close').addEventListener('click', () => this.close());
-    this.resetAll.addEventListener('click', () => this.script && this.after(this.script.reset()));
+    this.resetAll.addEventListener('click', () => this.script && this.after(this.script.resetAll()));
     this.copyInfo.addEventListener('click', () => this.copyVersions());
     // 바깥(어두운 배경)을 누르면 닫는다
     this.backdrop.addEventListener('mousedown', (e) => {
@@ -169,7 +169,7 @@ export class SettingsPanel {
     this.detail.addEventListener('click', (e) => {
       const target = /** @type {HTMLElement} */ (e.target);
       const reset = /** @type {HTMLElement | null} */ (target.closest('[data-reset]'));
-      if (reset) this.resetOne(reset.dataset.reset);
+      if (reset) this.resetOne(/** @type {string} */ (reset.dataset.reset));
       const action = /** @type {HTMLButtonElement | null} */ (target.closest('button.action[data-action]'));
       if (action) this.runAction(action);
       // 다른 스크립트 칩: 라이브러리 보기에 있으면 거기로, 아니면 명령어 보기의 그 탭으로
@@ -277,7 +277,7 @@ export class SettingsPanel {
     return this.scripts.find((s) => s.id === this.libSelected) ?? null;
   }
 
-  /** 명령어 보기에서 오른쪽에 보이는 항목 id (COMMON_ID 또는 기능 id) */
+  /** 명령어 보기에서 오른쪽에 보이는 항목 id (COMMON_ID 또는 명령어 항목 id) */
   get selectedId() {
     if (!this.script) return '';
     const order = listOrder(this.script);
@@ -449,34 +449,30 @@ export class SettingsPanel {
     }
   }
 
-  /** 항목 하나(또는 `공통 설정`의 섹션 모두)를 기본값으로 @param {string} id */
+  /** 명령어 하나(또는 `공통 설정`의 섹션 모두)를 기본값으로 @param {string} id */
   resetOne(id) {
     const script = this.active;
     if (!script) return;
-    if (id !== COMMON_ID) {
-      this.after(script.reset(id));
-      return;
-    }
-    const results = (script.common ?? []).map((s) => script.reset(s.id));
-    this.after(results.some((r) => r && typeof r.then === 'function') ? Promise.all(results) : undefined);
+    this.after(id === COMMON_ID ? script.resetCommon() : script.reset(id));
   }
 
   /**
-   * 동작 버튼(항목·공통 설정 섹션의 actions)을 누르면 실행하고 결과를 아래 안내에 보인다. 실행 중에는 버튼을 막는다
+   * 동작 버튼(명령어·공통 설정 섹션의 actions)을 누르면 실행하고 결과를 아래 안내에 보인다. 실행 중에는 버튼을 막는다
    * @param {HTMLButtonElement} button
    */
   async runAction(button) {
     const script = this.active;
-    const owner = button.dataset.owner;
-    const holder = script && [...script.items, ...(script.common ?? [])].find((x) => x.id === owner);
+    const owner = /** @type {string} */ (button.dataset.owner);
+    const common = button.dataset.scope === 'common';
+    const holder = script && (common ? (script.common ?? []) : script.items).find((x) => x.id === owner);
     const action = holder?.actions?.find((a) => a.key === button.dataset.action);
-    const busyKey = action && `${script.id}/${owner}/${action.key}`;
+    const busyKey = action && `${script.id}/${button.dataset.scope ?? ''}/${owner}/${action.key}`;
     if (!action || this.busy.has(busyKey)) return;
     this.busy.add(busyKey);
     button.disabled = true;
     this.note.textContent = action.busyText ?? `${action.label}…`;
     try {
-      const message = await script.runAction(owner, action.key);
+      const message = await (common ? script.runCommonAction(owner, action.key) : script.runAction(owner, action.key));
       this.note.textContent = message || `${action.label}: 끝났습니다`;
     } catch (e) {
       error(`설정 동작 오류: ${busyKey}`, e);
@@ -485,9 +481,11 @@ export class SettingsPanel {
       this.busy.delete(busyKey);
       // 그사이 리렌더했으면 새 버튼을 푼다
       const current = /** @type {HTMLButtonElement | null} */ (
-        this.root.querySelector(`button.action[data-owner="${owner}"][data-action="${action.key}"]`)
+        this.root.querySelector(`button.action[data-scope="${button.dataset.scope}"][data-owner="${owner}"][data-action="${action.key}"]`)
       );
       if (current) current.disabled = false;
+      // 동작이 값을 바꿨을 수 있다
+      this.refresh();
     }
   }
 
@@ -542,7 +540,8 @@ export class SettingsPanel {
     if (el.dataset.role === 'enabled') this.after(script.setEnabled(this.selectedId, /** @type {HTMLInputElement} */ (el).checked));
     else if (el.dataset.option && el.dataset.owner) {
       const value = el instanceof HTMLInputElement && el.type === 'checkbox' ? el.checked : el.value;
-      this.after(script.setOption(el.dataset.owner, el.dataset.option, value));
+      if (el.dataset.scope === 'common') this.after(script.setCommonOption(el.dataset.owner, el.dataset.option, value));
+      else this.after(script.setOption(el.dataset.owner, el.dataset.option, value));
     }
   }
 
@@ -560,7 +559,7 @@ export class SettingsPanel {
     if (this.view === 'info' && !this.infoOrder.includes(this.infoSelected)) this.infoSelected = SELF_ID;
 
     const active = this.active;
-    this.state = active ? active.read() : { enabled: {}, options: {}, custom: {} };
+    this.state = active ? { ...emptyState(), ...active.read() } : emptyState();
     const focused = /** @type {HTMLElement | null} */ (this.root.activeElement);
     const focusKey = focused?.dataset?.focusKey;
 
@@ -581,7 +580,7 @@ export class SettingsPanel {
     this.scriptBar.hidden = this.view === 'info';
     this.resetAll.hidden = this.view !== 'command';
     this.copyInfo.hidden = this.view !== 'info';
-    this.resetAll.disabled = !script || ![...script.items, ...(script.common ?? [])].some((f) => this.state.custom[f.id]);
+    this.resetAll.disabled = !script || !(script.items.some((f) => this.state.custom[f.id]) || (script.common ?? []).some((s) => this.state.common.custom[s.id]));
 
     if (focusKey) /** @type {HTMLElement | null} */ (this.root.querySelector(`[data-focus-key="${focusKey}"]`))?.focus({ preventScroll: true });
     this.placeMenu();
@@ -860,7 +859,7 @@ export class SettingsPanel {
       head,
       el('p', 'desc', '이 스크립트의 모든 명령어에 함께 적용됩니다.'),
       ...this.renderSections(script),
-      this.renderReset(COMMON_ID, '공통 설정 기본값으로', (script.common ?? []).some((s) => this.state.custom[s.id])),
+      this.renderReset(COMMON_ID, '공통 설정 기본값으로', (script.common ?? []).some((s) => this.state.common.custom[s.id])),
     ];
   }
 
@@ -870,16 +869,16 @@ export class SettingsPanel {
     for (const s of script.common ?? []) {
       if (s.title) out.push(el('h4', 'section', s.title));
       if (s.description) out.push(el('p', s.title ? 'section-desc' : 'desc', s.description));
-      const values = this.state.options[s.id] ?? {};
+      const values = this.state.common.options[s.id] ?? {};
       const box = el('div', 'options');
-      for (const opt of s.options ?? []) box.append(this.renderOption(s.id, opt, values[opt.key], true));
-      for (const a of s.actions ?? []) box.append(this.renderAction(s.id, a));
+      for (const opt of s.options ?? []) box.append(this.renderOption(s.id, opt, values[opt.key], true, 'common'));
+      for (const a of s.actions ?? []) box.append(this.renderAction(s.id, a, 'common'));
       if (box.childElementCount) out.push(box);
     }
     return out;
   }
 
-  /** 명령어·기능 상세 @param {Item} f @returns {HTMLElement[]} */
+  /** 명령어 상세 @param {Item} f @returns {HTMLElement[]} */
   renderItem(f) {
     const on = !!this.state.enabled[f.id];
     const out = [];
@@ -889,10 +888,7 @@ export class SettingsPanel {
     out.push(head);
 
     if (f.description) out.push(el('p', 'desc', f.description));
-    // 명령어는 쓸 수 있는 곳만 보인다(적용 화면은 거기서 정해지므로 겹쳐 보이지 않는다). 그 밖의 기능은 적용 화면을 보인다
-    const where = f.places ? renderPlaces(f.places, this.script?.placeLabels) : el('p', 'where', `적용 화면: ${f.pagesText ?? ''}`);
-    if (f.here === false) where.append(el('span', 'badge', '이 화면에서는 안 씀'));
-    out.push(where);
+    out.push(renderPlaces(f.places ?? [], this.script?.placeLabels));
 
     if (f.actions?.length) {
       const list = el('div', 'options');
@@ -906,12 +902,12 @@ export class SettingsPanel {
       const list = el('div', on ? 'options' : 'options off');
       for (const opt of options) list.append(this.renderOption(f.id, opt, values[opt.key], on));
       out.push(el('h4', 'section', '세부 설정'), list);
-      if (!on) out.push(el('p', 'hint', '기능을 켜면 세부 설정이 적용됩니다'));
+      if (!on) out.push(el('p', 'hint', '명령어를 켜면 세부 설정이 적용됩니다'));
     } else {
-      out.push(el('p', 'hint', '세부 설정이 없는 기능입니다'));
+      out.push(el('p', 'hint', '세부 설정이 없는 명령어입니다'));
     }
 
-    out.push(this.renderReset(f.id, '이 기능만 기본값으로', !!this.state.custom[f.id]));
+    out.push(this.renderReset(f.id, '이 명령어만 기본값으로', !!this.state.custom[f.id]));
     return out;
   }
 
@@ -942,7 +938,7 @@ export class SettingsPanel {
     if (info.requires.length) out.push(el('h4', 'section', '필요한 것'), this.renderRequires(info.requires));
     if (library && script.common?.length) {
       out.push(el('h4', 'section', '설정'), ...this.renderSections(script));
-      out.push(this.renderReset(COMMON_ID, '설정 기본값으로', script.common.some((s) => this.state.custom[s.id])));
+      out.push(this.renderReset(COMMON_ID, '설정 기본값으로', script.common.some((s) => this.state.common.custom[s.id])));
     }
     return out;
   }
@@ -1009,15 +1005,19 @@ export class SettingsPanel {
     return chip;
   }
 
-  /** 동작 한 줄 @param {string} owner 항목·섹션 id @param {import('./index.js').SettingAction} a */
-  renderAction(owner, a) {
+  /**
+   * 동작 한 줄
+   * @param {string} owner 명령어 항목·섹션 id @param {import('./index.js').SettingAction} a @param {'item' | 'common'} [scope] 공통 설정이면 'common'
+   */
+  renderAction(owner, a, scope = 'item') {
     const row = el('div', 'action-row');
     const button = el('button', 'action', a.label);
     button.type = 'button';
     button.dataset.owner = owner;
+    button.dataset.scope = scope;
     button.dataset.action = a.key;
-    button.dataset.focusKey = `action:${owner}:${a.key}`;
-    button.disabled = this.busy.has(`${this.active?.id}/${owner}/${a.key}`);
+    button.dataset.focusKey = `action:${scope}:${owner}:${a.key}`;
+    button.disabled = this.busy.has(`${this.active?.id}/${scope}/${owner}/${a.key}`);
     row.append(button);
     if (a.description) row.append(el('span', 'option-desc', a.description));
     return row;
@@ -1035,25 +1035,27 @@ export class SettingsPanel {
 
   /**
    * 세부 설정 한 줄
-   * @param {string} owner 항목·섹션 id @param {import('./index.js').SettingOption} opt @param {any} value @param {boolean} enabled
+   * @param {string} owner 명령어 항목·섹션 id @param {import('./index.js').SettingOption} opt @param {any} value @param {boolean} enabled
+   * @param {'item' | 'common'} [scope] 공통 설정이면 'common'
    */
-  renderOption(owner, opt, value, enabled) {
+  renderOption(owner, opt, value, enabled, scope = 'item') {
     const row = el('div', 'option');
     const text = el('div', 'option-text');
-    const id = `aha-opt-${owner}-${opt.key}`;
+    const id = `aha-opt-${scope}-${owner}-${opt.key}`;
     const label = el('label', 'option-label', opt.label);
     label.htmlFor = id;
     text.append(label);
     if (opt.description) text.append(el('span', 'option-desc', opt.description));
     row.append(text);
 
-    const focusKey = `opt:${owner}:${opt.key}`;
+    const focusKey = `opt:${scope}:${owner}:${opt.key}`;
     if (opt.type === 'toggle') {
-      row.append(this.renderSwitch({ checked: value, id, owner, option: opt.key, focusKey, disabled: !enabled }));
+      row.append(this.renderSwitch({ checked: value, id, owner, scope, option: opt.key, focusKey, disabled: !enabled }));
     } else {
       const select = el('select', 'select');
       select.id = id;
       select.dataset.owner = owner;
+      select.dataset.scope = scope;
       select.dataset.option = opt.key;
       select.dataset.focusKey = focusKey;
       select.disabled = !enabled;
@@ -1070,7 +1072,7 @@ export class SettingsPanel {
 
   /**
    * 켜기/끄기 스위치 (체크 상자에 스위치 모양을 입힌 것)
-   * @param {{ checked: boolean, label?: string, id?: string, role?: string, owner?: string, option?: string, focusKey: string, disabled?: boolean }} o
+   * @param {{ checked: boolean, label?: string, id?: string, role?: string, owner?: string, scope?: string, option?: string, focusKey: string, disabled?: boolean }} o
    */
   renderSwitch(o) {
     const wrap = el('label', 'switch');
@@ -1082,6 +1084,7 @@ export class SettingsPanel {
     if (o.id) box.id = o.id;
     if (o.role) box.dataset.role = o.role;
     if (o.owner) box.dataset.owner = o.owner;
+    if (o.scope) box.dataset.scope = o.scope;
     if (o.option) box.dataset.option = o.option;
     box.dataset.focusKey = o.focusKey;
     wrap.append(box, el('span', 'track'));
@@ -1107,6 +1110,9 @@ export class SettingsPanel {
     }
   }
 }
+
+/** 값이 없을 때 @returns {import('./index.js').SettingsState} */
+const emptyState = () => ({ enabled: {}, options: {}, custom: {}, common: { options: {}, custom: {} } });
 
 /**
  * @template {keyof HTMLElementTagNameMap} K

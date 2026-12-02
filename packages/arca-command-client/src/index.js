@@ -1,7 +1,8 @@
 import { PROTOCOL, TO_HOST, TO_CLIENT, PAGE, LIBRARY_SERVICE, send, listen, errorText, toWire, serviceScript, parseVersion, versionText } from './protocol.js';
+import { createSettingStore, commonKey } from './store.js';
 
 /**
- * 아카커맨드 클라이언트. 아카커맨드(명령어 엔진을 가진 스크립트)에 명령어·설정 탭을 등록하고, 아카커맨드가 아는 것
+ * 아카커맨드 클라이언트. 아카커맨드(명령어 엔진을 가진 스크립트)에 명령어를 등록하고, 아카커맨드가 아는 것
  * (페이지 종류·사이트 테마·이미지 업로드·토스트)를 받아 쓴다. 다른 스크립트(서드파티 포함)는 이 폴더만 가져다 쓴다.
  * 이 폴더 밖은 import하지 않는다(따로 패키지로 배포한다).
  *
@@ -9,6 +10,11 @@ import { PROTOCOL, TO_HOST, TO_CLIENT, PAGE, LIBRARY_SERVICE, send, listen, erro
  * 아카커맨드가 메시지로 호출한다(protocol.js). 그래서 후보(Candidate)·결과(Result)·value는 JSON으로 옮길 수 있는 값이어야 한다.
  *
  * 아카커맨드가 늦게 떠도, 다시 떠도(개발 중 HMR) 등록한 것을 다시 보낸다. 아카커맨드가 없으면 ready가 끝나지 않는다.
+ *
+ * 설정: 명령어는 자기 설정(defaultEnabled·options·actions)을 들고 등록한다. 설정 화면은 아카커맨드가 그리고,
+ * 값은 이 클라이언트가 스크립트의 저장소(createClient의 storage)에 저장한다(store.js). 꺼진 명령어는 등록한 채로 두고
+ * 아카커맨드가 목록에서 뺀다. 명령어는 세부 설정 값을 콜백의 ctx.options로 매번 받는다.
+ * 명령어와 따로 스크립트 전체에 걸리는 공통 설정은 createClient의 common으로 넘기고 client.common(id)로 읽는다.
  *
  * 라이브러리: 스크립트끼리 실행 중에 호출할 수 있는 서비스를 주고받는다(provide·use). 메시지는 늘 아카커맨드를 거친다.
  * 아카커맨드가 이름의 주인(먼저 등록한 스크립트)·지연 로드·사라짐·버전을 맡고, 필요한 라이브러리가 없으면 안내한다.
@@ -35,11 +41,31 @@ export { PAGE };
  * @property {boolean} [optionalArgs]
  * @property {boolean} [noArgs]
  * @property {{ title?: string, placeholder?: string, empty?: string, verb?: string, ctrlEnter?: string }} [list]
- * @property {(ctx: { args: string, flags: Record<string, true | string>, view: 'list' | 'grid' | 'palette' }) => SuggestResult | Promise<SuggestResult>} [suggest]
+ * @property {(ctx: { args: string, flags: Record<string, true | string>, view: 'list' | 'grid' | 'palette', options: Record<string, any> }) => SuggestResult | Promise<SuggestResult>} [suggest]
  * @property {'list' | 'grid' | ((ctx: FieldContext) => Result)} [enter]
  * @property {(choice: Candidate, ctx: FieldContext) => Result} [pick]
- * @property {(ctx: { args: string, flags: Record<string, true | string>, choice?: Candidate }) => void | Promise<void>} [run]
+ * @property {(ctx: { args: string, flags: Record<string, true | string>, choice?: Candidate, options: Record<string, any> }) => void | Promise<void>} [run]
  * @property {(key: string) => Promise<Blob | null>} [picture]  후보의 picture 글자로 이미지(JPEG·PNG 등)를 준다
+ * @property {boolean} [defaultEnabled]  설정이 없을 때 켜져 있는지 (기본 true)
+ * @property {OptionDef[]} [options]      설정 화면에서 바꿀 수 있는 세부 설정. 값은 콜백의 ctx.options로 받는다
+ * @property {ActionDef[]} [actions]      설정 화면에서 누를 수 있는 동작 버튼
+ *
+ * @typedef {import('./store.js').OptionDef} OptionDef
+ * @typedef {import('./store.js').SettingStorage} SettingStorage
+ *
+ * @typedef {object} ActionDef  설정 화면의 동작 버튼 (값을 저장하지 않는다)
+ * @property {string} key           버튼을 가리킬 이름
+ * @property {string} label         버튼 글자
+ * @property {string} [description] 버튼 옆에 흐리게 보일 설명
+ * @property {string} [busyText]    실행 중에 아래 안내에 보일 글자
+ * @property {() => Promise<string | void> | string | void} run 누르면 호출한다. 돌려준 글자를 안내에 보이고, 던지면 오류를 보인다
+ *
+ * @typedef {object} CommonSection  공통 설정의 섹션 하나 (명령어와 따로 스크립트 전체에 걸린다. 켜고 끄지 않는다)
+ * @property {string} id            client.common(id)로 읽는다. 저장 키는 `common:<id>`
+ * @property {string} [title]
+ * @property {string} [description]
+ * @property {OptionDef[]} [options]
+ * @property {ActionDef[]} [actions]
  *
  * @typedef {Candidate[] | { groups: { name: string, candidates: Candidate[] }[] } | { hint: string }} SuggestResult
  *
@@ -64,6 +90,7 @@ export { PAGE };
  * @property {boolean} rich  HTML을 넣을 수 있는 칸인지
  * @property {boolean} ctrl  Ctrl+Enter로 골랐는지
  * @property {string} text   명령어 글자 (`/`부터 커서까지)
+ * @property {Record<string, any>} options  이 명령어의 세부 설정 값
  * @property {() => CommandTarget | null} target
  *   입력 필드를 직접 다룰 때만: 명령어 글자의 자리. 호출한 그때(동기)의 커서로 찾는다. 커서가 옮겨졌으면 null
  *
@@ -75,20 +102,6 @@ export { PAGE };
  * @property {() => boolean} intact  명령어 글자가 아직 그 자리에 그대로 있는지
  * @property {() => boolean} remove  명령어 글자를 지운다 (그대로일 때만, 실행 취소 가능)
  * @property {() => void} caretToEnd 포커스를 돌려주고 커서를 명령어 뒤로 (글자가 바뀌었으면 포커스만)
- *
- * @typedef {object} SettingsScript  설정 탭 하나. 스펙은 아카커맨드의 command/settings/index.js SettingsScript와 같다
- * @property {string} id
- * @property {string} name
- * @property {string} version
- * @property {object[]} items     명령어·기능 (켜고 끄는 것)
- * @property {object[]} [common]  공통 설정 섹션 ({ id, title?, description?, options?, actions? }). 왼쪽 목록 맨 위의 `공통 설정` 하나에 모아 보인다.
- *   섹션의 id는 items의 id와 겹치지 않게 하고, 값은 read·setOption·reset·runAction에서 기능 id 자리로 주고받는다
- * @property {Record<string, { label: string, title: string }>} [placeLabels]
- * @property {() => { enabled: Record<string, boolean>, options: Record<string, Record<string, unknown>>, custom: Record<string, boolean> }} read
- * @property {(id: string, enabled: boolean) => void | Promise<void>} setEnabled
- * @property {(id: string, key: string, value: unknown) => void | Promise<void>} setOption
- * @property {(id?: string) => void | Promise<void>} reset
- * @property {(id: string, key: string) => Promise<string | void>} runAction
  *
  * @typedef {object} HostInfo
  * @property {{ type: string, channel: string | null, articleId: string | null }} page
@@ -144,11 +157,20 @@ export { setupClientNotice, NOTICE_EVENT, ARCA_COMMAND_INSTALL_URL } from './not
 export { THEME_CSS } from './theme.js';
 
 /**
- * @param {ScriptInfo} info 이 스크립트 (설정 탭과 로그에 보인다. requires: 필요한 라이브러리)
- * @param {{ gate?: Promise<boolean> }} [options]
+ * @param {ScriptInfo} info 이 스크립트 (설정 화면과 로그에 보인다. requires: 필요한 라이브러리)
+ * @param {{ gate?: Promise<boolean>, storage?: SettingStorage, common?: CommonSection[], placeLabels?: Partial<Record<Place, { label: string, title: string }>> }} [options]
  *   gate: 이것이 true로 끝난 뒤에 아카커맨드와 연결하기 시작한다 (false면 연결하지 않는다). 테스트에서 스크립트가 늦게 뜨는 것을 모킹할 때 쓴다
+ *   storage: 설정 값을 저장할 함수 ({ get: GM_getValue, set: GM_setValue }). 없으면 메모리에만 둔다
+ *   common: 공통 설정 섹션. 설정 화면의 명령어 목록 맨 위 `공통 설정` 하나에 모아 보인다
+ *   placeLabels: 설정 화면에 보일 쓸 수 있는 곳의 이름과 풀이 (없으면 아카커맨드의 기본 이름)
  */
-export function createClient(info, { gate = Promise.resolve(true) } = {}) {
+export function createClient(info, { gate = Promise.resolve(true), storage, common = [], placeLabels } = {}) {
+  const store = createSettingStore(storage);
+  for (const [i, sec] of common.entries()) {
+    if (!sec?.id || common.findIndex((x) => x.id === sec.id) !== i) throw new Error(`공통 설정 섹션 id가 없거나 겹칩니다: ${sec?.id}`);
+  }
+  /** 공통 설정이 바뀌면 부를 것 (섹션 id → 함수) @type {Map<string, Set<() => void>>} */
+  const commonListeners = new Map();
   const me = `${info.id}#${Math.random().toString(36).slice(2, 10)}`;
   const ac = new AbortController();
   /** 지금 이어진 호스트 id @type {string | null} */
@@ -183,7 +205,7 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
   /**
    * 등록한 것 (키 → 정의). 새 호스트를 만나면 모두 다시 보낸다
    * @typedef {{ kind: 'use', name: string, version?: string | number, state: { status: ServiceStatus, version?: string, provider?: { id: string, name: string, version: string } }, listeners: Set<() => void> }} UseReg
-   * @type {Map<string, { kind: 'command', def: CommandDef } | { kind: 'settings', script: SettingsScript } | { kind: 'provide', def: ServiceDef } | UseReg>}
+   * @type {Map<string, { kind: 'command', def: CommandDef } | { kind: 'provide', def: ServiceDef } | UseReg>}
    */
   const regs = new Map();
   let nextKey = 0;
@@ -192,6 +214,31 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
   let nextCall = 0;
 
   const post = (msg) => send(TO_HOST, { ...msg, c: me });
+  /** 이 스크립트를 알린다. 공통 설정·쓸 수 있는 곳 이름과 공통 설정의 지금 값도 싣는다 */
+  const hello = () => post({ t: 'hello', info, p: PROTOCOL, settings: { placeLabels, common: common.map(sectionData), commonState: commonState() } });
+
+  /** 명령어의 설정 값 (설정 화면에 보낸다) @param {CommandDef} d */
+  const commandState = (d) => ({ enabled: store.enabled(d.name, d.defaultEnabled !== false), values: store.values(d.name, d.options), custom: store.custom(d.name, d.options) });
+  /** 공통 설정의 값 (섹션 id → 값) */
+  const commonState = () => Object.fromEntries(common.map((s) => [s.id, { values: store.values(commonKey(s.id), s.options), custom: store.custom(commonKey(s.id), s.options) }]));
+  /** @param {string} id */
+  const sectionOf = (id) => {
+    const sec = common.find((s) => s.id === id);
+    if (!sec) throw new Error(`없는 공통 설정: ${id}`);
+    return sec;
+  };
+  /** 공통 설정이 바뀌었다고 알린다 @param {string[]} ids */
+  function commonChanged(ids) {
+    for (const id of ids) {
+      for (const fn of [...(commonListeners.get(id) ?? [])]) {
+        try {
+          fn();
+        } catch (e) {
+          console.error(`[${info.name}]`, e);
+        }
+      }
+    }
+  }
 
   /** 제공한 서비스를 호출한 것 (호스트의 call 번호 → 정리 신호) @type {Map<number, AbortController>} */
   const serving = new Map();
@@ -200,8 +247,7 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
   function announce(k) {
     const r = regs.get(k);
     if (!r || !hostId) return;
-    if (r.kind === 'command') post({ t: 'command', k, def: commandData(r.def) });
-    else if (r.kind === 'settings') post({ t: 'settings', k, script: settingsData(r.script), state: r.script.read() });
+    if (r.kind === 'command') post({ t: 'command', k, def: commandData(r.def), state: commandState(r.def) });
     else if (!supports(LIBRARY_SERVICE)) {
       // 옛 아카커맨드: 라이브러리를 모른다
       if (r.kind === 'use') setUseState(r, { status: 'unsupported' });
@@ -258,7 +304,7 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
             // 프로토콜이 다르면 메시지 모양을 믿을 수 없어 연결하지 않는다. 그 호스트에는 hello로 이 스크립트를 알린다(호스트가 안내한다)
             if (mismatch?.host !== msg.p) console.error(`[${info.name}] 아카커맨드 프로토콜 버전이 맞지 않습니다 (아카커맨드 ${msg.p}, 이 스크립트 ${PROTOCOL})`);
             mismatch = { host: Number(msg.p), client: PROTOCOL };
-            if (!msg.to && !hostId) post({ t: 'hello', info, p: PROTOCOL });
+            if (!msg.to && !hostId) hello();
             if (!hostId) setStatus('mismatch');
             return;
           }
@@ -267,7 +313,7 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
           if (hostId) disconnect();
           hostId = msg.h;
           // 모두에게 알린 ready면 호스트가 아직 이 스크립트를 모른다
-          if (!msg.to) post({ t: 'hello', info, p: PROTOCOL });
+          if (!msg.to) hello();
           for (const k of regs.keys()) announce(k);
           mismatch = null;
           setStatus('ready');
@@ -323,7 +369,8 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
     let result;
     try {
       const r = regs.get(k);
-      result = r?.kind === 'provide' && m === 'provide' ? serve(r.def, n, a) : callback(r, m, a);
+      if (typeof m === 'string' && (m.startsWith('common.') || m === 'script.reset')) result = scriptCall(m, a);
+      else result = r?.kind === 'provide' && m === 'provide' ? serve(r.def, n, a) : callback(r, m, a);
     } catch (e) {
       reply(false, e);
       return;
@@ -346,21 +393,56 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
   /** @returns {any} */
   function callback(r, m, a) {
     if (!r || r.kind === 'use' || r.kind === 'provide') throw new Error('없는 등록');
-    if (r.kind === 'command') {
-      const d = r.def;
-      if (m === 'suggest') return d.suggest?.(a);
-      if (m === 'enter') return typeof d.enter === 'function' ? d.enter(fieldContext(a)) : undefined;
-      if (m === 'pick') return d.pick?.(a.choice, fieldContext(a.ctx));
-      if (m === 'run') return d.run?.(a);
-      if (m === 'picture') return d.picture?.(a).then((blob) => (blob ? toWire(blob) : null));
-      throw new Error(`없는 콜백: ${m}`);
+    const d = r.def;
+    // 세부 설정 값은 부를 때마다 읽어 넘긴다
+    const options = () => store.values(d.name, d.options);
+    if (m === 'suggest') return d.suggest?.({ ...a, options: options() });
+    if (m === 'enter') return typeof d.enter === 'function' ? d.enter(fieldContext(a, options())) : undefined;
+    if (m === 'pick') return d.pick?.(a.choice, fieldContext(a.ctx, options()));
+    if (m === 'run') return d.run?.({ ...a, options: options() });
+    if (m === 'picture') return d.picture?.(a).then((blob) => (blob ? toWire(blob) : null));
+    // 설정 화면: 값을 바꾸고 새 값을 돌려준다
+    const withState = (v) => Promise.resolve(v).then((x) => ({ value: x ?? undefined, state: commandState(d) }));
+    if (m === 'setting.enable') return withState(store.setEnabled(d.name, d.defaultEnabled !== false, !!a?.enabled));
+    if (m === 'setting.option') return withState(store.setOption(d.name, d.options, String(a?.key), a?.value));
+    if (m === 'setting.reset') return withState(store.reset(d.name));
+    if (m === 'setting.action') {
+      const action = d.actions?.find((x) => x.key === a?.key);
+      if (!action) throw new Error(`없는 동작: ${d.name}/${a?.key}`);
+      return withState(action.run());
     }
-    const s = r.script;
-    const withState = (v) => Promise.resolve(v).then((x) => ({ value: x, state: s.read() }));
-    if (m === 'settings.setEnabled') return withState(s.setEnabled(a[0], a[1]));
-    if (m === 'settings.setOption') return withState(s.setOption(a[0], a[1], a[2]));
-    if (m === 'settings.reset') return withState(s.reset(a[0]));
-    if (m === 'settings.runAction') return withState(s.runAction(a[0], a[1]));
+    throw new Error(`없는 콜백: ${m}`);
+  }
+
+  /** 설정 화면이 부른 공통 설정·스크립트 전체 호출. 새 값을 돌려준다 @returns {any} */
+  function scriptCall(m, a) {
+    const withState = (v, ids) =>
+      Promise.resolve(v).then((x) => {
+        commonChanged(ids);
+        return { value: x ?? undefined, state: commonState() };
+      });
+    if (m === 'script.reset') {
+      for (const r of regs.values()) if (r.kind === 'command') store.reset(r.def.name);
+      for (const s of common) store.reset(commonKey(s.id));
+      const commands = Object.fromEntries([...regs].filter(([, r]) => r.kind === 'command').map(([k, r]) => [k, commandState(/** @type {any} */ (r).def)]));
+      commonChanged(common.map((s) => s.id));
+      return { commands, common: commonState() };
+    }
+    if (m === 'common.reset') {
+      const ids = a?.section == null ? common.map((s) => s.id) : [sectionOf(String(a.section)).id];
+      for (const id of ids) store.reset(commonKey(id));
+      return withState(undefined, ids);
+    }
+    const sec = sectionOf(String(a?.section));
+    if (m === 'common.option') {
+      store.setOption(commonKey(sec.id), sec.options, String(a?.key), a?.value);
+      return withState(undefined, [sec.id]);
+    }
+    if (m === 'common.action') {
+      const action = sec.actions?.find((x) => x.key === a?.key);
+      if (!action) throw new Error(`없는 동작: ${sec.id}/${a?.key}`);
+      return withState(action.run(), []);
+    }
     throw new Error(`없는 콜백: ${m}`);
   }
 
@@ -486,7 +568,7 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
   Promise.resolve(gate).then((open) => {
     if (!open || ac.signal.aborted) return;
     startListening();
-    post({ t: 'hello', info, p: PROTOCOL });
+    hello();
   });
 
   return {
@@ -532,6 +614,8 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
      * @returns {{ refresh: () => void }} refresh: suggest가 쓰는 데이터가 바뀌었을 때 열린 목록을 다시 맞춘다
      */
     registerCommand(def, signal) {
+      // 설정 값을 이름으로 저장하므로 같은 이름을 둘 받지 않는다
+      if ([...regs.values()].some((r) => r.kind === 'command' && r.def.name === def.name)) throw new Error(`같은 이름의 명령어를 이미 등록했습니다: ${def.name}`);
       const k = register({ kind: 'command', def }, signal, 'uncommand');
       return {
         refresh() {
@@ -540,25 +624,29 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
       };
     },
 
-    /**
-     * 설정 화면에 이 스크립트의 탭을 등록한다. 값은 이 스크립트가 저장한다
-     * @param {SettingsScript} script @param {AbortSignal} signal
-     * @returns {{ changed: () => void }} changed: 값이 화면 밖에서 바뀌었을 때(다른 탭 등) 알린다
-     */
-    registerSettings(script, signal) {
-      const k = register({ kind: 'settings', script }, signal, 'unsettings');
-      return {
-        changed() {
-          if (!signal.aborted && hostId) post({ t: 'state', k, state: script.read() });
-        },
-      };
+    /** 설정 화면을 이 스크립트로 연다 (명령어·공통 설정이 없으면 라이브러리 보기, 그것도 없으면 보던 곳) */
+    openSettings() {
+      if (hostId) post({ t: 'openSettings', id: info.id });
     },
 
-    /** 설정 화면을 이 스크립트의 탭으로 연다 (설정 탭이 없으면 라이브러리만 보이는 탭, 그것도 없으면 보던 탭) */
-    openSettings() {
-      if (!hostId) return;
-      const tab = [...regs.values()].find((r) => r.kind === 'settings');
-      post({ t: 'openSettings', id: tab?.kind === 'settings' ? tab.script.id : info.id });
+    /**
+     * 공통 설정 섹션의 값을 읽는다
+     * @param {string} id createClient의 common에 넘긴 섹션 id
+     * @returns {{ get: () => Record<string, any>, onChange: (fn: () => void, signal?: AbortSignal) => void }}
+     *   get: 지금 값 (바꾸지 않았으면 기본값). onChange: 설정 화면에서 바꾸면 호출한다 (다른 탭에서 바꾼 것은 모른다)
+     */
+    common(id) {
+      const sec = sectionOf(id);
+      return {
+        get: () => store.values(commonKey(sec.id), sec.options),
+        onChange(fn, signal) {
+          if (signal?.aborted) return;
+          const set = commonListeners.get(sec.id) ?? new Set();
+          commonListeners.set(sec.id, set);
+          set.add(fn);
+          signal?.addEventListener('abort', () => set.delete(fn), { once: true });
+        },
+      };
     },
 
     /**
@@ -711,21 +799,25 @@ function commandData(d) {
     pick: !!d.pick,
     run: !!d.run,
     picture: !!d.picture,
+    options: d.options,
+    actions: d.actions?.map(actionData),
   };
 }
 
-/** @param {SettingsScript} s */
-function settingsData(s) {
-  return { id: s.id, name: s.name, version: s.version, items: s.items, common: s.common, placeLabels: s.placeLabels };
-}
+/** 동작 버튼에서 함수를 뺀다 @param {ActionDef} a */
+const actionData = ({ key, label, description, busyText }) => ({ key, label, description, busyText });
+
+/** 공통 설정 섹션에서 함수를 뺀다 @param {CommonSection} s */
+const sectionData = (s) => ({ id: s.id, title: s.title, description: s.description, options: s.options, actions: s.actions?.map(actionData) });
 
 /**
- * 호스트가 준 입력 필드 문맥에 명령어 글자의 자리를 찾는 함수를 붙인다
+ * 호스트가 준 입력 필드 문맥에 명령어 글자의 자리를 찾는 함수와 세부 설정 값을 붙인다
  * @param {{ name: string, args: string, flags: Record<string, true | string>, rich: boolean, ctrl: boolean, text: string }} a
+ * @param {Record<string, any>} options
  * @returns {FieldContext}
  */
-function fieldContext(a) {
-  return { ...a, target: () => findTarget(a.text) };
+function fieldContext(a, options) {
+  return { ...a, options, target: () => findTarget(a.text) };
 }
 
 /** 지금 커서 바로 앞이 text인 자리 @param {string} text @returns {CommandTarget | null} */

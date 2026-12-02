@@ -23,11 +23,16 @@ afterEach(() => {
 });
 
 /**
- * 기능 쪽 스크립트처럼 값을 저장하는 설정 그룹
+ * bridge.js가 만드는 것처럼 값을 저장하는 설정 그룹 (항목 id는 명령어의 등록 키)
  * @param {Partial<import('../../../src/command/settings/index.js').SettingsScript>} [over]
  */
 function script(over = {}) {
-  const state = { enabled: { a: true, b: false }, options: { a: { fast: false, mode: 'x' }, mod: { note: false } }, custom: {} };
+  const state = {
+    enabled: { a: true, b: false },
+    options: { a: { fast: false, mode: 'x' } },
+    custom: {},
+    common: { options: { mod: { note: false } }, custom: {} },
+  };
   const s = {
     id: 'ta',
     name: '테스트 A',
@@ -44,7 +49,7 @@ function script(over = {}) {
         ],
         actions: [{ key: 'go', label: '실행' }],
       },
-      { id: 'b', name: '꾸미기', pagesText: '글쓰기', here: false },
+      { id: 'b', name: '꾸미기', places: [] },
     ],
     common: [{ id: 'mod', title: '테스트 모듈', description: '모든 명령어에', options: [{ key: 'note', label: '메모', type: 'toggle' }], actions: [{ key: 'ping', label: '확인', busyText: '확인하는 중' }] }],
     read: () => structuredClone(state),
@@ -54,7 +59,17 @@ function script(over = {}) {
       state.custom[id] = true;
     }),
     reset: vi.fn((id) => void delete state.custom[id]),
-    runAction: vi.fn(async (_id, key) => (key === 'ping' ? '응답했습니다' : undefined)),
+    runAction: vi.fn(async () => undefined),
+    setCommonOption: vi.fn((id, key, v) => {
+      state.common.options[id] = { ...state.common.options[id], [key]: v };
+      state.common.custom[id] = true;
+    }),
+    resetCommon: vi.fn(() => void (state.common.custom = {})),
+    runCommonAction: vi.fn(async (_id, key) => (key === 'ping' ? '응답했습니다' : undefined)),
+    resetAll: vi.fn(() => {
+      state.custom = {};
+      state.common.custom = {};
+    }),
     ...over,
   };
   registerSettings(/** @type {any} */ (s), ac.signal);
@@ -103,7 +118,7 @@ const change = (sel, set) => {
 describe('명령어 보기', () => {
   it('스크립트를 이름순으로 두고 그 스크립트로 연다', () => {
     script();
-    script({ id: 'tb', name: '가나 테스트', items: [{ id: 'z', name: '지' }], common: [] });
+    script({ id: 'tb', name: '가나 테스트', items: [{ id: 'z', name: '지', places: [] }], common: [] });
     openSettings('ta');
     const r = read();
     expect(r?.options).toEqual(['tb', 'ta*']);
@@ -111,7 +126,7 @@ describe('명령어 보기', () => {
     expect(r?.views).toEqual(['명령어*', '정보']);
   });
 
-  it('왼쪽 목록: 맨 위 공통 설정, 구분선, 기능(이름의 괄호는 빼고 켜짐·꺼짐)', () => {
+  it('왼쪽 목록: 맨 위 공통 설정, 구분선, 명령어(이름의 괄호는 빼고 켜짐·꺼짐)', () => {
     script();
     openSettings('ta');
     expect(read()?.nav).toEqual(['#common* 공통 설정', '---', 'a 목록 명령어 켜짐', 'b 꾸미기 꺼짐']);
@@ -124,7 +139,7 @@ describe('명령어 보기', () => {
     expect(read()).not.toBeNull();
   });
 
-  it('기능 상세: 사용 스위치·쓸 수 있는 곳·세부 설정, 끄면 세부 설정을 흐리게', () => {
+  it('명령어 상세: 사용 스위치·쓸 수 있는 곳·세부 설정, 끄면 세부 설정을 흐리게', () => {
     const { s } = script();
     openSettings('ta');
     click('[data-id="a"]');
@@ -137,17 +152,16 @@ describe('명령어 보기', () => {
     expect(s.setEnabled).toHaveBeenCalledWith('a', false);
     r = read();
     expect(r?.nav).toContain('a* 목록 명령어 꺼짐');
-    expect(r?.detail).toContain('기능을 켜면 세부 설정이 적용됩니다');
+    expect(r?.detail).toContain('명령어를 켜면 세부 설정이 적용됩니다');
     expect($('.options.off')).not.toBeNull();
   });
 
-  it('명령어가 아닌 기능은 적용 화면과 이 화면에서 안 씀을 보인다', () => {
+  it('세부 설정이 없는 명령어도 쓸 수 있는 곳을 보인다', () => {
     script();
     openSettings('ta');
     click('[data-id="b"]');
-    expect(read()?.detail).toContain('적용 화면: 글쓰기');
-    expect(read()?.detail).toContain('이 화면에서는 안 씀');
-    expect(read()?.detail).toContain('세부 설정이 없는 기능입니다');
+    expect(read()?.detail).toContain('✕ 본문');
+    expect(read()?.detail).toContain('세부 설정이 없는 명령어입니다');
   });
 
   it('세부 설정의 스위치·선택 상자는 스크립트의 setOption을 부르고, 바꾼 값이 있으면 기본값 버튼이 켜진다', () => {
@@ -189,22 +203,37 @@ describe('명령어 보기', () => {
     expect(/** @type {HTMLButtonElement} */ ($('[data-reset="a"]')).disabled).toBe(false);
   });
 
-  it('공통 설정: 섹션 제목·설명, 사용 스위치 없음, 기본값은 섹션마다 reset', () => {
+  it('공통 설정: 섹션 제목·설명, 사용 스위치 없음, 값과 기본값은 공통 설정 함수로', () => {
     const { s } = script();
     openSettings('ta');
     expect(read()?.detail).toContain('테스트 모듈');
     expect(read()?.detail).toContain('모든 명령어에');
     expect($('input[data-role="enabled"]')).toBeNull();
+    expect(/** @type {HTMLButtonElement} */ ($('[data-reset="#common"]')).disabled).toBe(true);
     change('input[data-owner="mod"][data-option="note"]', (x) => (x.checked = true));
-    expect(s.setOption).toHaveBeenLastCalledWith('mod', 'note', true);
+    expect(s.setCommonOption).toHaveBeenLastCalledWith('mod', 'note', true);
+    expect(s.setOption).not.toHaveBeenCalled();
+    expect(/** @type {HTMLButtonElement} */ ($('[data-reset="#common"]')).disabled).toBe(false);
+    expect(/** @type {HTMLButtonElement} */ ($('.reset-all')).disabled).toBe(false);
     click('[data-reset="#common"]');
-    expect(s.reset).toHaveBeenCalledWith('mod');
+    expect(s.resetCommon).toHaveBeenCalledWith();
+    expect(s.reset).not.toHaveBeenCalled();
+  });
+
+  it('이 스크립트 모두 기본값으로는 resetAll을 부른다', () => {
+    const { s } = script();
+    openSettings('ta');
+    click('[data-id="a"]');
+    change('input[data-owner="a"][data-option="fast"]', (x) => (x.checked = true));
+    click('.reset-all');
+    expect(s.resetAll).toHaveBeenCalled();
+    expect(/** @type {HTMLButtonElement} */ ($('.reset-all')).disabled).toBe(true);
   });
 
   it('동작 버튼: 하는 동안 막고 안내를 보이며, 돌려준 글자를 아래 줄에 보인다. 닫았다 열면 지운다', async () => {
     script();
     openSettings('ta');
-    click('button.action[data-owner="mod"][data-action="ping"]');
+    click('button.action[data-scope="common"][data-owner="mod"][data-action="ping"]');
     expect(read()?.note).toBe('확인하는 중');
     expect(/** @type {HTMLButtonElement} */ ($('button.action[data-action="ping"]')).disabled).toBe(true);
     await tick();

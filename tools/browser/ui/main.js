@@ -90,7 +90,7 @@ for (const name of ['thost', 'tpanel', 'tother']) {
 
 /** 설정 화면에 보일 스크립트 둘 (값은 메모리에만) @param {string} id @param {string} name */
 function settingsScript(id, name) {
-  const state = { enabled: { a: true, b: false }, options: { a: { fast: false, mode: 'x' } }, custom: {} };
+  const state = { enabled: { a: true, b: false }, options: { a: { fast: false, mode: 'x' } }, custom: {}, common: { options: {}, custom: {} } };
   registerSettings(
     /** @type {any} */ ({
       id,
@@ -108,7 +108,7 @@ function settingsScript(id, name) {
           ],
           actions: [{ key: 'go', label: '실행' }],
         },
-        { id: 'b', name: '꾸미기', pagesText: '글쓰기', here: false },
+        { id: 'b', name: '/tdeco', places: ['body'] },
       ],
       common: [],
       read: () => structuredClone(state),
@@ -119,6 +119,10 @@ function settingsScript(id, name) {
       },
       reset: (item) => void delete state.custom[item],
       runAction: async () => '실행했습니다',
+      setCommonOption: () => {},
+      resetCommon: () => {},
+      runCommonAction: async () => '실행했습니다',
+      resetAll: () => void (state.custom = {}),
     }),
     signal,
   );

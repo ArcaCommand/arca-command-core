@@ -9,8 +9,10 @@ import { registerSettings, openSettings, refreshSettings, setConnections } from 
 import { LibraryNotice } from './library-notice.js';
 
 /**
- * 호스트 쪽 다리. 다른 스크립트(클라이언트, command-client/)가 메시지로 보낸 명령어·설정 탭을 엔진에 등록하고,
- * 엔진이 그 콜백(suggest·enter·pick·run·picture, 설정 값 바꾸기)을 호출하면 메시지로 클라이언트에 묻는다.
+ * 호스트 쪽 다리. 다른 스크립트(클라이언트, arca-command-client)가 메시지로 보낸 명령어를 엔진에 등록하고,
+ * 엔진이 그 콜백(suggest·enter·pick·run·picture)을 호출하면 메시지로 클라이언트에 묻는다.
+ * 설정 화면의 스크립트 하나(SettingsScript)도 여기서 만든다: 그 스크립트의 명령어(등록 순서)와 hello로 받은 공통 설정으로 그리고,
+ * 값 바꾸기는 메시지로 클라이언트에 묻는다(저장은 클라이언트가 한다). 꺼진 명령어는 등록한 채로 두고 엔진 목록에서만 뺀다(enabled).
  * 클라이언트가 호출하는 호스트 서비스(토스트·이미지 업로드 등)는 startCommands의 services로 받는다(엔진은 사이트를 모른다).
  * 프로토콜은 command-client/protocol.js에 있다.
  *
@@ -36,14 +38,24 @@ export function startBridge({ info, services, onMismatch, signal }) {
    * @typedef {object} Client
    * @property {{ id: string, name: string, version: string }} info
    * @property {Map<string, AbortController>} regs  등록한 것 (키 → 정리 신호)
-   * @property {Map<string, { refresh?: () => void, setState?: (s: any) => void }>} handles
+   * @property {Map<string, CommandEntry>} commands  등록한 명령어 (키 → 설정 화면에 보일 것·값·레지스트리 손잡이). 등록한 순서대로
+   * @property {import('./settings/index.js').CommonSection[]} common  공통 설정 섹션 (hello)
+   * @property {Record<string, { values: Record<string, unknown>, custom: boolean }>} commonState  공통 설정의 지금 값
+   * @property {Record<string, { label: string, title: string }> | undefined} placeLabels
    * @property {Map<number, AbortController>} calls  이 클라이언트가 호출한 호스트 서비스 (취소용)
    * @property {boolean} hello  hello를 받았는지 (info를 안다)
    * @property {number} since   hello를 받은 때 (안내를 띄우기 전에 조금 기다린다)
    * @property {Map<string, string>} provides  제공한 서비스 (키 → 이름)
    * @property {Map<string, { name: string, version?: string }>} uses  받아 보는 서비스 (키 → 이름·필요한 버전)
    * @property {Map<number, number>} invokes  호출한 서비스 (이 클라이언트의 번호 → 제공 쪽에 넘긴 번호)
-   * @property {AbortController | null} libraryTab  설정 탭이 없을 때 라이브러리를 보이려고 만든 탭
+   * @property {AbortController | null} tab  설정 화면에 등록한 이 스크립트의 정리 신호 (보일 것이 없으면 null)
+   *
+   * @typedef {object} CommandEntry
+   * @property {{ name: string, description: string, places: any[] }} def
+   * @property {import('./settings/index.js').SettingOption[]} options
+   * @property {import('./settings/index.js').SettingAction[]} actions
+   * @property {{ enabled: boolean, values: Record<string, unknown>, custom: boolean }} state
+   * @property {{ refresh: () => void }} handle
    */
   /** @type {Map<string, Client>} */
   const clients = new Map();
@@ -70,7 +82,7 @@ export function startBridge({ info, services, onMismatch, signal }) {
         version: c.info.version,
         protocol: PROTOCOL,
         compatible: true,
-        commands: [...c.handles.values()].filter((h) => !('script' in h)).length,
+        commands: c.commands.size,
       })),
     ...[...incompatible.values()].map((x) => ({ ...x, compatible: false, commands: 0 })),
   ];
@@ -105,14 +117,17 @@ export function startBridge({ info, services, onMismatch, signal }) {
       c = {
         info: { id, name: id, version: '' },
         regs: new Map(),
-        handles: new Map(),
+        commands: new Map(),
+        common: [],
+        commonState: {},
+        placeLabels: undefined,
         calls: new Map(),
         hello: false,
         since: 0,
         provides: new Map(),
         uses: new Map(),
         invokes: new Map(),
-        libraryTab: null,
+        tab: null,
       };
       clients.set(id, c);
     }
@@ -126,7 +141,7 @@ export function startBridge({ info, services, onMismatch, signal }) {
     clients.delete(id);
     for (const ac of c.regs.values()) ac.abort();
     for (const ac of c.calls.values()) ac.abort();
-    c.libraryTab?.abort();
+    c.tab?.abort();
     for (const n of c.invokes.values()) cancelForward(n);
     for (const [n, p] of pending) {
       if (p.client !== id) continue;
@@ -274,24 +289,31 @@ export function startBridge({ info, services, onMismatch, signal }) {
   }
 
   /**
-   * 라이브러리 상황이 바뀌었다: 설정 화면을 리렌더하고, 설정 탭이 없는 스크립트의 라이브러리 탭을 맞추고, 안내 배너를 맞춘다
+   * 설정 화면에 그 스크립트를 보일지 맞춘다: 명령어·공통 설정이 있거나 라이브러리를 주고받으면 보인다
+   * @param {string} id @param {Client} c
+   */
+  function syncTab(id, c) {
+    if (signal.aborted) return;
+    const info = libraryInfo(id);
+    const needs = c.hello && (c.commands.size > 0 || c.common.length > 0 || (!!info && (info.provides.length > 0 || info.requires.length > 0)));
+    if (needs && !c.tab) {
+      c.tab = new AbortController();
+      registerSettings(settingsScript(id, c), c.tab.signal);
+    } else if (!needs && c.tab) {
+      c.tab.abort();
+      c.tab = null;
+    }
+  }
+
+  /**
+   * 라이브러리 상황이 바뀌었다: 설정 화면을 리렌더하고, 스크립트를 설정 화면에 보일지 맞추고, 안내 배너를 맞춘다
    */
   function libraryChanged() {
-    // 라이브러리를 숨겼으면(디버그: 옛 아카커맨드 모킹) 옛 판처럼 아무것도 보이지 않는다
-    if (signal.aborted || !libraryOn) return;
-    for (const [id, c] of clients) {
-      const hasTab = [...c.handles.values()].some((h) => 'script' in h);
-      const info = libraryInfo(id);
-      const needs = !!info && (info.provides.length > 0 || info.requires.length > 0);
-      if (!hasTab && needs && !c.libraryTab) {
-        c.libraryTab = new AbortController();
-        registerSettings(libraryTab(id, c), c.libraryTab.signal);
-      } else if ((hasTab || !needs) && c.libraryTab) {
-        c.libraryTab.abort();
-        c.libraryTab = null;
-      }
-    }
+    if (signal.aborted) return;
+    for (const [id, c] of clients) syncTab(id, c);
     refreshSettings();
+    // 라이브러리를 숨겼으면(디버그: 옛 아카커맨드 모킹) 옛 판처럼 안내하지 않는다
+    if (!libraryOn) return;
     notice.update(
       [...clients.values()].filter((c) => c.hello).flatMap((c) =>
         requirementsOf(c).map((r) => {
@@ -302,21 +324,76 @@ export function startBridge({ info, services, onMismatch, signal }) {
     );
   }
 
-  /** 설정 탭이 없는 스크립트(라이브러리만 있는 스크립트 등)의 탭. 기능은 없고 설정 화면의 라이브러리 보기에만 보인다 @param {string} id @param {Client} c */
-  function libraryTab(id, c) {
-    const nothing = () => {};
+  /**
+   * 설정 화면에 보일 스크립트 하나. 명령어(등록 순서)·공통 설정을 그릴 때마다 지금 것으로 보이고, 값 바꾸기는 클라이언트에 묻는다
+   * @param {string} id @param {Client} c @returns {import('./settings/index.js').SettingsScript}
+   */
+  function settingsScript(id, c) {
+    /** 명령어 하나의 값을 바꾸고, 돌려받은 새 값을 둔다 (켜짐이 바뀌면 엔진 목록을 다시 맞춘다) @param {string} k @param {string} m @param {unknown} [a] */
+    const commandCall = (k, m, a) =>
+      ask(id, m, k, a).then((r) => {
+        setCommandState(c, k, r?.state);
+        return r?.value;
+      });
+    /** @param {string} m @param {unknown} a */
+    const commonCall = (m, a) =>
+      ask(id, m, '', a).then((r) => {
+        c.commonState = commonStateOf(r?.state, c.common);
+        return r?.value;
+      });
     return {
-      id: c.info.id,
-      name: c.info.name,
-      version: c.info.version,
-      items: [],
-      read: () => ({ enabled: {}, options: {}, custom: {} }),
-      setEnabled: nothing,
-      setOption: nothing,
-      reset: nothing,
-      runAction: async () => {},
+      get id() {
+        return c.info.id;
+      },
+      get name() {
+        return c.info.name;
+      },
+      get version() {
+        return c.info.version;
+      },
+      get items() {
+        return [...c.commands].map(([k, e]) => ({ id: k, name: `/${e.def.name}`, description: e.def.description, places: e.def.places, options: e.options, actions: e.actions }));
+      },
+      get common() {
+        return c.common;
+      },
+      get placeLabels() {
+        return c.placeLabels;
+      },
       libraries: () => libraryInfo(id),
+      read() {
+        const list = [...c.commands];
+        const sections = Object.entries(c.commonState);
+        return {
+          enabled: Object.fromEntries(list.map(([k, e]) => [k, e.state.enabled])),
+          options: Object.fromEntries(list.map(([k, e]) => [k, e.state.values])),
+          custom: Object.fromEntries(list.map(([k, e]) => [k, e.state.custom])),
+          common: { options: Object.fromEntries(sections.map(([s, v]) => [s, v.values])), custom: Object.fromEntries(sections.map(([s, v]) => [s, v.custom])) },
+        };
+      },
+      setEnabled: (k, enabled) => commandCall(k, 'setting.enable', { enabled: !!enabled }),
+      setOption: (k, key, value) => commandCall(k, 'setting.option', { key, value }),
+      reset: (k) => commandCall(k, 'setting.reset'),
+      runAction: (k, key) => commandCall(k, 'setting.action', { key }),
+      setCommonOption: (section, key, value) => commonCall('common.option', { section, key, value }),
+      resetCommon: (section) => commonCall('common.reset', { section }),
+      runCommonAction: (section, key) => commonCall('common.action', { section, key }),
+      resetAll: () =>
+        ask(id, 'script.reset', '').then((r) => {
+          const commands = r && typeof r === 'object' && r.commands && typeof r.commands === 'object' ? r.commands : {};
+          for (const k of c.commands.keys()) if (k in commands) setCommandState(c, k, commands[k]);
+          c.commonState = commonStateOf(r?.common, c.common);
+        }),
     };
+  }
+
+  /** 받은 명령어 값을 둔다. 켜짐이 바뀌면 엔진 목록을 다시 맞춘다 @param {Client} c @param {string} k @param {unknown} state */
+  function setCommandState(c, k, state) {
+    const e = c.commands.get(k);
+    if (!e) return;
+    const was = e.state.enabled;
+    e.state = commandStateOf(state);
+    if (was !== e.state.enabled) e.handle.refresh();
   }
 
   /**
@@ -344,11 +421,11 @@ export function startBridge({ info, services, onMismatch, signal }) {
   function unregister(c, k) {
     c.regs.get(k)?.abort();
     c.regs.delete(k);
-    c.handles.delete(k);
+    c.commands.delete(k);
   }
 
-  /** @param {string} id @param {string} k @param {any} d CommandData */
-  function proxyCommand(id, k, d) {
+  /** @param {string} id @param {string} k @param {any} d CommandData @param {() => boolean} enabled */
+  function proxyCommand(id, k, d, enabled) {
     /** @param {string} m @param {unknown} [a] */
     const call = (m, a) => ask(id, m, k, a);
     /** @type {import('./registry.js').CommandDef} */
@@ -370,44 +447,9 @@ export function startBridge({ info, services, onMismatch, signal }) {
       pick: d.pick ? (choice, ctx) => call('pick', { choice, ctx: wireContext(ctx) }) : undefined,
       run: d.run ? (x) => call('run', x) : undefined,
       picture: d.picture ? (key) => call('picture', key).then((w) => (w ? fromWire(w) : null)) : undefined,
+      enabled,
     };
     return def;
-  }
-
-  /** @param {string} id @param {string} k @param {any} s 함수를 뺀 SettingsScript @param {any} initial */
-  function proxySettings(id, k, s, initial) {
-    let state = initial;
-    /** @param {Promise<{ value: any, state: any }>} p */
-    const update = (p) =>
-      p.then((r) => {
-        state = r.state;
-        return r.value;
-      });
-    /** @param {string} m @param {unknown[]} a */
-    const call = (m, a) => update(ask(id, `settings.${m}`, k, a));
-    /** @type {import('./settings/index.js').SettingsScript} */
-    const script = {
-      id: String(s.id),
-      name: String(s.name),
-      version: String(s.version ?? ''),
-      items: listOfIds(s.items),
-      common: listOfIds(s.common),
-      placeLabels: s.placeLabels,
-      libraries: () => libraryInfo(id),
-      read: () => state,
-      setEnabled: (fid, enabled) => call('setEnabled', [fid, enabled]),
-      setOption: (fid, key, value) => call('setOption', [fid, key, value]),
-      reset: (fid) => call('reset', [fid]),
-      runAction: (fid, key) => call('runAction', [fid, key]),
-    };
-    return {
-      script,
-      /** @param {any} next */
-      setState(next) {
-        state = next;
-        refreshSettings();
-      },
-    };
   }
 
   /** 클라이언트가 호출한 호스트 서비스 @param {Client} c @param {string} id @param {any} msg */
@@ -480,6 +522,10 @@ export function startBridge({ info, services, onMismatch, signal }) {
             version: String(i.version ?? c.info.version),
           };
         }
+        const s = msg.settings && typeof msg.settings === 'object' ? msg.settings : {};
+        c.common = sectionsOf(s.common);
+        c.commonState = commonStateOf(s.commonState, c.common);
+        c.placeLabels = s.placeLabels && typeof s.placeLabels === 'object' ? s.placeLabels : undefined;
         if (!c.hello) c.since = Date.now();
         c.hello = true;
         log(`스크립트 연결: ${c.info.name} ${c.info.version}`);
@@ -491,34 +537,35 @@ export function startBridge({ info, services, onMismatch, signal }) {
         drop(id);
         return;
       case 'command': {
+        if (!msg.def || typeof msg.def !== 'object') return;
         const c = clientOf(id);
         const k = String(msg.k);
         const sig = slot(c, k);
-        c.handles.set(k, registerCommand(proxyCommand(id, k, msg.def), sig));
+        // 같은 키로 다시 오면 앞의 것은 slot이 뺐다. 순서를 지키려고 지우고 다시 넣는다
+        c.commands.delete(k);
+        /** @type {CommandEntry} */
+        const entry = {
+          def: { name: String(msg.def.name).toLowerCase(), description: String(msg.def.description ?? ''), places: Array.isArray(msg.def.places) ? msg.def.places : [] },
+          options: optionsOf(msg.def.options),
+          actions: actionsOf(msg.def.actions),
+          state: commandStateOf(msg.state),
+          handle: { refresh: () => {} },
+        };
+        c.commands.set(k, entry);
+        entry.handle = registerCommand(proxyCommand(id, k, msg.def, () => entry.state.enabled), sig);
+        syncTab(id, c);
         refreshSettings();
         return;
       }
       case 'refresh':
-        clients.get(id)?.handles.get(String(msg.k))?.refresh?.();
+        clients.get(id)?.commands.get(String(msg.k))?.handle.refresh();
         return;
-      case 'settings': {
-        const c = clientOf(id);
-        const k = String(msg.k);
-        const sig = slot(c, k);
-        const proxy = proxySettings(id, k, msg.script, msg.state);
-        c.handles.set(k, proxy);
-        registerSettings(proxy.script, sig);
-        libraryChanged();
-        return;
-      }
-      case 'state':
-        clients.get(id)?.handles.get(String(msg.k))?.setState?.(msg.state);
-        return;
-      case 'uncommand':
-      case 'unsettings': {
+      case 'uncommand': {
         const c = clients.get(id);
-        if (c) unregister(c, String(msg.k));
-        if (msg.t === 'unsettings') libraryChanged();
+        if (c) {
+          unregister(c, String(msg.k));
+          syncTab(id, c);
+        }
         refreshSettings();
         return;
       }
@@ -600,6 +647,55 @@ export function startBridge({ info, services, onMismatch, signal }) {
 /** 엔진의 입력 필드 문맥에서 메시지로 보낼 것만 @param {import('./registry.js').FieldContext} ctx */
 const wireContext = (ctx) => ({ name: ctx.name, args: ctx.args, flags: ctx.flags, rich: ctx.rich, ctrl: ctx.ctrl, text: ctx.text });
 
-/** 메시지로 받은 설정 항목 목록에서 글자 id가 있는 것만 (모양을 믿지 않는다) @param {unknown} list @returns {any[]} */
-const listOfIds = (list) =>
-  Array.isArray(list) ? list.filter((x) => x && typeof x === 'object' && typeof x.id === 'string' && x.id) : [];
+// ── 메시지로 받은 설정의 모양 확인 (페이지 스크립트도 같은 이벤트를 보낼 수 있어 믿지 않는다) ──
+
+/** @param {unknown} v @returns {v is Record<string, any>} */
+const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+/** @param {unknown} v */
+const textOr = (v) => (typeof v === 'string' ? v : undefined);
+
+/** 세부 설정 목록 @param {unknown} list @returns {import('./settings/index.js').SettingOption[]} */
+function optionsOf(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((o) => isObject(o) && typeof o.key === 'string' && typeof o.label === 'string' && (o.type === 'toggle' || (o.type === 'select' && Array.isArray(o.choices))))
+    .map((o) => ({
+      key: o.key,
+      label: o.label,
+      description: textOr(o.description),
+      type: o.type,
+      choices: o.type === 'select' ? o.choices.filter((x) => isObject(x) && typeof x.value === 'string').map((x) => ({ value: x.value, label: String(x.label ?? x.value) })) : undefined,
+    }));
+}
+
+/** 동작 버튼 목록 @param {unknown} list @returns {import('./settings/index.js').SettingAction[]} */
+function actionsOf(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((a) => isObject(a) && typeof a.key === 'string' && typeof a.label === 'string')
+    .map((a) => ({ key: a.key, label: a.label, description: textOr(a.description), busyText: textOr(a.busyText) }));
+}
+
+/** 공통 설정 섹션 목록 (id가 없거나 겹치면 뺀다) @param {unknown} list @returns {import('./settings/index.js').CommonSection[]} */
+function sectionsOf(list) {
+  if (!Array.isArray(list)) return [];
+  const ok = list.filter((s) => isObject(s) && typeof s.id === 'string' && s.id);
+  return ok
+    .filter((s, i) => ok.findIndex((x) => x.id === s.id) === i)
+    .map((s) => ({ id: s.id, title: textOr(s.title), description: textOr(s.description), options: optionsOf(s.options), actions: actionsOf(s.actions) }));
+}
+
+/** 명령어의 값 @param {unknown} s */
+const commandStateOf = (s) => {
+  const x = isObject(s) ? s : {};
+  return { enabled: x.enabled !== false, values: isObject(x.values) ? x.values : {}, custom: !!x.custom };
+};
+
+/** 공통 설정의 값 (아는 섹션만) @param {unknown} s @param {import('./settings/index.js').CommonSection[]} sections */
+const commonStateOf = (s, sections) =>
+  Object.fromEntries(
+    sections.map((sec) => {
+      const x = isObject(s) && isObject(s[sec.id]) ? s[sec.id] : {};
+      return [sec.id, { values: isObject(x.values) ? x.values : {}, custom: !!x.custom }];
+    }),
+  );
