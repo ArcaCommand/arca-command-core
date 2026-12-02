@@ -179,7 +179,7 @@ function lineText(e) {
   return `${e.scriptName}: ${e.name}을(를) v${e.version} 이상으로 업데이트하세요 (지금 v${e.have}).`;
 }
 
-/* 색 변수·all: initial·color-scheme은 arca-command-client의 THEME_CSS가 앞에 붙는다. 모양은 setupClientNotice의 배너와 같다 */
+/* 색 변수·all: initial·color-scheme은 arca-command-client의 THEME_CSS가 앞에 붙는다 */
 const CSS = `
 .bar {
   position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 2147483646;

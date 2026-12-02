@@ -496,7 +496,8 @@ const notice = (page) =>
   page.evaluate(() => {
     const hosts = document.querySelectorAll('[data-arca-command-notice]');
     const root = hosts[0]?.shadowRoot;
-    return { count: hosts.length, text: root?.querySelector('.lines')?.textContent ?? '', install: !!root?.querySelector('.install') };
+    const install = /** @type {HTMLElement | null | undefined} */ (root?.querySelector('.install'));
+    return { count: hosts.length, rows: root?.querySelectorAll('.lines li').length ?? 0, text: root?.querySelector('.lines')?.textContent ?? '', install: !!install && !install.hidden };
   });
 /**
  * 안내 배너에 두 스크립트(A·B)가 다 들어올 때까지 기다린다. 스크립트마다 자기가 뜬 때부터 대기 시간을 세고 줄을 더하므로,
@@ -530,13 +531,12 @@ async function scenarios(browser) {
     await page.reload({ waitUntil: 'domcontentloaded' });
     console.log(`--- ${title}`);
   };
-  const names = `(${A.name}·${B.name}|${B.name}·${A.name})`;
   try {
     // 1. 아카커맨드 없음
     await run('아카커맨드 없음', { 'arca-command': 'off' });
     check('안내 배너가 뜸', await noticeCount(page, 1));
     const n1 = await noticeBoth(page);
-    check('안내 배너 하나에 두 스크립트가 한 줄로', n1.count === 1 && new RegExp(`${names}: 아카커맨드`).test(n1.text), JSON.stringify(n1));
+    check('안내 배너 하나에 두 스크립트가 한 줄씩', n1.count === 1 && n1.rows === 2 && n1.text.includes(A.name) && n1.text.includes(B.name) && n1.text.includes('아카커맨드 없음'), JSON.stringify(n1));
     check('안내 배너에 설치하기 버튼', n1.install);
     const p1 = await paletteNames(page, 800);
     check('아카커맨드가 없으면 / 팔레트가 뜨지 않음', p1.length === 0, p1.join(' '));
@@ -585,9 +585,9 @@ async function scenarios(browser) {
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('arca-command:client', { detail: JSON.stringify({ t: 'ready', h: 'fake', p: 99, info: {} }) })));
     const n4 = await until(async () => {
       const x = await notice(page);
-      return x.count === 1 && x.text.includes('버전이 맞지 않아') ? x : null;
+      return x.count === 1 && x.text.includes('버전 맞지 않음') ? x : null;
     }, { timeout: CLIENT_NOTICE_MS + 4000 }) ?? (await notice(page));
-    check('안내 배너가 버전 불일치로 바뀜 (어느 쪽을 업데이트할지)', n4.count === 1 && n4.text.includes('버전이 맞지 않아') && n4.text.includes('을(를) 업데이트'), n4.text);
+    check('안내 배너가 버전 불일치로 바뀜 (어느 쪽을 업데이트할지)', n4.count === 1 && n4.text.includes('버전 맞지 않음') && / 업데이트$/.test(n4.text), n4.text);
   } finally {
     await setGates(page, {}).catch(() => {});
     await releasePage(browser, page);

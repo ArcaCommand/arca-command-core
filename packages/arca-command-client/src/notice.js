@@ -118,6 +118,12 @@ function setEntry(name, entry, installUrl) {
   else host.setAttribute('data-entries', JSON.stringify(entries));
 }
 
+/** 등장 애니메이션 시간 (ms) */
+const ENTER_MS = 500;
+
+const ICON_TERMINAL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l6-5-6-5"/><path d="M12 19h8"/></svg>';
+const ICON_CLOSE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+
 /** 배너를 만든다. 속성이 바뀌면(다른 스크립트가 줄을 더하면) 리렌더한다 @param {string} [installUrl] */
 function createHost(installUrl) {
   const host = document.createElement('div');
@@ -126,34 +132,54 @@ function createHost(installUrl) {
   host.dataset.theme = 'dark';
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = `<style>${THEME_CSS}${CSS}</style>
-    <div class="bar" role="alert">
-      <div class="lines"></div>
-      <div class="buttons">
-        ${installUrl ? '<button type="button" class="install">설치하기</button>' : ''}
+    <section class="box" role="alert">
+      <header>
+        <span class="icon">${ICON_TERMINAL}</span>
+        <strong class="title"></strong>
+        <button type="button" class="close" aria-label="닫기" title="이 페이지에서 닫기">${ICON_CLOSE}</button>
+      </header>
+      <ul class="lines"></ul>
+      <footer>
+        <span class="hint">설치·업데이트한 뒤 새로 고치세요</span>
         <button type="button" class="never">다시 보지 않기</button>
-        <button type="button" class="close" aria-label="닫기" title="이 페이지에서 닫기">✕</button>
-      </div>
-    </div>`;
+        ${installUrl ? '<button type="button" class="install">설치하기</button>' : ''}
+      </footer>
+    </section>`;
+  const title = /** @type {HTMLElement} */ (root.querySelector('.title'));
   const lines = /** @type {HTMLElement} */ (root.querySelector('.lines'));
+  const install = /** @type {HTMLElement | null} */ (root.querySelector('.install'));
   const render = () => {
     const entries = Object.entries(readEntries(host));
-    const missing = entries.filter(([, e]) => e.kind !== 'mismatch').map(([n]) => n);
-    const rows = [];
-    if (missing.length) rows.push(`${missing.join('·')}: 아카커맨드 유저스크립트가 있어야 동작합니다. 아카커맨드를 설치하고 켠 뒤 페이지를 새로 고치세요.`);
-    for (const [n, e] of entries) {
-      if (e.kind === 'mismatch') rows.push(`${n}: 아카커맨드와 버전이 맞지 않아 동작하지 않습니다. ${e.update ?? '아카커맨드'}을(를) 업데이트한 뒤 페이지를 새로 고치세요.`);
+    const mismatch = entries.some(([, e]) => e.kind === 'mismatch');
+    title.textContent = mismatch ? '아카커맨드 확인이 필요합니다' : '아카커맨드가 필요합니다';
+    // 아카커맨드를 받아야 하는 줄이 있을 때만 [설치하기]·[업데이트하기]를 보인다
+    const needInstall = entries.some(([, e]) => e.kind !== 'mismatch');
+    const needUpdate = entries.some(([, e]) => e.kind === 'mismatch' && (e.update ?? '아카커맨드') === '아카커맨드');
+    if (install) {
+      install.hidden = !needInstall && !needUpdate;
+      install.textContent = needInstall ? '설치하기' : '업데이트하기';
     }
     lines.replaceChildren(
-      ...rows.map((text) => {
-        const p = document.createElement('p');
-        p.textContent = `⚠ ${text}`;
-        return p;
+      ...entries.map(([n, e]) => {
+        const li = document.createElement('li');
+        li.className = e.kind === 'mismatch' ? 'mismatch' : 'missing';
+        const dot = document.createElement('span');
+        dot.className = 'dot';
+        const name = document.createElement('span');
+        name.className = 'name';
+        name.textContent = n;
+        const state = document.createElement('span');
+        state.className = 'state';
+        state.textContent = e.kind === 'mismatch' ? `아카커맨드와 버전 맞지 않음 · ${e.update ?? '아카커맨드'} 업데이트` : '아카커맨드 없음 · 설치 필요';
+        li.append(dot, name, state);
+        return li;
       }),
     );
   };
+  render();
   new MutationObserver(render).observe(host, { attributes: true, attributeFilter: ['data-entries'] });
   const send = (t) => window.dispatchEvent(new CustomEvent(NOTICE_EVENT, { detail: JSON.stringify({ t }) }));
-  root.querySelector('.install')?.addEventListener('click', () => window.open(installUrl, '_blank', 'noopener'));
+  install?.addEventListener('click', () => window.open(installUrl, '_blank', 'noopener'));
   root.querySelector('.never')?.addEventListener('click', () => {
     send('never');
     host.remove();
@@ -167,20 +193,35 @@ function createHost(installUrl) {
 }
 
 const CSS = `
-.bar {
+.box {
   position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 2147483647;
-  display: flex; align-items: center; gap: 12px; max-width: min(720px, calc(100vw - 32px)); box-sizing: border-box;
-  padding: 10px 12px 10px 16px; border-radius: 8px; border: 1px solid var(--aha-border);
+  width: min(460px, calc(100vw - 32px)); box-sizing: border-box; overflow: hidden;
+  border-radius: 12px; border: 1px solid var(--aha-border);
   background: var(--aha-bg); color: var(--aha-fg); font: 13px/1.5 system-ui, sans-serif; box-shadow: var(--aha-shadow);
+  animation: enter ${ENTER_MS}ms cubic-bezier(.2, .8, .2, 1);
 }
-.lines { flex: 1; min-width: 0; }
-p { margin: 0; }
-p + p { margin-top: 4px; }
-.buttons { display: flex; gap: 6px; flex-shrink: 0; }
-button {
-  font: inherit; color: inherit; cursor: pointer; padding: 3px 10px; border-radius: 5px;
-  border: 1px solid var(--aha-border); background: var(--aha-field);
+@keyframes enter { from { opacity: 0; transform: translate(-50%, 12px); } }
+@media (prefers-reduced-motion: reduce) { .box { animation: none; } }
+svg { width: 18px; height: 18px; display: block; }
+header { display: flex; align-items: center; gap: 10px; padding: 10px 8px 8px 16px; }
+.icon { color: var(--aha-active); }
+.title { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; }
+.lines { list-style: none; margin: 0; padding: 0 16px; }
+li { display: flex; align-items: baseline; gap: 10px; padding: 8px 0; border-top: 1px solid var(--aha-border); }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; align-self: center; background: var(--aha-active); }
+.mismatch .dot { background: var(--aha-warn); }
+.name { font-weight: 500; flex-shrink: 0; }
+.state { flex: 1; min-width: 0; text-align: right; color: var(--aha-sub); font-size: 12px; }
+footer {
+  display: flex; align-items: center; gap: 4px; padding: 8px 12px 8px 16px;
+  background: var(--aha-field); border-top: 1px solid var(--aha-border);
 }
-button:hover, button:focus-visible { outline: none; border-color: var(--aha-active); background: var(--aha-hover); }
-.close { padding: 3px 8px; }
+.hint { flex: 1; min-width: 0; color: var(--aha-sub); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; outline: none; }
+button[hidden] { display: none; }
+.never { padding: 5px 10px; border-radius: 6px; color: var(--aha-sub); }
+.install { padding: 5px 14px; border-radius: 6px; background: var(--aha-active); color: var(--aha-active-fg); font-weight: 600; }
+.close { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border-radius: 6px; color: var(--aha-sub); }
+.never:hover, .never:focus-visible, .close:hover, .close:focus-visible { background: var(--aha-hover); color: var(--aha-fg); }
+.install:hover, .install:focus-visible { filter: brightness(1.1); box-shadow: 0 0 0 2px var(--aha-bg), 0 0 0 4px var(--aha-active); }
 `;

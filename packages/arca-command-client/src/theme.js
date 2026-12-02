@@ -16,6 +16,7 @@
  * | --aha-side | 설정 화면 왼쪽 목록의 바탕 |
  * | --aha-hover | 마우스를 올리거나 포커스한 항목의 바탕 |
  * | --aha-active | 강조(지금 고른 것·포커스한 항목의 테두리·✓) |
+ * | --aha-active-fg | --aha-active 바탕 위의 글자 (주 버튼) |
  * | --aha-chip | 후보 줄의 칩(맞은 별명 등) 바탕 |
  * | --aha-on / --aha-track | 켜짐 표시·스위치 / 꺼진 스위치의 바탕 |
  * | --aha-warn | 경고 안내문 |
@@ -35,6 +36,7 @@ export const THEME_CSS = `
   --aha-side: #f6f7f9;
   --aha-hover: #eef2ff;
   --aha-active: #3d5afe;
+  --aha-active-fg: #fff;
   --aha-chip: #eef0f4;
   --aha-on: #2e7d32;
   --aha-track: #c4c4c4;
@@ -55,6 +57,7 @@ export const THEME_CSS = `
   --aha-side: #232327;
   --aha-hover: #3a3f55;
   --aha-active: #8c9eff;
+  --aha-active-fg: #15172a;
   --aha-chip: #3a3a40;
   --aha-on: #81c784;
   --aha-track: #5a5a62;
