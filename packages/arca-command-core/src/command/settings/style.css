@@ -153,6 +153,7 @@ button.reset-one {
   margin-left: auto;
 }
 
+.scripts[hidden],
 .reset-all[hidden],
 .copy-info[hidden] {
   display: none;

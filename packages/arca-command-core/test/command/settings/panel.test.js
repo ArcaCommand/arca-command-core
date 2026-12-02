@@ -406,15 +406,18 @@ describe('정보 보기', () => {
     script();
     setConnections(() => [{ id: 'ta', name: '테스트 A', version: '1.0.0', protocol: PROTOCOL, compatible: true, commands: 3 }]);
     openSettings('ta');
+    expect($('.scripts').hidden).toBe(false);
     click('[data-view="info"]');
+    expect($('.scripts').hidden).toBe(true);
     click('[data-info="ta"]');
     const r = read();
-    expect(r?.nav).toEqual(['#self 아카커맨드 v0.3.0', '---', '[이어진 스크립트]', 'ta* 테스트 A v1.0.0']);
+    expect(r?.nav).toEqual(['#self 아카커맨드 v0.3.0', '---', '[로드된 스크립트]', 'ta* 테스트 A v1.0.0']);
     expect(r?.detail).toContain('아카커맨드와 이어져 있습니다');
     expect(r?.detail).toContain('✓ 호환');
     expect(r?.detail).toContain('3개');
     click('[data-info-open="ta"]');
     expect(read()?.views[0]).toBe('명령어*');
+    expect($('.scripts').hidden).toBe(false);
   });
 
   it('메시지 프로토콜 버전이 다른 스크립트는 ⚠ 호환성과 어느 쪽을 업데이트할지', () => {

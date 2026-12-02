@@ -570,14 +570,15 @@ export class SettingsPanel {
       this.scriptBar.replaceChildren(...this.renderScriptPicker(commands));
       this.renderCommandView();
     } else if (this.view === 'info') {
-      const name = getConfig().about.name;
-      this.scriptBar.replaceChildren(el('span', 'bar-note', `${name}${josa(name, '와', '과')} 이어진 스크립트의 버전입니다.`));
+      // 정보 보기는 왼쪽 목록이 곧 스크립트 목록이라 위 줄을 쓰지 않는다
+      this.scriptBar.replaceChildren();
       this.renderInfoView();
     } else {
       this.scriptBar.replaceChildren(el('span', 'bar-note', '스크립트끼리 주고받는 기능입니다. 아카커맨드가 이어 줍니다.'));
       this.renderLibraryView();
     }
     const script = this.script;
+    this.scriptBar.hidden = this.view === 'info';
     this.resetAll.hidden = this.view !== 'command';
     this.copyInfo.hidden = this.view !== 'info';
     this.resetAll.disabled = !script || ![...script.items, ...(script.common ?? [])].some((f) => this.state.custom[f.id]);
@@ -642,7 +643,7 @@ export class SettingsPanel {
     this.nav.setAttribute('aria-label', '정보');
     const rows = [this.renderTab({ id: SELF_ID, attr: 'info', name: about.name, state: el('span', 'state', `v${about.version}`), current: this.infoSelected === SELF_ID })];
     if (list.length) {
-      const label = el('div', 'group-label', '이어진 스크립트');
+      const label = el('div', 'group-label', '로드된 스크립트');
       label.setAttribute('role', 'presentation');
       rows.push(divider(), label);
       for (const c of list) {
@@ -665,9 +666,9 @@ export class SettingsPanel {
     const box = el('div', 'options');
     box.append(
       infoRow(about.name, '', el('span', 'info-value', about.version)),
-      infoRow('메시지 프로토콜 버전', '이어진 스크립트와 같아야 이어집니다', el('span', 'info-value', String(PROTOCOL))),
+      infoRow('메시지 프로토콜 버전', '사용하는 프로토콜 버전이 다를 경우 스크립트가 불러와지지 않습니다.', el('span', 'info-value', String(PROTOCOL))),
     );
-    if (about.checkUpdate) box.append(infoRow('새 버전', '최신 Release와 견줍니다', ...this.renderUpdate()));
+    if (about.checkUpdate) box.append(infoRow('새 버전', '', ...this.renderUpdate()));
     const out = [head, el('p', 'desc', '명령어 엔진입니다. 다른 스크립트의 명령어·설정·라이브러리를 이어 줍니다.'), el('h4', 'section', '버전'), box];
     if (about.links?.length) {
       const links = el('p', 'info-links', '바로 가기');
