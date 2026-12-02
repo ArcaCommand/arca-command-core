@@ -12,7 +12,8 @@ packages/
 │  ├─ menu.js           # setupClientMenu: Tampermonkey 메뉴를 연결 상태에 따라 `설정`·`⚠ 아카커맨드 필요`·`⚠ 아카커맨드 버전이 맞지 않음`으로
 │  ├─ notice.js         # setupClientNotice: 아카커맨드가 없을 때(아카커맨드 설치 카드)·프로토콜 버전이 맞지 않을 때(스크립트별 목록 카드) 화면 아래 안내 (스크립트가 여럿이어도 하나)
 │  ├─ theme.js          # THEME_CSS (arca-command-client/theme): 모든 화면이 함께 쓰는 색 변수와 all: initial·color-scheme
-│  └─ protocol.js       # 메시지 프로토콜 (arca-command-client/protocol): 이벤트 이름·메시지 종류·프로토콜 버전, 파일 싣기(toWire·fromWire), PAGE, 라이브러리 이름·버전 비교(serviceScript·satisfies)
+│  ├─ protocol.js       # 메시지 프로토콜 (arca-command-client/protocol): 이벤트 이름·메시지 종류·프로토콜 버전, 파일 싣기(toWire·fromWire), PAGE, 라이브러리 이름·버전 비교(serviceScript·satisfies). compat.js를 다시 내보낸다
+│  └─ compat.js         # 호환 층 (고정): announce 보내기·받기(sendAnnounce·listenAnnounce·readAnnounce), 안내 배너의 속성·줄 모양(readNoticeEntries)
 ├─ arca-command-core/src/ # 아카커맨드
 │  ├─ main.js           # 진입점: startHost, HMR
 │  ├─ host.js           # 페이지 판별, startCommands(아카라이브 입력 필드·테마·호스트 속성, 다른 스크립트에 줄 info·services), 테마 감시, Tampermonkey 메뉴 `설정`
@@ -87,14 +88,63 @@ tools/                  # 테스트 도구. scripts.mjs: 테스트하는 스크�
 ## 스크립트 사이 프로토콜 (`arca-command-client/protocol`)
 
 - window의 CustomEvent(`arca-command:host`·`arca-command:client`)로 주고받고, `detail`에는 **JSON 문자열만** 싣는다(Firefox는 다른 샌드박스가 만든 객체를 읽지 못한다). 파일은 base64(`toWire`·`fromWire`)로 싣는다.
-- 핸드셰이크: 아카커맨드는 뜰 때 `ready`를 모두에게, 클라이언트는 뜰 때 `hello`를 보낸다. 어느 쪽이 먼저 떠도 맞물리고, 클라이언트는 새 호스트(`h`가 바뀜, HMR 포함)를 만나면 살아 있는 등록을 모두 다시 보낸다. `ready`에는 프로토콜 버전(`p`)과 `info`(page·dark·hostAttribute·services)가 실린다.
-- 메시지 모양을 하위 호환되지 않게 바꾸면 `PROTOCOL`을 올린다. 메시지 종류·필드를 더하는 것은 하위 호환으로 한다(모르는 메시지는 무시된다).
-  - `PROTOCOL`이 다르면 연결하지 않고 양쪽이 안내한다: 아카커맨드는 `onMismatch`(토스트), 클라이언트는 `status: 'mismatch'`(`setupClientMenu`의 메뉴). 클라이언트는 다른 버전의 `ready`를 받으면 `hello`로 자기 버전을 알린다.
+- 핸드셰이크: 먼저 호환 층(아래 절)의 `announce`로 서로 누구이고 프로토콜 버전이 맞는지 알아낸다. 버전이 같은 아카커맨드를 만난 클라이언트가 `hello`를 보내고, 아카커맨드는 그 클라이언트에게 `ready`(`to`)로 답한다. 클라이언트는 `announce`로 알아본 호스트의 `ready`만 받는다. 새 호스트(`h`가 바뀜, HMR 포함)를 만나면 살아 있는 등록을 모두 다시 보낸다. `ready`에는 `info`(page·dark·hostAttribute·services)가 실린다.
+- 메시지 모양을 하위 호환되지 않게 바꾸면 `PROTOCOL`을 올린다. 메시지 종류·필드를 더하는 것은 하위 호환으로 한다(모르는 메시지는 무시된다). 이 규칙은 데이터 층에만 해당하고, 호환 층은 바꾸지 않는다.
+  - `PROTOCOL`이 다르면 연결하지 않고 양쪽이 안내한다: 아카커맨드는 `onMismatch`(토스트)와 정보 뷰, 클라이언트는 `status: 'mismatch'`(`setupClientMenu`의 메뉴·`setupClientNotice`의 배너). 판정은 호환 층의 `announce`로만 한다.
   - 하위 호환으로 더한 호스트 서비스는 `ready`의 `services`(이름 목록)에 넣어 지원 여부를 알린다. 클라이언트는 목록에 없는 서비스를 보내지 않고(`call`은 거절하고 처음 한 번 알림, `fire`는 버림), 서비스는 `client.supports(이름)`로 미리 볼 수 있다. `services`가 없는 옛 아카커맨드는 모두 있는 것으로 본다.
 - 호스트 서비스를 더할 때는 아카커맨드 `host.js`의 `services`와 `packages/arca-command-client/src/index.js`의 클라이언트 메서드를 함께 더한다(이름이 같아야 `supports`가 맞는다). 응답이 필요 없는 단방향 메시지는 아카커맨드가 없을 때 버린다(`fire`).
 - 클라이언트 스크립트는 Tampermonkey 메뉴를 직접 달지 않고 `setupClientMenu(client, { register: GM_registerMenuCommand, unregister: GM_unregisterMenuCommand, signal })`를 쓴다.
-- 아카커맨드가 없거나 프로토콜 버전이 맞지 않을 때의 화면 안내는 `setupClientNotice(client, { never, signal, installUrl? })`로 띄운다(`never`: 다시 보지 않기 값을 스크립트의 GM 저장소에). 배너는 페이지에 하나만 두고 스크립트끼리 배너의 `data-entries` 속성과 `arca-command:notice` 이벤트로 주고받는다. 아카커맨드가 없으면 모든 스크립트가 기다리므로 스크립트 이름 없이 아카커맨드 설치 카드 하나로, 버전이 맞지 않는 스크립트가 있으면 스크립트마다 한 줄인 목록 카드로 그린다. [설치하기]가 여는 주소(`installUrl`)는 기본이 `ARCA_COMMAND_INSTALL_URL`(최신 Release의 `ArcaCommand.user.js`)이다. `userscript.meta.js`의 `RELEASE`와 같은 주소이므로 바꾸면 함께 고친다.
+- 아카커맨드가 없거나 프로토콜 버전이 맞지 않을 때의 화면 안내는 `setupClientNotice(client, { never, signal, installUrl? })`로 띄운다(`never`: 다시 보지 않기 값을 스크립트의 GM 저장소에). 배너는 페이지에 하나만 두고 스크립트끼리 배너의 `data-entries` 속성과 `arca-command:notice` 이벤트로 주고받는다(모양은 호환 층). 아카커맨드가 없으면 모든 스크립트가 기다리므로 스크립트 이름 없이 아카커맨드 설치 카드 하나로, 버전이 맞지 않는 스크립트가 있으면 스크립트마다 한 줄인 목록 카드로 그린다. [설치하기]가 여는 주소(`installUrl`)는 기본이 `ARCA_COMMAND_INSTALL_URL`(최신 Release의 `ArcaCommand.user.js`)이다. `userscript.meta.js`의 `RELEASE`와 같은 주소이므로 바꾸면 함께 고친다.
 - 페이지 스크립트도 같은 이벤트를 보낼 수 있다. 서드파티 등록을 받는 것이 목적이라 막지 않으므로, 메시지로 받는 값은 믿지 말고 모양을 확인해 쓴다.
+
+### 호환 층 (`arca-command:compat`)
+
+스크립트 사이 메시지를 두 층으로 나눈다.
+
+| 층 | 이벤트 | 하는 일 | 바꾸는 규칙 |
+| --- | --- | --- | --- |
+| 호환 층 | `arca-command:compat`, `arca-command:notice` | 서로가 누구이고 어느 프로토콜 버전인지 알린다. 안내 배너를 맞춘다 | **고정**. 버전이 없고 필드를 더하기만 한다 |
+| 데이터 층 | `arca-command:host`·`arca-command:client` | 등록·호출·설정·라이브러리 | `PROTOCOL`을 올려 바꿀 수 있다 |
+
+- **왜 나누나**: 버전이 맞지 않는다는 사실은 버전이 맞지 않는 상대에게도 전해져야 한다. 지금은 그 정보(`p`)가 바뀔 수 있는 `ready`·`hello` 안에 있어서, 이 두 메시지의 모양을 바꾸면 옛 클라이언트는 상대를 알아보지 못하고 "아카커맨드 없음"으로 잘못 안내한다. 판정에 필요한 것만 고정된 층으로 빼 두면 데이터 층은 `PROTOCOL`을 올려 마음대로 바꿀 수 있다.
+- **협상은 하지 않는다**: 양쪽이 아는 버전 가운데 높은 것을 고르는 식으로 여러 버전을 함께 돌리지 않는다. 호환 층은 **알아내고 안내하는 데까지만** 맡는다. 같은 `PROTOCOL` 안에서 더한 기능은 지금처럼 `ready`의 `services`로 알린다.
+- **코드 위치**: 상수와 모양 검사는 `packages/arca-command-client/src/compat.js`에 따로 두고, `arca-command-client/protocol`이 다시 내보낸다. 그래서 아카커맨드의 bare import 규칙은 바뀌지 않는다. 이 파일은 고정 층이라는 것을 머리 주석에 적는다.
+
+#### 고정 규칙
+
+- 이벤트 이름(`arca-command:compat`·`arca-command:notice`), `detail`이 JSON 문자열이라는 것, 아래 필드의 이름·뜻은 **바꾸지도 빼지도 않는다**. 필드나 `t`를 더하는 것만 허용하고, 모르는 필드·`t`는 무시한다.
+- 호환 층에는 버전 번호가 없다. 꼭 바꿔야 할 일이 생기면 이벤트 이름을 새로 만든다(옛 이벤트도 함께 보낸다).
+- 받은 값은 믿지 않는다. 문자열은 길이를 잘라 화면에 쓰고, 숫자가 아닌 `p`는 버린다.
+
+#### 메시지 (`arca-command:compat`)
+
+- `announce { role, id, name, version, p, client?, ask?, to? }`
+  - `role`: `'host'`(아카커맨드) | `'client'`
+  - `id`: 데이터 층의 `h`·`c`와 같은 값 (HMR로 새로 뜨면 바뀐다)
+  - `name`·`version`: 스크립트 이름·버전 (정보 뷰와 안내에 쓴다)
+  - `p`: 데이터 층 프로토콜 버전(`PROTOCOL`). **하나만** 싣는다
+  - `client`: `arca-command-client` 패키지 버전 (클라이언트만, 배너 주인을 고를 때 쓴다)
+  - `ask`: `true`면 받은 쪽의 반대 역할이 `announce`(`ask` 없이)로 답한다. 답에는 `to: id`를 달고, `to`가 다른 쪽은 무시한다
+- 흐름:
+  1. 아카커맨드와 클라이언트는 뜰 때 `announce { ask: true }`를 보낸다. 어느 쪽이 먼저 떠도, 늦게 뜬 쪽의 `ask`에 먼저 뜬 쪽이 답하므로 맞물린다.
+  2. `p`가 같으면 데이터 층을 연다. 클라이언트는 `hello`를 보내고 지금처럼 `ready`를 받는다.
+  3. `p`가 다르면 데이터 층을 열지 않는다. 아카커맨드는 `onMismatch`와 정보 뷰(`setConnections`, `announce`의 `id`로 두고 같은 `name`이 다시 뜨면 앞의 것을 지운다)에, 클라이언트는 `status: 'mismatch'`(`client.mismatch`: `{ host, client, name, version }`, `host`는 아카커맨드의 `p`)에 알린다. 이때 어느 쪽을 업데이트할지는 `p`가 낮은 쪽으로 정한다.
+  4. 정리될 때는 데이터 층의 `bye`를 그대로 쓴다. 연결하지 않은 상대가 사라진 것은 알 필요가 없다(다음 페이지에서 다시 알린다).
+
+#### 안내 배너 (`arca-command:notice`)
+
+- 배너 호스트 속성(`data-arca-command-notice`)·`data-entries`·버튼 이벤트(`{ t: 'never' | 'close' }`)를 호환 층으로 보고 고정한다.
+- `data-entries`의 줄: `{ [스크립트 이름]: { kind, update?, client } }`
+  - `kind`: `'missing'` | `'mismatch'`. 모르는 `kind`는 목록 카드에 "아카커맨드와 연결하지 못함" 줄로 그린다(모두 `missing`일 때만 아카커맨드 설치 카드)
+  - `client`: 그 줄을 넣은 스크립트의 `arca-command-client` 패키지 버전
+- **배너 주인**: 배너 호스트의 `data-client`에 배너를 그린 스크립트의 패키지 버전을 단다. 그보다 판이 높은 스크립트가 줄을 넣으면 줄을 그대로 옮겨 자기 코드로 배너를 다시 만든다(같거나 낮으면 줄만 더한다). 그래서 줄을 넣은 스크립트 가운데 가장 새 판의 모양·문구로 보인다. `data-client`가 없거나 모양이 틀리면 가장 낮은 판으로 본다.
+- 라이브러리 안내는 지금처럼 아카커맨드가 그린다(`command/library-notice.js`). 이 배너에는 싣지 않는다.
+
+#### 들이는 방법
+
+- 호환 층을 쓰는 클라이언트가 아직 배포되지 않았으므로 옛 판을 챙기지 않는다. `PROTOCOL`은 1로 두고, 버전 판정은 호환 층의 `announce`로만 한다. 데이터 층의 `ready`·`hello`에는 `p`를 싣지 않는다. 호환 층 이전의 아카커맨드·클라이언트와는 서로 알아보지 못한다(아카커맨드 없음으로 보인다).
+- `data-entries`의 줄에는 늘 `client`가 있다고 보고, 없는 줄은 모양이 틀린 것으로 버린다.
+- 패키지 버전(`client`)은 `arca-command-client`의 `package.json`에서 가져온다(`import { version } from '../package.json'`, Vite의 JSON named import). 그래서 이 패키지는 Vite로 묶어 쓴다.
 
 ### 라이브러리 (스크립트끼리 주고받는 서비스)
 
