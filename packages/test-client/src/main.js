@@ -5,16 +5,16 @@ import { createStore } from './platform/storage.js';
 import { log, error } from './platform/log.js';
 import { VARIANT } from './variant.js';
 import { client } from './client.js';
-import listCommand from './commands/list-command.js';
-import gridCommand from './commands/grid-command.js';
-import asyncCommand from './commands/async-command.js';
-import resultCommand from './commands/result-command.js';
-import targetCommand from './commands/target-command.js';
-import panelCommand from './commands/panel-command.js';
-import uploadCommand from './commands/upload-command.js';
-import hostCommand from './commands/host-command.js';
-import secondCommand from './commands/second-command.js';
-import libraryCommand from './commands/library-command.js';
+import listCommand from './commands/list.js';
+import gridCommand from './commands/grid.js';
+import asyncCommand from './commands/async.js';
+import resultCommand from './commands/result.js';
+import targetCommand from './commands/target.js';
+import panelCommand from './commands/panel.js';
+import uploadCommand from './commands/upload.js';
+import hostCommand from './commands/host.js';
+import secondCommand from './commands/second.js';
+import libraryCommand from './commands/library.js';
 import testLibrary from './library/test-library.js';
 
 /**
