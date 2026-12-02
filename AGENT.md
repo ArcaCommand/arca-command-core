@@ -36,7 +36,7 @@
 
 작업 하나를 마칠 때 아래를 빠뜨리지 않는다.
 
-1. 커밋한다.
+1. `pnpm test`가 통과하는지 보고 커밋한다.
 2. 에이전트가 띄운 테스트용 개발 서버를 `pnpm dev:test:stop`으로 내린다.
 3. 테스트 브라우저는 사용자가 거들어야 하는 경우가 아니면 `pnpm browser:stop`으로 닫는다("브라우저 테스트"의 브라우저 닫기 규칙).
 
@@ -96,7 +96,8 @@ packages/
 │  │  └─ upload.js      # 글쓰기 에디터 설정대로 이미지 업로드 (uploadAll → 장마다 { link }). 올린 주소는 조회 키가 30분쯤 뒤 만료되므로 글 밖에 저장하지 않는다
 │  └─ ui/toast.js       # 화면 아래 잠깐 뜨는 토스트 (showToast(문자열, 시간), 시간 0이면 진행 상황처럼 계속 둔다). 다른 스크립트는 client.toast로 호출한다
 packages/test-client/   # 테스트 클라이언트 ("테스트 클라이언트"). 기능 쪽 스크립트와 같은 구조(main·client·settings·features)
-tools/                  # 테스트 도구 ("브라우저 테스트"). scripts.mjs: 테스트하는 스크립트 목록
+packages/*/test/        # 유닛 테스트 ("유닛 테스트"). src/와 같은 폴더 구조
+tools/                  # 테스트 도구 ("브라우저 테스트"). scripts.mjs: 테스트하는 스크립트 목록, test/gm.js: 유닛 테스트의 가짜 GM API
 .github/workflows/      # 배포 ("배포"). release.yml: 아카커맨드 Release, publish-client.yml: arca-command-client npm
 ```
 
@@ -289,6 +290,7 @@ tools/                  # 테스트 도구 ("브라우저 테스트"). scripts.m
 | `pnpm dev:test` | **자동화 테스트용** 개발 서버. `tools/scripts.mjs`의 스크립트(아카커맨드·테스트 클라이언트 A·B, 적어 둔 다른 저장소 스크립트)의 서버를 3201부터 빈 포트(사용자 포트는 건너뜀)에 띄우고 포트를 `node_modules/.cache/aha-dev-test.json`에 적는다(`tools/dev-test.mjs`). 하나가 끝나면 모두 내린다. `status`·`stop`(`pnpm dev:test:stop`) |
 | `pnpm build` | 배포 빌드 → `packages/arca-command-core/dist/ArcaCommand.user.js`·`ArcaCommand.meta.js` |
 | `pnpm build:debug` | 디버그 빌드 → `packages/arca-command-core/dist/ArcaCommand.debug.user.js` |
+| `pnpm test` | 유닛 테스트("유닛 테스트"). `pnpm test:watch`는 고칠 때마다 다시 돌린다 |
 
 ## 배포
 
@@ -306,12 +308,34 @@ tools/                  # 테스트 도구 ("브라우저 테스트"). scripts.m
 
 - 기능 쪽 스크립트와 같은 구조(`main.js`·`client.js`·`settings/`·`features/`, 메뉴·안내 배너·디버그 게이트)를 가진다. 변형(A·B)은 `vite.config.js`·`vite.config.b.js`(공통 `vite.shared.js`)의 `__TEST_VARIANT__`로 나뉘고, 이름·id·로그 접두어는 `src/variant.js`에 있다.
 - A의 명령어는 `arca-command-client`의 기능을 하나 이상씩 쓴다: `/tlist`(목록·옵션·별명·Ctrl+Enter·팔레트 run·세부 설정), `/tgrid`(그리드·그룹·후보 이미지·두 번째 단계), `/tasync`(힌트·Promise 후보·refresh), `/tresult`(write·remove·open·Promise 결과), `/ttarget`(target·insertHtml·saveUndo), `/tpanel`(기능의 화면·THEME_CSS·테마 따라가기), `/tupload`(upload·진행 토스트), `/thost`(toast·removeToast·openSettings·status·supports). 의존 모듈 `test-module`(공통 설정으로 넘기는 동작 버튼·세부 설정)을 `requires`로 쓴다. 기능 `test-library`는 라이브러리 `arca-command-test/calc`를 제공한다(`provide`). B는 `/tb`와, A의 라이브러리를 쓰는 `/tbl`(`use`·`info.requires`)이다.
-- **`arca-command-client`나 엔진에 기능(호스트 서비스·명령어 스펙·결과 값·설정 화면 항목 등)을 더하면, 테스트 클라이언트에 그것을 쓰는 곳을 더하고 `tools/browser/command-check.mjs`에 테스트를 더한다.**
+- **`arca-command-client`나 엔진에 기능(호스트 서비스·명령어 스펙·결과 값·설정 화면 항목 등)을 더하면 유닛 테스트를 먼저 더한다.** 그 기능이 사이트·입력 필드·화면에 닿으면(아래 "언제 브라우저 테스트까지 돌리나") 테스트 클라이언트에 그것을 쓰는 곳을 더하고 `tools/browser/command-check.mjs`에도 테스트를 더한다.
 - 테스트 명령어 이름은 `t`로 시작한다. 기능 쪽 스크립트의 실제 명령어 이름을 쓰지 않는다.
+
+## 유닛 테스트 (`packages/*/test/`)
+
+브라우저 없이 Node에서 도는 Vitest 테스트다(`pnpm test`, 몇 초). 고칠 때마다 먼저 이것을 돌린다.
+
+- 테스트 파일은 그 패키지의 `test/` 아래에 `src/`와 같은 폴더 구조로 `*.test.js`로 둔다. 설정은 루트 `vitest.config.js` 한 곳이다.
+- 빌드 상수는 디버그 빌드 값으로 들어가고, `$`(GM API)는 메모리에 값을 두는 가짜 모듈(`tools/test/gm.js`, `gmReset()`)로 바뀐다.
+- DOM이 필요한 파일만 맨 위에 `// @vitest-environment happy-dom`을 쓴다. happy-dom에는 레이아웃(`getBoundingClientRect`)이 없고 contenteditable의 선택 영역이 불완전하다.
+- 메시지 왕복은 `test/command/bridge-harness.js`의 `useBridgeHarness()`로 호스트(`startBridge`)와 클라이언트(`createClient`)를 한 창에 띄워 테스트한다. 레지스트리는 진짜를, 설정 화면·라이브러리 안내 배너는 받은 것만 기록하는 가짜 모듈(`bridge-mocks.js`, `vi.mock`)을 쓴다. 페이지 스크립트가 보낼 날 메시지(사칭·다른 프로토콜 버전·옛 호스트)는 `h.raw`로 보낸다. 옛 아카커맨드는 브라우저 테스트처럼 사이트 localStorage(`arca-command:debug-hide-service`)로 모킹한다.
+- 모듈 안에 상태가 있는 곳(레지스트리·`config.js`)은 테스트마다 `AbortController`로 등록을 거두거나 하네스의 `afterEach`가 정리한다. 테스트끼리 등록이 남지 않게 한다.
+- 사이트·DOM을 읽는 함수에서 판단하는 부분은 순수 함수로 나눠 테스트한다(예: `readFieldCommand` → `matchFieldCommand`).
+- 테스트를 더했으면 그 테스트가 지키는 코드를 일부러 틀리게 바꿔 실패하는지 한 번 확인하고 되돌린다.
+
+### 언제 브라우저 테스트까지 돌리나
+
+- 명령어 엔진의 판단·프로토콜·브리지·설정 값 흐름만 고쳤으면 `pnpm test`와 `pnpm build`까지만 한다.
+- 다음을 고쳤으면 `pnpm browser:test`도 돌린다(관련된 부분만: `basic`·`scenarios`·`library`).
+  - `site/`·`host.js`(아카라이브 페이지·에디터·업로드·테마)
+  - 입력 필드의 커서·텍스트 바꾸기(`field/text-field.js`·`typed-slash.js`)·한글 조합(`platform/ime-keys.js`)
+  - 화면이 보이는 모양·위치(피커·팔레트·설정 화면·토스트의 CSS, Shadow DOM, `stopKeyLeaks`)
+  - 유저스크립트 헤더·빌드 설정·Tampermonkey에 따라 달라지는 것(GM API, Firefox 샌드박스)
+- `main`에 머지하기 전에는 두 브라우저로 모두 돌린다.
 
 ## 브라우저 테스트 (`tools/browser/`)
 
-기능을 구현하면 실제 아카라이브 페이지에서 확인한다. Tampermonkey를 설치해 둔 **이 프로젝트 전용 프로필**의 Chrome·Firefox를 puppeteer-core로 조작한다.
+유닛 테스트로 확인할 수 없는 것(위 "언제 브라우저 테스트까지 돌리나")은 실제 아카라이브 페이지에서 확인한다. Tampermonkey를 설치해 둔 **이 프로젝트 전용 프로필**의 Chrome·Firefox를 puppeteer-core로 조작한다.
 
 ### 브라우저와 연결
 
@@ -357,7 +381,7 @@ tools/                  # 테스트 도구 ("브라우저 테스트"). scripts.m
 | `pnpm browser:chrome start [url...]` | 테스트 Chrome 띄우기 (`status`: 탭·락, `stop`) |
 | `pnpm browser:firefox start [url...]` | 테스트 Firefox 띄우기 (`status`: 탭·락, `stop`, `restart`) |
 | `pnpm browser:install [--firefox] [--only=<id>,…]` | 테스트용 개발 서버(`dev:test`)의 스크립트를 Tampermonkey에 설치·업데이트 (아카커맨드 먼저). 다른 작업 폴더가 락을 잡고 있으면 하지 않는다 |
-| `pnpm browser:test [--firefox] [basic | scenarios | library]` | 테스트 클라이언트로 아카커맨드의 기능을 모두 테스트(`tools/browser/command-check.mjs`). basic: 명령어 팔레트·설정 화면(스크립트 드롭다운·공통 설정·동작 버튼·뷰 전환·정보 뷰와 새 버전 확인)·기능의 화면과 테마, 본문의 후보 목록·옵션·힌트·그리드·이미지·두 번째 단계·늦은 데이터·결과 값·입력 필드 다루기·Ctrl+Enter·이미지 업로드, 댓글창. scenarios: 아카커맨드 없음(안내 배너)·지연 로드, 클라이언트 없음(정보 뷰만)·지연 로드·하나뿐, 프로토콜 버전이 다름(정보 뷰의 호환성). library: 라이브러리 호출·JSON·오류·시간 초과·파일·설정 화면(라이브러리 뷰·라이브러리 스크립트 모킹)·남의 이름 막기, 제공 쪽 없음(안내 배너)·지연 로드·버전 불일치·옛 아카커맨드 모킹·끄면 사라짐·HMR 재등록(테스트 중에 소스 파일 끝에 빈 줄을 더했다 되돌린다). 인자가 없으면 모두. 엔진·프로토콜·화면을 고쳤으면 두 브라우저로 돌린다 |
+| `pnpm browser:test [--firefox] [basic | scenarios | library]` | 테스트 클라이언트로 아카커맨드의 기능을 모두 테스트(`tools/browser/command-check.mjs`). basic: 명령어 팔레트·설정 화면(스크립트 드롭다운·공통 설정·동작 버튼·뷰 전환·정보 뷰와 새 버전 확인)·기능의 화면과 테마, 본문의 후보 목록·옵션·힌트·그리드·이미지·두 번째 단계·늦은 데이터·결과 값·입력 필드 다루기·Ctrl+Enter·이미지 업로드, 댓글창. scenarios: 아카커맨드 없음(안내 배너)·지연 로드, 클라이언트 없음(정보 뷰만)·지연 로드·하나뿐, 프로토콜 버전이 다름(정보 뷰의 호환성). library: 라이브러리 호출·JSON·오류·시간 초과·파일·설정 화면(라이브러리 뷰·라이브러리 스크립트 모킹)·남의 이름 막기, 제공 쪽 없음(안내 배너)·지연 로드·버전 불일치·옛 아카커맨드 모킹·끄면 사라짐·HMR 재등록(테스트 중에 소스 파일 끝에 빈 줄을 더했다 되돌린다). 인자가 없으면 모두. 언제 돌리는지는 "언제 브라우저 테스트까지 돌리나" |
 | `pnpm browser:check [--firefox] [url] [초]` | 페이지를 열어 스크립트의 로그(`[ArcaCommand]`·`[HoloAssist]`·`[ArcaEssential]`, 스크립트마다 몇 줄인지도)와 스크립트 오류를 출력 (`--keep`, `--all-errors`). 같은 주소의 탭이 열려 있으면 새 탭 대신 그 탭을 새로 고친다. 브라우저가 꺼져 있으면 띄운다(닫지 않는다). `--keep`이면 연 탭도 닫지 않는다 |
 | `pnpm browser:stop [--chrome \| --firefox] [--force]` | 테스트 브라우저 닫기 (기본은 둘 다, 꺼져 있으면 건너뜀, 다른 작업 폴더가 락을 잡았으면 `--force` 없이는 건너뜀) |
 
