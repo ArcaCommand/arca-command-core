@@ -60,7 +60,8 @@ import { SettingsPanel } from './panel.js';
  *
  * @typedef {object} SettingsItem  명령어 하나
  * @property {string} id             등록 키 (bridge.js)
- * @property {string} name           목록에 보일 이름 (예: '/tlist')
+ * @property {string} name           목록에 보일 이름 (명령어의 title, 없으면 '/tlist')
+ * @property {string} [command]      명령어 (예: '/tlist'). name과 다르면 상세 제목 옆에 보인다
  * @property {string} [description]
  * @property {Place[]} places        쓸 수 있는 곳
  * @property {SettingOption[]} [options]

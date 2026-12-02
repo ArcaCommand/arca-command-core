@@ -884,7 +884,9 @@ export class SettingsPanel {
     const out = [];
 
     const head = el('div', 'detail-head');
-    head.append(el('h3', 'detail-title', f.name), this.renderSwitch({ checked: on, label: '사용', role: 'enabled', focusKey: 'enabled' }));
+    head.append(el('h3', 'detail-title', f.name));
+    if (f.command && f.command !== f.name) head.append(el('code', 'kind', f.command));
+    head.append(this.renderSwitch({ checked: on, label: '사용', role: 'enabled', focusKey: 'enabled' }));
     out.push(head);
 
     if (f.description) out.push(el('p', 'desc', f.description));

@@ -156,6 +156,17 @@ describe('명령어 보기', () => {
     expect($('.options.off')).not.toBeNull();
   });
 
+  it('명령어 상세: 이름이 명령어와 다르면 제목 옆에 명령어를 보인다', () => {
+    script({ items: [{ id: 'a', name: '트위터 링크', command: '/tw', places: [] }, { id: 'b', name: '/tb', command: '/tb', places: [] }] });
+    openSettings('ta');
+    click('[data-id="a"]');
+    expect(text($('.detail-title'))).toBe('트위터 링크');
+    expect(text($('.detail-head code.kind'))).toBe('/tw');
+    click('[data-id="b"]');
+    expect(text($('.detail-title'))).toBe('/tb');
+    expect($('.detail-head code.kind')).toBeNull();
+  });
+
   it('세부 설정이 없는 명령어도 쓸 수 있는 곳을 보인다', () => {
     script();
     openSettings('ta');

@@ -33,6 +33,7 @@ export { PAGE };
  * @property {string[]} [aliases]
  * @property {Place[]} places
  * @property {string} description
+ * @property {string} [title]  설정 화면에 보일 이름 (예: '트위터 링크'). 없으면 `/<name>`
  * @property {string} [paletteDescription]
  * @property {string} [glyph]
  * @property {string} [usage]
@@ -786,6 +787,7 @@ function commandData(d) {
     aliases: d.aliases,
     places: d.places,
     description: d.description,
+    title: d.title,
     paletteDescription: d.paletteDescription,
     glyph: d.glyph,
     usage: d.usage,

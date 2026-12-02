@@ -12,12 +12,14 @@ const CHOICES = [
  * /tresult: 고른 뒤 할 일(결과 값)을 모두 테스트한다.
  * - 인자 없이 Enter → 목록(enter: 'list')
  * - write(HTML·글자) / remove / open: 'grid' / Promise로 늦게 write / 아무것도 돌려주지 않음
+ * - 설정 화면에는 /tresult 대신 title로 보인다
  * @param {AbortSignal} signal
  */
 export default function resultCommand(signal) {
   client.registerCommand(
     {
       name: 'tresult',
+      title: '결과 모양 (테스트)',
       places: ['body', 'comment'],
       description: '고른 뒤 할 일 (테스트)',
       glyph: '🎯',

@@ -51,7 +51,7 @@ export function startBridge({ info, services, onMismatch, signal }) {
    * @property {AbortController | null} tab  설정 화면에 등록한 이 스크립트의 정리 신호 (보일 것이 없으면 null)
    *
    * @typedef {object} CommandEntry
-   * @property {{ name: string, description: string, places: any[] }} def
+   * @property {{ name: string, title: string, description: string, places: any[] }} def  title: 설정 화면에 보일 이름 (없으면 '')
    * @property {import('./settings/index.js').SettingOption[]} options
    * @property {import('./settings/index.js').SettingAction[]} actions
    * @property {{ enabled: boolean, values: Record<string, unknown>, custom: boolean }} state
@@ -352,7 +352,7 @@ export function startBridge({ info, services, onMismatch, signal }) {
         return c.info.version;
       },
       get items() {
-        return [...c.commands].map(([k, e]) => ({ id: k, name: `/${e.def.name}`, description: e.def.description, places: e.def.places, options: e.options, actions: e.actions }));
+        return [...c.commands].map(([k, e]) => ({ id: k, name: e.def.title || `/${e.def.name}`, command: `/${e.def.name}`, description: e.def.description, places: e.def.places, options: e.options, actions: e.actions }));
       },
       get common() {
         return c.common;
@@ -545,7 +545,7 @@ export function startBridge({ info, services, onMismatch, signal }) {
         c.commands.delete(k);
         /** @type {CommandEntry} */
         const entry = {
-          def: { name: String(msg.def.name).toLowerCase(), description: String(msg.def.description ?? ''), places: Array.isArray(msg.def.places) ? msg.def.places : [] },
+          def: { name: String(msg.def.name).toLowerCase(), title: textOr(msg.def.title)?.trim().slice(0, 40) ?? '', description: String(msg.def.description ?? ''), places: Array.isArray(msg.def.places) ? msg.def.places : [] },
           options: optionsOf(msg.def.options),
           actions: actionsOf(msg.def.actions),
           state: commandStateOf(msg.state),

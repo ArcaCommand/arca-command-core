@@ -177,7 +177,7 @@ describe('설정', () => {
     const go = vi.fn(() => '했음');
     const sig = new AbortController().signal;
     client.registerCommand({ name: 'tone', places: ['palette'], description: '하나', options: OPTIONS, actions: [{ key: 'go', label: '실행', run: go }], suggest }, sig);
-    client.registerCommand({ name: 'ttwo', places: ['body'], description: '둘', defaultEnabled: false }, sig);
+    client.registerCommand({ name: 'ttwo', title: '  둘째 명령어 ', places: ['body'], description: '둘', defaultEnabled: false }, sig);
     await client.ready;
     const script = settings.scripts.find((s) => s.id === 'tset');
     return { client, script, map, suggest, go, ping, close: () => client.close() };
@@ -186,7 +186,8 @@ describe('설정', () => {
   it('스크립트마다 명령어(등록 순서)·공통 설정을 설정 화면에 보인다', async () => {
     const { script, close } = await connect();
     try {
-      expect(script.items.map((x) => x.name)).toEqual(['/tone', '/ttwo']);
+      // title이 있으면 그것을(앞뒤 공백을 떼고), 없으면 /<name>을 보인다. command는 늘 /<name>
+      expect(script.items.map((x) => [x.name, x.command])).toEqual([['/tone', '/tone'], ['둘째 명령어', '/ttwo']]);
       expect(script.items[0]).toMatchObject({ description: '하나', places: ['palette'], options: [{ key: 'fast' }, { key: 'mode' }], actions: [{ key: 'go', label: '실행' }] });
       expect(script.common).toMatchObject([{ id: 'mod', title: '공통', actions: [{ key: 'ping' }] }]);
       const [k1, k2] = script.items.map((x) => x.id);

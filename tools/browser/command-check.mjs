@@ -317,8 +317,8 @@ async function basic(browser, full) {
     const s = await settingsTabs(page, A.id);
     check('설정 탭은 이름순, 테스트로 열면 그 탭', s?.tabs.join(',') === `${A.name}*,${B.name}`, JSON.stringify(s?.tabs));
     check(
-      '설정 목록: 맨 위 공통 설정, 구분선 아래 등록한 명령어 (공통 설정 섹션은 항목이 아님)',
-      !!s && s.items[0] === '#common' && s.dividers === 1 && s.names.slice(1, 4).join(',') === '/tlist,/tgrid,/tasync' && s.names.includes('/thost') && !s.names.includes('테스트 모듈'),
+      '설정 목록: 맨 위 공통 설정, 구분선 아래 등록한 명령어(title이 있으면 그 이름) (공통 설정 섹션은 항목이 아님)',
+      !!s && s.items[0] === '#common' && s.dividers === 1 && s.names.slice(1, 4).join(',') === '/tlist,/tgrid,/tasync' && s.names.includes('/thost') && s.names.includes('결과 모양') && !s.names.includes('/tresult') && !s.names.includes('테스트 모듈'),
       JSON.stringify(s?.names),
     );
     // 끈 명령어는 팔레트에서 빠지고, 켜면 돌아온다 (값은 테스트 A가 저장한다)

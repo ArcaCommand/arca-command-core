@@ -42,6 +42,7 @@
 
 명령어 하나가 자기 설정을 들고 등록한다. 설정 화면의 명령어 목록은 그 스크립트가 등록한 명령어(등록한 순서)이고, 따로 등록하는 설정 탭은 없다.
 
+- `title`: 설정 화면에 보일 이름(예: `트위터 링크`). 없으면 `/<name>`이다. 있으면 상세 제목 옆에 `/<name>`을 같이 보이고, 목록에서는 끝의 괄호를 뗀다. 입력 필드 목록·팔레트에는 쓰지 않는다.
 - `defaultEnabled`(기본 `true`): 설정이 없을 때 켜져 있는지. 끈 명령어는 등록한 채로 두고, 엔진이 입력 필드 명령어 목록·명령어 팔레트에서 뺀다(엔진 쪽 `CommandDef.enabled()`). 스크립트가 다시 등록하지 않는다.
 - `options`: 세부 설정(`{ key, label, description?, type: 'toggle' | 'select', default, choices? }`). 값은 콜백(`suggest`·`enter`·`pick`·`run`)의 `ctx.options`로 **부를 때마다** 받는다. 값이 바뀌어도 명령어를 다시 등록하거나 다시 시작하지 않는다.
 - `actions`: 설정 화면의 동작 버튼(`{ key, label, description?, busyText?, run }`). `run`이 돌려준 글자를 화면 아래 안내에 보이고, 던지면 실패로 보인다.

@@ -72,7 +72,7 @@ tools/                  # 테스트 도구. scripts.mjs: 테스트하는 스크�
 
 설정 항목은 명령어다. 명령어가 자기 설정(`defaultEnabled`·`options`·`actions`)을 들고 등록하고(명령어 쪽 스펙은 [command-spec.md](command-spec.md)의 "명령어의 설정"), 스크립트 전체에 걸리는 것은 `createClient`의 `common`(공통 설정)으로 넘긴다. 따로 등록하는 설정 탭은 없다.
 
-- 설정 화면(`command/settings/`)의 스크립트 하나(`SettingsScript`)는 `bridge.js`가 그 스크립트의 명령어(등록한 순서)와 `hello`로 받은 공통 설정·`placeLabels`로 만든다. 명령어 항목(`SettingsItem`)은 **등록 키 `k`**로 가리키고 이름은 `/<name>`으로 보인다. 명령어·공통 설정·라이브러리 중 하나라도 있으면 설정 화면에 보인다.
+- 설정 화면(`command/settings/`)의 스크립트 하나(`SettingsScript`)는 `bridge.js`가 그 스크립트의 명령어(등록한 순서)와 `hello`로 받은 공통 설정·`placeLabels`로 만든다. 명령어 항목(`SettingsItem`)은 **등록 키 `k`**로 가리키고 이름은 명령어의 `title`(없으면 `/<name>`)로 보인다(`SettingsItem`의 `name`, 명령어는 `command`). 명령어·공통 설정·라이브러리 중 하나라도 있으면 설정 화면에 보인다.
 - 새 종류의 입력(숫자 등)이 필요하면 `command/settings/index.js`의 `SettingOption`, `command/settings/panel.js`의 `renderOption`, `bridge.js`의 모양 확인(`optionsOf`), `arca-command-client`의 값 검사(`store.js`의 `isValid`)를 함께 고친다.
 - 설정 화면은 값을 직접 저장하지 않는다. GM 저장소가 스크립트마다 따로라서, 값은 `arca-command-client`가 그 스크립트의 저장소에 저장한다(`createClient`의 `storage`). 화면이 값을 바꾸면 `bridge.js`가 클라이언트에 `call`(명령어: `setting.enable`·`setting.option`·`setting.reset`·`setting.action`을 `k`로, 공통 설정: `common.option`·`common.reset`·`common.action`, 스크립트 전체: `script.reset`)로 묻고, 응답의 새 값(`state`)을 둔다. 명령어용과 공통 설정용 호출을 섞지 않는다.
 - 꺼진 명령어는 등록한 채로 둔다. `bridge.js`가 켜짐이 바뀐 것을 받으면 레지스트리에 알려(`refresh`) 입력 필드 명령어 목록·팔레트에서 뺀다(`CommandDef.enabled()`).
