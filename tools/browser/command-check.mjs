@@ -478,7 +478,7 @@ async function basic(browser, full) {
       await setGates(page, { 'arca-command': 'off' });
       await page.reload({ waitUntil: 'domcontentloaded' });
       const n = await noticeBoth(page);
-      check('아카커맨드가 없으면 안내 배너 하나에 두 스크립트', n.count === 1 && n.text.includes(A.name) && n.text.includes(B.name), JSON.stringify(n));
+      check('아카커맨드가 없으면 안내 배너 하나 (두 스크립트, 아카커맨드 설치 카드)', n.count === 1 && n.solo && n.entries.length === 2 && n.text.includes('아카커맨드를 설치'), JSON.stringify(n));
       await setGates(page, {});
     }
 
@@ -496,8 +496,19 @@ const notice = (page) =>
   page.evaluate(() => {
     const hosts = document.querySelectorAll('[data-arca-command-notice]');
     const root = hosts[0]?.shadowRoot;
-    const install = /** @type {HTMLElement | null | undefined} */ (root?.querySelector('.install'));
-    return { count: hosts.length, rows: root?.querySelectorAll('.lines li').length ?? 0, text: root?.querySelector('.lines')?.textContent ?? '', install: !!install && !install.hidden };
+    let entries = [];
+    try {
+      entries = Object.keys(JSON.parse(hosts[0]?.getAttribute('data-entries') || '{}'));
+    } catch {}
+    return {
+      count: hosts.length,
+      // solo: 아카커맨드 없음 카드(스크립트 이름 없음). 아니면 스크립트별 목록
+      solo: !!root?.querySelector('.solo'),
+      entries,
+      rows: root?.querySelectorAll('.lines li').length ?? 0,
+      text: root?.querySelector('.box')?.textContent?.replace(/\s+/g, ' ') ?? '',
+      install: !!root?.querySelector('.install'),
+    };
   });
 /**
  * 안내 배너에 두 스크립트(A·B)가 다 들어올 때까지 기다린다. 스크립트마다 자기가 뜬 때부터 대기 시간을 세고 줄을 더하므로,
@@ -509,7 +520,7 @@ async function noticeBoth(page) {
   const both = await until(async () => {
     const x = await notice(page);
     if (x.count && !first) first = Date.now();
-    return x.text.includes(A.name) && x.text.includes(B.name) ? x : null;
+    return x.entries.includes(A.name) && x.entries.includes(B.name) ? x : null;
   }, { timeout: CLIENT_NOTICE_MS + 6000 });
   return both ? { ...both, lagMs: Date.now() - first } : await notice(page);
 }
@@ -536,7 +547,7 @@ async function scenarios(browser) {
     await run('아카커맨드 없음', { 'arca-command': 'off' });
     check('안내 배너가 뜸', await noticeCount(page, 1));
     const n1 = await noticeBoth(page);
-    check('안내 배너 하나에 두 스크립트가 한 줄씩', n1.count === 1 && n1.rows === 2 && n1.text.includes(A.name) && n1.text.includes(B.name) && n1.text.includes('아카커맨드 없음'), JSON.stringify(n1));
+    check('안내 배너 하나: 스크립트 이름 없는 아카커맨드 설치 카드', n1.count === 1 && n1.solo && n1.entries.length === 2 && !n1.text.includes(A.name) && !n1.text.includes(B.name), JSON.stringify(n1));
     check('안내 배너에 설치하기 버튼', n1.install);
     const p1 = await paletteNames(page, 800);
     check('아카커맨드가 없으면 / 팔레트가 뜨지 않음', p1.length === 0, p1.join(' '));
@@ -587,7 +598,7 @@ async function scenarios(browser) {
       const x = await notice(page);
       return x.count === 1 && x.text.includes('버전 맞지 않음') ? x : null;
     }, { timeout: CLIENT_NOTICE_MS + 4000 }) ?? (await notice(page));
-    check('안내 배너가 버전 불일치로 바뀜 (어느 쪽을 업데이트할지)', n4.count === 1 && n4.text.includes('버전 맞지 않음') && / 업데이트$/.test(n4.text), n4.text);
+    check('안내 배너가 스크립트별 버전 불일치로 바뀜 (어느 쪽을 업데이트할지)', n4.count === 1 && !n4.solo && n4.rows === 2 && n4.text.includes(`버전 맞지 않음 · ${A.name} 업데이트`), n4.text);
   } finally {
     await setGates(page, {}).catch(() => {});
     await releasePage(browser, page);
@@ -681,7 +692,7 @@ async function library(browser) {
     libraryOff = true;
     await setLibraryProvided(page, logs, false);
     const gone = await libNoticeUntil(page, (n) => n.shown);
-    check('사라지면 안내 배너 (설치하기·사이트 테마)', gone.shown && gone.text.includes(`${B.name}: ${A.name}이(가) 있어야`) && gone.install === 1 && ['dark', 'light'].includes(gone.theme), JSON.stringify(gone));
+    check('사라지면 안내 배너 (설치하기·사이트 테마)', gone.shown && gone.text.includes(B.name) && gone.text.includes(`${A.name} 없음`) && gone.install === 1 && ['dark', 'light'].includes(gone.theme), JSON.stringify(gone));
     await setLibraryProvided(page, logs, true);
     libraryOff = false;
     check('다시 제공하면 안내 배너가 사라짐', !(await libNoticeUntil(page, (n) => !n.shown, 3000)).shown);
@@ -698,10 +709,10 @@ async function library(browser) {
     // 4. 제공 쪽 없음: 안내 배너·다시 보지 않기
     await load('A 없음', { gates: { [A.id]: 'off' } });
     const n1 = await libNoticeUntil(page, (n) => n.shown);
-    check('A가 없으면 안내 배너', n1.shown && n1.text.includes(`${A.name}이(가) 있어야`), JSON.stringify(n1));
+    check('A가 없으면 안내 배너', n1.shown && n1.text.includes(B.name) && n1.text.includes(`${A.name} 없음`), JSON.stringify(n1));
     // 시작 지연 장치로 막은 A는 자기 안내 배너(아카커맨드 필요)를 띄우지만, B는 아카커맨드와 이어졌으므로 그 배너에 없다
     await noticeCount(page, 1);
-    check('B는 클라이언트의 안내 배너(아카커맨드 없음)에 없음', !(await notice(page)).text.includes(B.name), (await notice(page)).text);
+    check('B는 클라이언트의 안내 배너(아카커맨드 없음)에 없음', !(await notice(page)).entries.includes(B.name), JSON.stringify(await notice(page)));
     await clickLibNotice(page, 'never');
     await sleep(300);
     await page.reload({ waitUntil: 'domcontentloaded' });
@@ -719,19 +730,19 @@ async function library(browser) {
     // 6. 버전 불일치: 안내 배너가 어느 쪽을 업데이트할지 알린다
     await load('A가 2.0.0을 제공', { version: '2.0.0' });
     const v1 = await libNoticeUntil(page, (n) => n.shown);
-    check('안내 배너: 쓰는 쪽을 업데이트', v1.shown && v1.text.includes(`${B.name}을(를) 업데이트`), v1.text);
+    check('안내 배너: 쓰는 쪽을 업데이트', v1.shown && v1.text.includes(`맞지 않음 · ${B.name} 업데이트`) && v1.install === 0, v1.text);
     await load('A가 0.9.0을 제공', { version: '0.9.0' });
     const v2 = await libNoticeUntil(page, (n) => n.shown);
-    check('안내 배너: 제공 쪽을 업데이트 (업데이트하기)', v2.shown && v2.text.includes('v1.0.0 이상으로 업데이트') && v2.text.includes('업데이트하기'), v2.text);
+    check('안내 배너: 제공 쪽을 업데이트 (업데이트 버튼)', v2.shown && v2.text.includes('v1.0.0 이상 필요') && v2.install === 1, JSON.stringify(v2));
 
     // 7. 옛 아카커맨드 모킹 (ready의 services에 provide가 없음): 클라이언트의 배너만, 명령어는 그대로
     await load('옛 아카커맨드', { hide: 'provide' });
     await waitConnected(logs, from);
     const old = (await until(async () => {
       const x = await notice(page);
-      return x.count === 1 && x.text.includes('아카커맨드와 버전이 맞지 않아') ? x : null;
+      return x.count === 1 && x.text.includes('아카커맨드가 옛 버전') ? x : null;
     }, { timeout: CLIENT_NOTICE_MS + 5000 })) ?? (await notice(page));
-    check('클라이언트의 안내 배너: 아카커맨드를 업데이트', old.count === 1 && old.text.includes(`${B.name}: 아카커맨드와 버전이 맞지 않아`) && old.text.includes('아카커맨드을(를) 업데이트'), old.text);
+    check('클라이언트의 안내 배너: 아카커맨드를 업데이트', old.count === 1 && !old.solo && old.text.includes(B.name) && old.text.includes('아카커맨드가 옛 버전') && old.install, old.text);
     await sleep(Math.max(0, LIBRARY_NOTICE_MS - CLIENT_NOTICE_MS));
     check('옛 아카커맨드는 라이브러리 배너를 그리지 않음', !(await libNotice(page)).shown);
     const p7 = await paletteNames(page);

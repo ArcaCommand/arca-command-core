@@ -67,3 +67,63 @@ export const THEME_CSS = `
   --aha-shadow-float: 0 6px 24px rgb(0 0 0 / 50%);
 }
 `;
+
+/**
+ * 안내 카드의 모양 (공개 프로토콜). 아카커맨드가 그리는 라이브러리 안내(command/library-notice.js)와
+ * 클라이언트가 그리는 버전 불일치 안내(notice.js)가 같은 카드로 보이게 여기 한 곳에 둔다. THEME_CSS 뒤에 붙인다.
+ *
+ * ```html
+ * <section class="box" role="alert">
+ *   <header><span class="icon">…</span><strong class="title">…</strong><button class="close">…</button></header>
+ *   <ul class="lines">
+ *     <li><span class="dot [warn]"></span><span class="name">스크립트</span>
+ *       <span class="issues"><span class="issue" data-key="…"><span>할 일</span><button class="install small">설치</button></span>…</span>
+ *     </li>
+ *   </ul>
+ *   <footer><span class="hint">…</span><button class="never">다시 보지 않기</button></footer>
+ * </section>
+ * ```
+ * z-index는 그리는 쪽이 `.box`에 정한다.
+ */
+export const NOTICE_CSS = `
+.box {
+  position: fixed; left: 50%; bottom: 16px; translate: -50% 0;
+  width: min(460px, calc(100vw - 32px)); box-sizing: border-box; overflow: hidden;
+  border-radius: 12px; border: 1px solid var(--aha-border);
+  background: var(--aha-bg); color: var(--aha-fg); font: 13px/1.5 system-ui, sans-serif; box-shadow: var(--aha-shadow);
+  animation: aha-notice-enter 500ms cubic-bezier(.2, .8, .2, 1);
+}
+@keyframes aha-notice-enter { from { opacity: 0; transform: translateY(12px); } }
+@media (prefers-reduced-motion: reduce) { .box { animation: none; } }
+svg { width: 18px; height: 18px; display: block; }
+header { display: flex; align-items: center; gap: 10px; padding: 10px 8px 8px 16px; }
+.icon { color: var(--aha-active); }
+.title { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; }
+.lines { list-style: none; margin: 0; padding: 0 16px; }
+li { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-top: 1px solid var(--aha-border); }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; margin-top: 7px; background: var(--aha-active); }
+.dot.warn { background: var(--aha-warn); }
+.name { font-weight: 500; flex-shrink: 0; }
+.issues { flex: 1; min-width: 0; display: grid; gap: 4px; justify-items: end; }
+.issue { display: flex; align-items: center; gap: 8px; min-height: 21px; color: var(--aha-sub); font-size: 12px; text-align: right; }
+footer {
+  display: flex; align-items: center; gap: 4px; padding: 8px 12px 8px 16px;
+  background: var(--aha-field); border-top: 1px solid var(--aha-border);
+}
+.hint { flex: 1; min-width: 0; color: var(--aha-sub); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; outline: none; border-radius: 6px; }
+.never { padding: 5px 10px; color: var(--aha-sub); }
+.close { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; color: var(--aha-sub); flex-shrink: 0; }
+.never:hover, .never:focus-visible, .close:hover, .close:focus-visible { background: var(--aha-hover); color: var(--aha-fg); }
+.small { padding: 1px 9px; font-size: 12px; color: var(--aha-fg); border: 1px solid var(--aha-border); flex-shrink: 0; }
+.small:hover, .small:focus-visible { border-color: var(--aha-active); background: var(--aha-hover); }
+.primary { padding: 5px 14px; background: var(--aha-active); color: var(--aha-active-fg); font-weight: 600; }
+.primary:hover, .primary:focus-visible { filter: brightness(1.1); box-shadow: 0 0 0 2px var(--aha-bg), 0 0 0 4px var(--aha-active); }
+`;
+
+/** 안내 카드의 아이콘 (stroke SVG 글자) */
+export const NOTICE_ICONS = {
+  terminal:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l6-5-6-5"/><path d="M12 19h8"/></svg>',
+  close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+};

@@ -1,4 +1,4 @@
-import { THEME_CSS } from 'arca-command-client/theme';
+import { THEME_CSS, NOTICE_CSS, NOTICE_ICONS } from 'arca-command-client/theme';
 import { parseVersion } from 'arca-command-client/protocol';
 import { stopKeyLeaks } from '../platform/dom.js';
 import { createStore } from '../platform/storage.js';
@@ -22,10 +22,10 @@ const WAIT_MS = 3000;
 
 /**
  * 필요한 라이브러리가 없거나 버전이 맞지 않을 때 화면 아래에 띄우는 안내 배너.
- * 모든 스크립트의 필요 목록과 제공 상황을 아는 아카커맨드가 배너 하나로 그린다. 그래서 스크립트마다 arca-command-client의 판이 달라도 안내가 하나로 맞는다.
+ * 모든 스크립트의 필요 목록과 제공 상황을 아는 아카커맨드가 카드 하나에 스크립트마다 한 줄로 그린다(모양은 NOTICE_CSS, 클라이언트의 버전 불일치 안내와 같다).
  * (아카커맨드가 없거나 버전이 맞지 않는 것은 arca-command-client의 setupClientNotice가 알린다.)
  *
- * - 줄마다 [설치하기]·[업데이트하기] (스크립트가 installUrl을 적었을 때)
+ * - 줄 안에 라이브러리마다 할 일과 [설치]·[업데이트] (스크립트가 installUrl을 적었고, 라이브러리를 받으면 될 때)
  * - [다시 보지 않기]: 보이는 줄을 다음부터 띄우지 않는다 (아카커맨드의 GM 저장소, 스크립트·서비스마다). 한 번 쓸 수 있게 되면 풀린다
  * - ✕·Esc: 이 페이지에서만 닫는다
  * - 사이트 테마를 따른다 (공개 속성을 단 호스트라 열려 있는 동안의 변경도 따라간다)
@@ -93,14 +93,19 @@ export class LibraryNotice {
     if (!this.host) {
       this.host = createHost('library-notice');
       const root = this.host.attachShadow({ mode: 'open' });
-      root.innerHTML = `<style>${THEME_CSS}${CSS}</style>
-        <div class="bar" role="alert">
-          <div class="lines"></div>
-          <div class="buttons">
+      root.innerHTML = `<style>${THEME_CSS}${NOTICE_CSS}${CSS}</style>
+        <section class="box" role="alert">
+          <header>
+            <span class="icon">${NOTICE_ICONS.terminal}</span>
+            <strong class="title">확인이 필요한 스크립트</strong>
+            <button type="button" class="close" aria-label="닫기" title="이 페이지에서 닫기">${NOTICE_ICONS.close}</button>
+          </header>
+          <ul class="lines"></ul>
+          <footer>
+            <span class="hint">설치·업데이트한 뒤 새로 고치세요</span>
             <button type="button" class="never">다시 보지 않기</button>
-            <button type="button" class="close" aria-label="닫기" title="이 페이지에서 닫기">✕</button>
-          </div>
-        </div>`;
+          </footer>
+        </section>`;
       root.addEventListener('click', (e) => {
         const button = /** @type {HTMLElement} */ (e.target).closest('button');
         if (button) this.press(button);
@@ -121,20 +126,23 @@ export class LibraryNotice {
     }
     const root = /** @type {ShadowRoot} */ (this.host.shadowRoot);
     const lines = /** @type {HTMLElement} */ (root.querySelector('.lines'));
+    // 스크립트마다 한 줄, 그 스크립트의 문제(라이브러리마다)를 줄 안에 쌓는다 (처음 나온 차례)
+    /** @type {Map<string, NoticeEntry[]>} */
+    const byScript = new Map();
+    for (const e of shown) byScript.set(e.script, [...(byScript.get(e.script) ?? []), e]);
     lines.replaceChildren(
-      ...shown.map((e) => {
-        const p = document.createElement('p');
-        p.dataset.key = key(e);
-        p.textContent = `⚠ ${lineText(e)}`;
-        if (e.installUrl) {
-          const b = document.createElement('button');
-          b.type = 'button';
-          b.className = 'install';
-          b.dataset.url = e.installUrl;
-          b.textContent = e.status === 'version' ? '업데이트하기' : '설치하기';
-          p.append(' ', b);
-        }
-        return p;
+      ...[...byScript.values()].map((list) => {
+        const li = document.createElement('li');
+        const dot = document.createElement('span');
+        dot.className = list.some((e) => e.status === 'version') ? 'dot warn' : 'dot';
+        const name = document.createElement('span');
+        name.className = 'name';
+        name.textContent = list[0].scriptName;
+        const issues = document.createElement('span');
+        issues.className = 'issues';
+        issues.append(...list.map(issueOf));
+        li.append(dot, name, issues);
+        return li;
       }),
     );
   }
@@ -148,7 +156,7 @@ export class LibraryNotice {
 
   /** 보이는 줄을 닫는다 @param {boolean} forever 다시 보지 않기 */
   dismiss(forever) {
-    const keys = [...(this.host?.shadowRoot?.querySelectorAll('p[data-key]') ?? [])].map((p) => /** @type {HTMLElement} */ (p).dataset.key ?? '');
+    const keys = [...(this.host?.shadowRoot?.querySelectorAll('[data-key]') ?? [])].map((x) => /** @type {HTMLElement} */ (x).dataset.key ?? '');
     for (const k of keys) this.closed.add(k);
     if (forever) {
       const never = this.never();
@@ -169,33 +177,32 @@ export class LibraryNotice {
 /** @param {NoticeEntry} e */
 const key = (e) => `${e.script}|${e.service}`;
 
-/** 안내 한 줄 @param {NoticeEntry} e */
-function lineText(e) {
-  if (e.status === 'missing') return `${e.scriptName}: ${e.name}이(가) 있어야 동작합니다. 설치하고 켠 뒤 페이지를 새로 고치세요.`;
-  // 제공하는 쪽의 major가 더 높으면 필요로 하는 스크립트가 옛 판이다
+/** 스크립트 줄 안의 문제 하나 (라이브러리 하나): 할 일과, 라이브러리를 받으면 되는 경우 그 버튼 @param {NoticeEntry} e */
+function issueOf(e) {
+  const issue = document.createElement('span');
+  issue.className = 'issue';
+  issue.dataset.key = key(e);
+  const text = document.createElement('span');
+  // 제공하는 쪽의 major가 더 높으면 필요로 하는 스크립트가 옛 판이다 (라이브러리 주소로는 고칠 수 없다)
   const have = parseVersion(e.have);
   const want = parseVersion(e.version);
-  if (have && want && have[0] > want[0]) return `${e.scriptName}: ${e.name} v${e.have}와(과) 맞지 않습니다. ${e.scriptName}을(를) 업데이트하세요.`;
-  return `${e.scriptName}: ${e.name}을(를) v${e.version} 이상으로 업데이트하세요 (지금 v${e.have}).`;
+  const scriptOld = e.status === 'version' && !!have && !!want && have[0] > want[0];
+  if (e.status === 'missing') text.textContent = `${e.name} 없음`;
+  else if (scriptOld) text.textContent = `${e.name} v${e.have}와(과) 맞지 않음 · ${e.scriptName} 업데이트`;
+  else text.textContent = `${e.name} v${e.version} 이상 필요 (지금 v${e.have})`;
+  issue.append(text);
+  if (e.installUrl && !scriptOld) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'install small';
+    b.dataset.url = e.installUrl;
+    b.textContent = e.status === 'version' ? '업데이트' : '설치';
+    issue.append(b);
+  }
+  return issue;
 }
 
-/* 색 변수·all: initial·color-scheme은 arca-command-client의 THEME_CSS가 앞에 붙는다 */
+/* 색 변수·all: initial·color-scheme은 THEME_CSS, 카드 모양은 NOTICE_CSS(클라이언트의 버전 불일치 안내와 같다)가 앞에 붙는다 */
 const CSS = `
-.bar {
-  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 2147483646;
-  display: flex; align-items: center; gap: 12px; max-width: min(720px, calc(100vw - 32px)); box-sizing: border-box;
-  padding: 10px 12px 10px 16px; border-radius: 8px; border: 1px solid var(--aha-border);
-  background: var(--aha-bg); color: var(--aha-fg); font: 13px/1.5 system-ui, sans-serif; box-shadow: var(--aha-shadow);
-}
-.lines { flex: 1; min-width: 0; }
-p { margin: 0; }
-p + p { margin-top: 4px; }
-.buttons { display: flex; gap: 6px; flex-shrink: 0; }
-button {
-  font: inherit; color: inherit; cursor: pointer; padding: 3px 10px; border-radius: 5px;
-  border: 1px solid var(--aha-border); background: var(--aha-field);
-}
-button:hover, button:focus-visible { outline: none; border-color: var(--aha-active); background: var(--aha-hover); }
-.install { padding: 0 8px; font-size: 12px; }
-.close { padding: 3px 8px; }
+.box { z-index: 2147483646; }
 `;

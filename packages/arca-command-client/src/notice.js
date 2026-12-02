@@ -1,4 +1,4 @@
-import { THEME_CSS } from './theme.js';
+import { THEME_CSS, NOTICE_CSS, NOTICE_ICONS } from './theme.js';
 import { LIBRARY_SERVICE } from './protocol.js';
 
 /** 아카커맨드 설치 주소: 가장 최근 GitHub Release의 배포본 (아카커맨드 userscript.meta.js의 downloadURL과 같다) */
@@ -7,6 +7,10 @@ export const ARCA_COMMAND_INSTALL_URL = 'https://github.com/ArcaCommand/arca-com
 /**
  * 아카커맨드가 없거나 프로토콜 버전이 맞지 않을 때 화면 아래에 띄우는 안내 배너.
  * Tampermonkey 메뉴(menu.js)는 열어 봐야 보이므로, 왜 아무것도 동작하지 않는지 페이지에서 바로 알린다.
+ *
+ * - 아카커맨드가 없으면 모든 스크립트가 기다리므로 스크립트 이름 없이 아카커맨드 설치 카드 하나를 띄운다.
+ * - 버전이 맞지 않는(프로토콜이 다르거나, 라이브러리를 모르는 옛 아카커맨드) 스크립트가 있으면 스크립트별 목록 카드로 띄운다.
+ *   아카커맨드와 이어진 뒤의 문제(라이브러리 없음·버전)는 아카커맨드가 같은 모양(NOTICE_CSS)의 카드로 알린다.
  *
  * - 클라이언트 스크립트가 여럿이어도 배너는 하나다: 먼저 띄운 스크립트가 그리고(주인), 다른 스크립트는 배너의 속성에 자기 줄을 더한다.
  *   페이지 DOM은 스크립트끼리 함께 보므로 속성으로 주고받는다 (data-entries: { 스크립트 이름: { kind, update } } JSON).
@@ -118,11 +122,37 @@ function setEntry(name, entry, installUrl) {
   else host.setAttribute('data-entries', JSON.stringify(entries));
 }
 
-/** 등장 애니메이션 시간 (ms) */
-const ENTER_MS = 500;
+/** 아카커맨드가 없을 때의 카드 (1-A): 모든 스크립트가 기다리므로 스크립트 이름 없이 아카커맨드 설치만 알린다 */
+const SOLO_HTML = (/** @type {string | undefined} */ installUrl) => `
+  <section class="box solo" role="alert">
+    <div class="top">
+      <span class="badge">${NOTICE_ICONS.terminal}</span>
+      <div class="body">
+        <strong class="title">아카커맨드를 설치해 주세요</strong>
+        <p class="desc">아카커맨드가 있어야 명령어 스크립트가 동작합니다. 설치하고 켠 뒤 페이지를 새로 고치세요.</p>
+      </div>
+      <button type="button" class="close" aria-label="닫기" title="이 페이지에서 닫기">${NOTICE_ICONS.close}</button>
+    </div>
+    <div class="foot">
+      <button type="button" class="never">다시 보지 않기</button>
+      ${installUrl ? '<button type="button" class="install primary">아카커맨드 설치</button>' : ''}
+    </div>
+  </section>`;
 
-const ICON_TERMINAL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l6-5-6-5"/><path d="M12 19h8"/></svg>';
-const ICON_CLOSE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+/** 버전이 맞지 않을 때의 카드: 스크립트마다 한 줄 (모양은 THEME_CSS의 NOTICE_CSS, 아카커맨드의 라이브러리 안내와 같다) */
+const LIST_HTML = `
+  <section class="box" role="alert">
+    <header>
+      <span class="icon">${NOTICE_ICONS.terminal}</span>
+      <strong class="title">확인이 필요한 스크립트</strong>
+      <button type="button" class="close" aria-label="닫기" title="이 페이지에서 닫기">${NOTICE_ICONS.close}</button>
+    </header>
+    <ul class="lines"></ul>
+    <footer>
+      <span class="hint">설치·업데이트한 뒤 새로 고치세요</span>
+      <button type="button" class="never">다시 보지 않기</button>
+    </footer>
+  </section>`;
 
 /** 배너를 만든다. 속성이 바뀌면(다른 스크립트가 줄을 더하면) 리렌더한다 @param {string} [installUrl] */
 function createHost(installUrl) {
@@ -131,97 +161,82 @@ function createHost(installUrl) {
   // 사이트 테마를 알 수 없으므로 늘 어두운 값을 쓴다
   host.dataset.theme = 'dark';
   const root = host.attachShadow({ mode: 'open' });
-  root.innerHTML = `<style>${THEME_CSS}${CSS}</style>
-    <section class="box" role="alert">
-      <header>
-        <span class="icon">${ICON_TERMINAL}</span>
-        <strong class="title"></strong>
-        <button type="button" class="close" aria-label="닫기" title="이 페이지에서 닫기">${ICON_CLOSE}</button>
-      </header>
-      <ul class="lines"></ul>
-      <footer>
-        <span class="hint">설치·업데이트한 뒤 새로 고치세요</span>
-        <button type="button" class="never">다시 보지 않기</button>
-        ${installUrl ? '<button type="button" class="install">설치하기</button>' : ''}
-      </footer>
-    </section>`;
-  const title = /** @type {HTMLElement} */ (root.querySelector('.title'));
-  const lines = /** @type {HTMLElement} */ (root.querySelector('.lines'));
-  const install = /** @type {HTMLElement | null} */ (root.querySelector('.install'));
+  root.innerHTML = `<style>${THEME_CSS}${NOTICE_CSS}${CSS}</style><div class="frame"></div>`;
+  const frame = /** @type {HTMLElement} */ (root.querySelector('.frame'));
+  /** 지금 그린 모양 (바뀔 때만 다시 만든다: 줄만 바뀌면 등장 애니메이션을 다시 하지 않는다) */
+  let mode = '';
   const render = () => {
     const entries = Object.entries(readEntries(host));
-    const mismatch = entries.some(([, e]) => e.kind === 'mismatch');
-    title.textContent = mismatch ? '아카커맨드 확인이 필요합니다' : '아카커맨드가 필요합니다';
-    // 아카커맨드를 받아야 하는 줄이 있을 때만 [설치하기]·[업데이트하기]를 보인다
-    const needInstall = entries.some(([, e]) => e.kind !== 'mismatch');
-    const needUpdate = entries.some(([, e]) => e.kind === 'mismatch' && (e.update ?? '아카커맨드') === '아카커맨드');
-    if (install) {
-      install.hidden = !needInstall && !needUpdate;
-      install.textContent = needInstall ? '설치하기' : '업데이트하기';
+    // 모두 아카커맨드 없음이면 아카커맨드 카드 하나. 버전이 맞지 않는 스크립트가 있으면 스크립트별 목록
+    const next = entries.every(([, e]) => e.kind !== 'mismatch') ? 'solo' : 'list';
+    if (next !== mode) {
+      mode = next;
+      frame.innerHTML = mode === 'solo' ? SOLO_HTML(installUrl) : LIST_HTML;
     }
-    lines.replaceChildren(
-      ...entries.map(([n, e]) => {
-        const li = document.createElement('li');
-        li.className = e.kind === 'mismatch' ? 'mismatch' : 'missing';
-        const dot = document.createElement('span');
-        dot.className = 'dot';
-        const name = document.createElement('span');
-        name.className = 'name';
-        name.textContent = n;
-        const state = document.createElement('span');
-        state.className = 'state';
-        state.textContent = e.kind === 'mismatch' ? `아카커맨드와 버전 맞지 않음 · ${e.update ?? '아카커맨드'} 업데이트` : '아카커맨드 없음 · 설치 필요';
-        li.append(dot, name, state);
-        return li;
-      }),
-    );
+    if (mode === 'solo') return;
+    /** @type {HTMLElement} */ (frame.querySelector('.lines')).replaceChildren(...entries.map(([n, e]) => row(n, e, installUrl)));
   };
   render();
   new MutationObserver(render).observe(host, { attributes: true, attributeFilter: ['data-entries'] });
   const send = (t) => window.dispatchEvent(new CustomEvent(NOTICE_EVENT, { detail: JSON.stringify({ t }) }));
-  install?.addEventListener('click', () => window.open(installUrl, '_blank', 'noopener'));
-  root.querySelector('.never')?.addEventListener('click', () => {
-    send('never');
-    host.remove();
-  });
-  root.querySelector('.close')?.addEventListener('click', () => {
-    send('close');
-    host.remove();
+  root.addEventListener('click', (ev) => {
+    const button = /** @type {HTMLElement} */ (ev.target).closest('button');
+    if (!button) return;
+    if (button.classList.contains('install')) window.open(button.dataset.url || installUrl, '_blank', 'noopener');
+    else if (button.classList.contains('never') || button.classList.contains('close')) {
+      send(button.classList.contains('never') ? 'never' : 'close');
+      host.remove();
+    }
   });
   document.body.append(host);
   return host;
 }
 
+/**
+ * 목록 카드의 한 줄 (스크립트 하나)
+ * @param {string} name @param {{ kind: string, update?: string }} e @param {string} [installUrl]
+ */
+function row(name, e, installUrl) {
+  const li = document.createElement('li');
+  const dot = document.createElement('span');
+  dot.className = e.kind === 'mismatch' ? 'dot warn' : 'dot';
+  const label = document.createElement('span');
+  label.className = 'name';
+  label.textContent = name;
+  const issues = document.createElement('span');
+  issues.className = 'issues';
+  const issue = document.createElement('span');
+  issue.className = 'issue';
+  const text = document.createElement('span');
+  const update = e.update ?? '아카커맨드';
+  if (e.kind !== 'mismatch') text.textContent = '아카커맨드 없음';
+  else text.textContent = update === '아카커맨드' ? '아카커맨드가 옛 버전' : `아카커맨드와 버전 맞지 않음 · ${update} 업데이트`;
+  issue.append(text);
+  // 아카커맨드를 받아야 할 때만 버튼 (스크립트 쪽 업데이트 주소는 모른다)
+  if (installUrl && (e.kind !== 'mismatch' || update === '아카커맨드')) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'install small';
+    b.textContent = e.kind === 'mismatch' ? '업데이트' : '설치';
+    issue.append(b);
+  }
+  issues.append(issue);
+  li.append(dot, label, issues);
+  return li;
+}
+
+/* 목록 카드의 모양은 NOTICE_CSS. 여기는 아카커맨드 카드(solo)와 z-index만 */
 const CSS = `
-.box {
-  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 2147483647;
-  width: min(460px, calc(100vw - 32px)); box-sizing: border-box; overflow: hidden;
-  border-radius: 12px; border: 1px solid var(--aha-border);
-  background: var(--aha-bg); color: var(--aha-fg); font: 13px/1.5 system-ui, sans-serif; box-shadow: var(--aha-shadow);
-  animation: enter ${ENTER_MS}ms cubic-bezier(.2, .8, .2, 1);
+.box { z-index: 2147483647; }
+.solo { width: min(420px, calc(100vw - 32px)); border-radius: 14px; }
+.solo .top { display: flex; gap: 12px; padding: 16px 10px 0 16px; }
+.solo .badge {
+  width: 40px; height: 40px; border-radius: 10px; flex-shrink: 0; display: grid; place-items: center;
+  color: var(--aha-active); background: color-mix(in srgb, var(--aha-active) 18%, transparent);
 }
-@keyframes enter { from { opacity: 0; transform: translate(-50%, 12px); } }
-@media (prefers-reduced-motion: reduce) { .box { animation: none; } }
-svg { width: 18px; height: 18px; display: block; }
-header { display: flex; align-items: center; gap: 10px; padding: 10px 8px 8px 16px; }
-.icon { color: var(--aha-active); }
-.title { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; }
-.lines { list-style: none; margin: 0; padding: 0 16px; }
-li { display: flex; align-items: baseline; gap: 10px; padding: 8px 0; border-top: 1px solid var(--aha-border); }
-.dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; align-self: center; background: var(--aha-active); }
-.mismatch .dot { background: var(--aha-warn); }
-.name { font-weight: 500; flex-shrink: 0; }
-.state { flex: 1; min-width: 0; text-align: right; color: var(--aha-sub); font-size: 12px; }
-footer {
-  display: flex; align-items: center; gap: 4px; padding: 8px 12px 8px 16px;
-  background: var(--aha-field); border-top: 1px solid var(--aha-border);
-}
-.hint { flex: 1; min-width: 0; color: var(--aha-sub); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; outline: none; }
-button[hidden] { display: none; }
-.never { padding: 5px 10px; border-radius: 6px; color: var(--aha-sub); }
-.install { padding: 5px 14px; border-radius: 6px; background: var(--aha-active); color: var(--aha-active-fg); font-weight: 600; }
-.close { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border-radius: 6px; color: var(--aha-sub); }
-.never:hover, .never:focus-visible, .close:hover, .close:focus-visible { background: var(--aha-hover); color: var(--aha-fg); }
-.install:hover, .install:focus-visible { filter: brightness(1.1); box-shadow: 0 0 0 2px var(--aha-bg), 0 0 0 4px var(--aha-active); }
+.solo .badge svg { width: 22px; height: 22px; }
+.solo .body { flex: 1; min-width: 0; }
+.solo .title { display: block; font-size: 15px; }
+.solo .desc { margin: 2px 0 0; color: var(--aha-sub); }
+.solo .foot { display: flex; gap: 4px; justify-content: flex-end; padding: 12px; }
 `;
