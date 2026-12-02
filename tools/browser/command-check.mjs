@@ -1,11 +1,12 @@
 // 아카커맨드를 실제 페이지에서 테스트한다. 다른 저장소 없이 이 저장소의 테스트 클라이언트(packages/test-client)로 한다.
-// 판단·프로토콜·브리지는 유닛 테스트(`pnpm test`)가 맡고, 여기서는 사이트·Tampermonkey·화면에 닿는 것만 본다.
+// 판단·프로토콜·브리지·화면의 키와 그리기는 유닛 테스트(`pnpm test`), 레이아웃은 `browser:ui`가 맡는다.
+// 여기서는 사이트·Tampermonkey(샌드박스·HMR)·host.js가 연결하는 것만 본다. 다른 테스트가 보는 것은 다시 넣지 않는다.
 //   node tools/browser/command-check.mjs [--firefox] [smoke|basic|scenarios|library|all]
-//   smoke(기본): 평소에 돌리는 묶음. 두 스크립트가 샌드박스를 넘어 이어지는지(팔레트·라이브러리 호출), 설정 화면, 기능의 화면과 테마,
-//          글쓰기 본문(목록·그리드·후보 이미지·target·insertHtml·업로드), 댓글창, 아카커맨드 없음 안내 배너
-//   basic: smoke에 더해 새 버전 확인(host.js → GitHub), 드롭다운이 화면 안에 놓이는지(레이아웃), 본문 remove(contenteditable)
-//   scenarios: 아카커맨드 없음(안내 배너·닫기·다시 보지 않기)·지연 로드, 프로토콜 버전이 다른 스크립트(host.js의 알림)·아카커맨드(안내 배너)
-//   library: 끄면 안내 배너, 실제 HMR 재등록, 제공 쪽 없음·늦게·버전 불일치·옛 아카커맨드의 안내 배너
+//   smoke(기본): 평소에 돌리는 묶음. 두 스크립트가 샌드박스를 넘어 이어지는지(팔레트·라이브러리 호출), 기능의 화면과 사이트 테마,
+//          글쓰기 본문(목록·후보 이미지·target·insertHtml·업로드)
+//   basic: smoke에 더해 새 버전 확인(host.js → GitHub), 본문 remove(contenteditable)
+//   scenarios: 아카커맨드 없음(두 스크립트가 안내 배너 하나를 함께 씀), 프로토콜 버전이 다른 스크립트(host.js의 알림)
+//   library: 끄면 안내 배너, 실제 HMR 재등록, 제공 쪽 없음·늦게·버전 불일치·옛 아카커맨드의 라이브러리 안내 배너
 //   all = basic + scenarios + library (main에 머지하기 전에)
 // 테스트용 개발 서버(`pnpm dev:test`)의 스크립트를 설치(`browser:install`)해 두고 쓴다. 테스트 채널은 아카라이브 메인 페이지에서 처음 보이는 채널이다.
 // 고정 시간을 기다리지 않고 조건(로그·DOM)이 맞을 때까지 기다린다(until). 안내 배너가 "뜨지 않음"을 볼 때만 배너의 대기 시간만큼 기다린다.
@@ -14,7 +15,7 @@
 // 브라우저는 닫지 않는다. 닫을지는 턴이 끝날 때 정한다.
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { articleLinkSelector, devPorts, findTestChannel, handleDialogs, ignoreBrokenPipe, openPage, pickBrowser, releasePage, scriptLogPrefix } from './profiles.mjs';
+import { devPorts, findTestChannel, handleDialogs, ignoreBrokenPipe, openPage, pickBrowser, releasePage, scriptLogPrefix } from './profiles.mjs';
 
 ignoreBrokenPipe();
 const { mod, rest } = await pickBrowser();
@@ -167,17 +168,7 @@ const readSettings = (page) =>
     const h = document.querySelector('[data-arca-command="settings-panel"]');
     if (!h?.shadowRoot || h.shadowRoot.querySelector('.dialog')?.closest('[hidden]')) return null;
     const root = h.shadowRoot;
-    return {
-      tabs: [...root.querySelectorAll('[data-script]')].map((t) => t.textContent.replace(/\s+/g, ' ').trim().replace(/v[\d.]+⚠?$/, '') + (t.getAttribute('aria-selected') === 'true' ? '*' : '')),
-      warnTabs: [...root.querySelectorAll('[data-script]')].filter((t) => t.querySelector('.script-warn')).map((t) => t.dataset.script),
-      items: [...root.querySelectorAll('[data-id], [data-lib], [data-info]')].map((t) => t.dataset.id ?? t.dataset.lib ?? t.dataset.info),
-      names: [...root.querySelectorAll('.nav .tab .tab-name')].map((t) => t.textContent ?? ''),
-      states: [...root.querySelectorAll('.nav .tab')].map((t) => t.querySelector('.state')?.textContent ?? ''),
-      copy: !root.querySelector('.copy-info')?.hidden,
-      dividers: root.querySelectorAll('.nav .divider').length,
-      views: root.querySelector('.views')?.hidden ? null : [...root.querySelectorAll('[data-view]')].map((t) => t.textContent.trim() + (t.getAttribute('aria-selected') === 'true' ? '*' : '')),
-      detail: root.querySelector('.detail')?.textContent?.replace(/\s+/g, ' ').trim() ?? '',
-    };
+    return { detail: root.querySelector('.detail')?.textContent?.replace(/\s+/g, ' ').trim() ?? '' };
   });
 /** 설정 화면을 열고(그 스크립트 탭) 그려질 때까지 기다린다. 닫지 않는다 */
 async function openSettings(page, id) {
@@ -190,35 +181,9 @@ async function closeSettings(page) {
   await page.keyboard.press('Escape');
   await until(async () => (await readSettings(page)) === null, { timeout: 1500 });
 }
-/** 설정 화면을 열어 읽고 닫는다 */
-async function settingsTabs(page, id) {
-  const r = await openSettings(page, id);
-  await closeSettings(page);
-  return r;
-}
 /** 열린 설정 화면에서 누른다 (보기 전환·항목 등) @param {string} selector */
 const clickSettings = (page, selector) =>
   page.evaluate((sel) => /** @type {HTMLElement | null} */ (document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot?.querySelector(sel))?.click(), selector);
-/** 설정 화면에서 그 스크립트의 명령어(목록 이름)를 켜거나 끄고 닫는다 @param {string} id @param {string} name @param {boolean} on */
-async function setCommandEnabled(page, id, name, on) {
-  await openSettings(page, id);
-  await page.evaluate((n) => {
-    const root = document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot;
-    const tab = [...(root?.querySelectorAll('.nav .tab') ?? [])].find((t) => t.querySelector('.tab-name')?.textContent === n);
-    /** @type {HTMLElement | undefined} */ (tab)?.click();
-  }, name);
-  await page.evaluate((want) => {
-    const box = /** @type {HTMLInputElement | null} */ (document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot?.querySelector('input[data-role="enabled"]'));
-    if (box && box.checked !== want) box.click();
-  }, on);
-  // 클라이언트가 저장하고 새 값을 돌려주면 목록의 켜짐·꺼짐이 바뀐다
-  await until(async () => {
-    const r = await readSettings(page);
-    const i = r?.names.indexOf(name) ?? -1;
-    return i >= 0 && r?.states[i] === (on ? '켜짐' : '꺼짐');
-  }, { timeout: 3000 });
-  await closeSettings(page);
-}
 /** 누르고 다시 그려질 때까지 기다려 읽는다 */
 async function clickAndRead(page, selector) {
   await clickSettings(page, selector);
@@ -307,30 +272,17 @@ async function basic(browser, full) {
     await setGates(page, {});
     check('세 스크립트가 이어짐', await waitConnected(logs, from), logs.join(' / '));
     const names = await paletteNames(page);
+    // 팔레트의 목록·거르기, 설정 화면의 목록·켜고 끄기·보기 전환은 유닛 테스트(palette·panel·bridge-proxy)와 browser:ui가 본다.
+    // 여기서는 두 스크립트가 샌드박스를 넘어 등록·호출되는지만
     check('명령어 팔레트: 두 스크립트의 명령어와 /settings', ['/settings', '/tlist', '/thost', '/tpanel', '/tb', '/tbl'].every((n) => names.includes(n)), names.join(' '));
-    check('명령어 팔레트: 팔레트에서 못 쓰는 명령어는 없음', !names.includes('/tgrid') && !names.includes('/ttarget'), names.join(' '));
 
     const st = await runForToast(page, 'thost 상태');
     check('팔레트 /thost 상태 → 연결·페이지·호스트 서비스', st.includes('ready · list') && st.includes('upload'), st);
     const sum = await runForToast(page, 'tbl 3 4');
     check('라이브러리: B가 A의 함수를 아카커맨드를 거쳐 호출', sum.includes('tbl: 합 7'), sum);
-    const s = await settingsTabs(page, A.id);
-    check('설정 탭은 이름순, 테스트로 열면 그 탭', s?.tabs.join(',') === `${A.name}*,${B.name}`, JSON.stringify(s?.tabs));
-    check(
-      '설정 목록: 맨 위 공통 설정, 구분선 아래 등록한 명령어(title이 있으면 그 이름) (공통 설정 섹션은 항목이 아님)',
-      !!s && s.items[0] === '#common' && s.dividers === 1 && s.names.slice(1, 4).join(',') === '/tlist,/tgrid,/tasync' && s.names.includes('/thost') && s.names.includes('결과 모양') && !s.names.includes('/tresult') && !s.names.includes('테스트 모듈'),
-      JSON.stringify(s?.names),
-    );
-    // 끈 명령어는 팔레트에서 빠지고, 켜면 돌아온다 (값은 테스트 A가 저장한다)
-    await setCommandEnabled(page, A.id, '/tlist', false);
-    const off = await paletteNames(page);
-    await setCommandEnabled(page, A.id, '/tlist', true);
-    const on = await paletteNames(page);
-    check('설정에서 끈 명령어는 팔레트에서 빠지고 켜면 돌아옴', !off.includes('/tlist') && off.includes('/thost') && on.includes('/tlist'), `${off.join(' ')} → ${on.join(' ')}`);
-    check('보기 전환: 명령어 | 라이브러리 | 정보 (A가 라이브러리를 제공)', s?.views?.join(',') === '명령어*,라이브러리,정보', JSON.stringify(s?.views));
 
     if (full) {
-      // 화면 동작은 유닛 테스트(settings/panel.test.js)가 본다. 여기서는 host.js가 넘긴 새 버전 확인(GitHub)과 실제 레이아웃만
+      // 화면 동작은 유닛 테스트(settings/panel.test.js), 레이아웃은 browser:ui가 본다. 여기서는 host.js가 넘긴 새 버전 확인(GitHub)만
       await readInfo(page);
       await clickSettings(page, '[data-update-check]');
       const upd = await until(async () => {
@@ -338,19 +290,6 @@ async function basic(browser, full) {
         return r && /최신 버전 \(v[\d.]+\)|새 버전 v[\d.]+/.test(r.detail) ? r : null;
       }, { timeout: 10000 });
       check('정보 보기: 새 버전 확인 (GitHub 최신 Release와 견줌)', !!upd, upd?.detail ?? (await readSettings(page))?.detail);
-      await closeSettings(page);
-
-      await openSettings(page, A.id);
-      await page.evaluate(() => /** @type {HTMLElement | null} */ (document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot?.querySelector('.picker-button'))?.focus());
-      await page.keyboard.press('ArrowDown');
-      const menu = await until(() => page.evaluate(() => {
-        const m = /** @type {HTMLElement | null} */ (document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot?.querySelector('.script-menu'));
-        if (!m || m.hidden) return null;
-        const r = m.getBoundingClientRect();
-        return { inView: r.width > 0 && r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth };
-      }), { timeout: 1500 });
-      check('드롭다운: 열면 화면 안에 놓임', !!menu?.inView, JSON.stringify(menu));
-      await page.keyboard.press('Escape');
       await closeSettings(page);
     }
 
@@ -377,8 +316,6 @@ async function basic(browser, full) {
       return { before: dark ? 'dark' : 'light', after: theme };
     });
     check('열린 화면이 사이트 테마를 따라감', flipped.after !== flipped.before, JSON.stringify(flipped));
-    await page.keyboard.press('Escape');
-    check('Esc → 화면 닫힘', await until(async () => !(await page.$('[data-arca-command="test-panel"]')), { timeout: 1500 }));
 
     // --- 글쓰기 본문
     from = logs.length;
@@ -401,12 +338,11 @@ async function basic(browser, full) {
 
       await clearBody(page);
 
-      // 그리드: 그룹·이미지
+      // 후보 이미지: picture가 돌려준 Blob이 샌드박스를 넘어 그려지는지 (그리드 모양은 browser:ui가 본다)
       await page.keyboard.type('/tgrid');
       await pickerUntil(page, (p) => p.open);
       await page.keyboard.press('Enter');
-      const g1 = await pickerUntil(page, (p) => p.layout === 'grid' && p.items.length === 8 && p.canvases > 0);
-      check('/tgrid Enter → 그리드와 그룹', g1.layout === 'grid' && g1.items.length === 8 && ['빨강', '노랑'].every((x) => g1.text.includes(x)), `${g1.layout} ${g1.items.length}`);
+      const g1 = await pickerUntil(page, (p) => p.canvases > 0);
       check('후보 이미지(picture) → canvas', g1.canvases > 0, g1.canvases);
       // Esc로 닫은 그리드는 명령어 글자를 남긴다
       await closePicker(page);
@@ -442,45 +378,8 @@ async function basic(browser, full) {
       await page.$eval('.fr-element', (e) => (e.innerHTML = '<p><br></p>'));
     }
 
-    // --- 글 보기 댓글창
-    await page.goto(LIST, { waitUntil: 'domcontentloaded' });
-    const href = await until(() => page.$eval(articleLinkSelector(LIST), (a) => /** @type {HTMLAnchorElement} */ (a).href).catch(() => null), { timeout: 8000 });
-    if (href) {
-      from = logs.length;
-      await page.goto(href, { waitUntil: 'domcontentloaded' });
-      await waitConnected(logs, from);
-      const box = await until(() => page.$('textarea.reply-form-textarea'), { timeout: 3000 });
-      if (box) {
-        await page.focus('textarea.reply-form-textarea');
-        await page.keyboard.type('/tlist 사');
-        const c1 = await pickerUntil(page, (p) => p.items.some((o) => o.includes('사과')));
-        check('댓글창 /tlist 사 → 목록', c1.items.some((o) => o.includes('사과')), c1.items.join(' | '));
-        const value = () => page.$eval('textarea.reply-form-textarea', (t) => /** @type {HTMLTextAreaElement} */ (t).value).catch(() => '');
-        // 목록이 열려 있을 때만 Enter를 누른다 (닫혀 있으면 Enter가 사이트로 가 댓글 등록을 시도한다)
-        if (c1.open) await page.keyboard.press('Enter');
-        const v1 = (await until(async () => ((await value()).includes('사과 apple') ? value() : null), { timeout: 2000 })) ?? (await value());
-        check('댓글창에서는 글자로 (write.text)', v1.includes('사과 apple') && !v1.includes('<b'), v1);
-        await page.keyboard.type('/ttarget');
-        if ((await pickerUntil(page, (p) => p.open)).open) await page.keyboard.press('Enter');
-        const v2 = (await until(async () => ((await value()).includes('ttarget 넣음') ? value() : null), { timeout: 2000 })) ?? (await value());
-        check('댓글창 /ttarget → 그 자리에 글자', v2.includes('ttarget 넣음') && !v2.includes('/ttarget'), v2);
-        // 쓴 글자를 지운다 (등록하지 않는다)
-        await page.$eval('textarea.reply-form-textarea', (t) => {
-          /** @type {HTMLTextAreaElement} */ (t).value = '';
-          /** @type {HTMLTextAreaElement} */ (t).blur();
-        }).catch(() => {});
-      } else console.log('(댓글창 없음: 로그인하지 않았거나 댓글을 막은 글)');
-    }
-
-    // smoke: 아카커맨드가 없으면 클라이언트가 안내 배너를 띄운다 (scenarios에 자세히)
-    if (!full) {
-      await page.goto(LIST, { waitUntil: 'domcontentloaded' });
-      await setGates(page, { 'arca-command': 'off' });
-      await page.reload({ waitUntil: 'domcontentloaded' });
-      const n = await noticeBoth(page);
-      check('아카커맨드가 없으면 안내 배너 하나 (두 스크립트, 아카커맨드 설치 카드)', n.count === 1 && n.solo && n.entries.length === 2 && n.text.includes('아카커맨드를 설치'), JSON.stringify(n));
-      await setGates(page, {});
-    }
+    // 댓글창(textarea)의 피커·글자 넣기는 유닛 테스트(field/field.test.js)와 browser:ui의 댓글창 피커가 본다.
+    // 아카커맨드 없음 안내 배너는 유닛 테스트(arca-command-client notice.test.js)와 scenarios가 본다.
 
     // /tupload의 "올리지 못함"은 테스트 브라우저가 막아서 생기는 기대한 결과다
     const errs = logs.filter((l) => /오류|error/i.test(l) && !l.includes('tupload: 올리지 못함'));
@@ -524,9 +423,6 @@ async function noticeBoth(page) {
   }, { timeout: CLIENT_NOTICE_MS + 6000 });
   return both ? { ...both, lagMs: Date.now() - first } : await notice(page);
 }
-/** 안내 배너의 버튼을 누른다 @param {'close' | 'never'} which */
-const clickNotice = (page, which) =>
-  page.evaluate((w) => /** @type {HTMLElement | null} */ (document.querySelector('[data-arca-command-notice]')?.shadowRoot?.querySelector(`.${w}`))?.click(), which);
 /** 안내 배너 수가 n이 될 때까지 (뜨는 것은 대기 시간이 지나야 하므로 넉넉히) */
 const noticeCount = (page, n, timeout = CLIENT_NOTICE_MS + 6000) => until(async () => (await notice(page)).count === n, { timeout });
 
@@ -543,34 +439,15 @@ async function scenarios(browser) {
     console.log(`--- ${title}`);
   };
   try {
-    // 1. 아카커맨드 없음
+    // 배너의 판단(닫기·다시 보지 않기·지연 로드·버전 불일치 문구)은 유닛 테스트(notice.test.js), 연결·지연 로드는 bridge-connect.test.js가 본다.
+    // 여기서는 실제 샌드박스의 두 스크립트가 페이지 DOM으로 배너 하나를 함께 쓰는지와 host.js의 알림만 본다.
+
+    // 1. 아카커맨드 없음: 두 스크립트가 배너 하나에 줄을 더한다
     await run('아카커맨드 없음', { 'arca-command': 'off' });
-    check('안내 배너가 뜸', await noticeCount(page, 1));
     const n1 = await noticeBoth(page);
-    check('안내 배너 하나: 스크립트 이름 없는 아카커맨드 설치 카드', n1.count === 1 && n1.solo && n1.entries.length === 2 && !n1.text.includes(A.name) && !n1.text.includes(B.name), JSON.stringify(n1));
-    check('안내 배너에 설치하기 버튼', n1.install);
-    const p1 = await paletteNames(page, 800);
-    check('아카커맨드가 없으면 / 팔레트가 뜨지 않음', p1.length === 0, p1.join(' '));
-    check('클라이언트는 기능을 실행하지 않음', !logs.slice(from).some((l) => l.includes('기능 실행')), logs.slice(from).join(' / '));
-    await clickNotice(page, 'close');
-    check('닫기 → 배너가 사라짐', await noticeCount(page, 0, 1500));
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    check('닫기는 그 페이지만: 새로 고치면 다시 뜸', await noticeCount(page, 1));
-    await clickNotice(page, 'never');
-    await sleep(300);
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await sleep(CLIENT_NOTICE_MS + 1500);
-    check('다시 보지 않기 → 새로 고쳐도 뜨지 않음', (await notice(page)).count === 0);
+    check('안내 배너 하나: 두 스크립트, 스크립트 이름 없는 아카커맨드 설치 카드', n1.count === 1 && n1.solo && n1.entries.length === 2 && n1.text.includes('아카커맨드를 설치') && n1.install, JSON.stringify(n1));
 
-    // 2. 아카커맨드가 지연 로드 (클라이언트 먼저). 이어지기 전에는 배너가 뜨지 않을 만큼만 늦춘다
-    await run('아카커맨드 1.5초 늦게', { 'arca-command': 1500 });
-    check('늦게 뜬 아카커맨드에 두 스크립트가 이어짐', await waitConnected(logs, from), logs.slice(from).join(' / '));
-    const p2 = await paletteNames(page);
-    check('이어진 뒤 팔레트에 두 스크립트의 명령어', ['/tlist', '/tb', '/settings'].every((n) => p2.includes(n)), p2.join(' '));
-    await sleep(CLIENT_NOTICE_MS);
-    check('이어진 뒤 안내 배너 없음', (await notice(page)).count === 0);
-
-    // 3. 프로토콜 버전이 다른 스크립트가 호환 층에 announce (페이지에서 모킹): host.js가 연결한 알림 (정보 보기는 유닛 테스트)
+    // 2. 프로토콜 버전이 다른 스크립트가 호환 층에 announce (페이지에서 모킹): host.js가 연결한 알림 (정보 보기는 유닛 테스트)
     await run('프로토콜 버전이 다른 클라이언트', {});
     await waitConnected(logs, from);
     const toast3 = await toastAfter(page, () =>
@@ -579,26 +456,6 @@ async function scenarios(browser) {
       ),
     );
     check('아카커맨드가 알림으로 안내', toast3.includes('옛스크립트') && toast3.includes('아카커맨드를 업데이트'), toast3);
-    check('모두 이어지면 안내 배너 없음', (await notice(page)).count === 0);
-
-    // 3-1. 이어졌다가 다시 아카커맨드가 없음: 다시 보지 않기가 풀려 다시 뜬다
-    await run('아카커맨드 다시 없음', { 'arca-command': 'off' });
-    check('한 번 이어지면 다시 보지 않기가 풀림', await noticeCount(page, 1));
-
-    // 3-2. 아카커맨드가 배너보다 늦게 뜨면 배너가 사라짐
-    await run('아카커맨드 4초 늦게', { 'arca-command': 4000 });
-    check('늦게 뜨는 동안은 안내 배너', await noticeCount(page, 1));
-    check('아카커맨드가 뜨면 배너가 사라짐', await noticeCount(page, 0, 6000));
-
-    // 4. 프로토콜 버전이 다른 아카커맨드 (아카커맨드를 끄고 페이지에서 호환 층 announce를 모킹): 클라이언트의 안내 배너
-    await run('프로토콜 버전이 다른 아카커맨드', { 'arca-command': 'off' });
-    await until(() => countLogs(logs, from, /로드됨/) >= 2, { timeout: 8000 });
-    await page.evaluate(() => window.dispatchEvent(new CustomEvent('arca-command:compat', { detail: JSON.stringify({ t: 'announce', role: 'host', id: 'fake', name: '아카커맨드', version: '9.9.9', p: 99, ask: true }) })));
-    const n4 = await until(async () => {
-      const x = await notice(page);
-      return x.count === 1 && x.text.includes('버전 맞지 않음') ? x : null;
-    }, { timeout: CLIENT_NOTICE_MS + 4000 }) ?? (await notice(page));
-    check('안내 배너가 스크립트별 버전 불일치로 바뀜 (어느 쪽을 업데이트할지)', n4.count === 1 && !n4.solo && n4.rows === 2 && n4.text.includes(`버전 맞지 않음 · ${A.name} 업데이트`), n4.text);
   } finally {
     await setGates(page, {}).catch(() => {});
     await releasePage(browser, page);
@@ -735,18 +592,12 @@ async function library(browser) {
     const v2 = await libNoticeUntil(page, (n) => n.shown);
     check('안내 배너: 제공 쪽을 업데이트 (업데이트 버튼)', v2.shown && v2.text.includes('v1.0.0 이상 필요') && v2.install === 1, JSON.stringify(v2));
 
-    // 7. 옛 아카커맨드 모킹 (ready의 services에 provide가 없음): 클라이언트의 배너만, 명령어는 그대로
+    // 7. 옛 아카커맨드 모킹 (ready의 services에 provide가 없음): 라이브러리 배너는 그리지 않는다
+    // (클라이언트 배너의 "아카커맨드가 옛 버전"은 notice.test.js, 명령어가 그대로인 것은 bridge 유닛 테스트가 본다)
     await load('옛 아카커맨드', { hide: 'provide' });
     await waitConnected(logs, from);
-    const old = (await until(async () => {
-      const x = await notice(page);
-      return x.count === 1 && x.text.includes('아카커맨드가 옛 버전') ? x : null;
-    }, { timeout: CLIENT_NOTICE_MS + 5000 })) ?? (await notice(page));
-    check('클라이언트의 안내 배너: 아카커맨드를 업데이트', old.count === 1 && !old.solo && old.text.includes(B.name) && old.text.includes('아카커맨드가 옛 버전') && old.install, old.text);
-    await sleep(Math.max(0, LIBRARY_NOTICE_MS - CLIENT_NOTICE_MS));
+    await sleep(LIBRARY_NOTICE_MS + 500);
     check('옛 아카커맨드는 라이브러리 배너를 그리지 않음', !(await libNotice(page)).shown);
-    const p7 = await paletteNames(page);
-    check('옛 아카커맨드여도 명령어는 그대로', ['/tlist', '/tb', '/tbl'].every((n) => p7.includes(n)), p7.join(' '));
 
     const errs = logs.filter((l) => /오류|error/i.test(l) && !l.includes('(provide)'));
     check('라이브러리 테스트 중 스크립트 오류 로그 없음', errs.length === 0, errs.join(' / '));
