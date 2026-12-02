@@ -477,11 +477,8 @@ async function basic(browser, full) {
       await page.goto(LIST, { waitUntil: 'domcontentloaded' });
       await setGates(page, { 'arca-command': 'off' });
       await page.reload({ waitUntil: 'domcontentloaded' });
-      const n = await until(async () => {
-        const x = await notice(page);
-        return x.count ? x : null;
-      }, { timeout: CLIENT_NOTICE_MS + 6000 });
-      check('아카커맨드가 없으면 안내 배너 하나에 두 스크립트', !!n && n.count === 1 && n.text.includes(A.name) && n.text.includes(B.name), JSON.stringify(n));
+      const n = await noticeBoth(page);
+      check('아카커맨드가 없으면 안내 배너 하나에 두 스크립트', n.count === 1 && n.text.includes(A.name) && n.text.includes(B.name), JSON.stringify(n));
       await setGates(page, {});
     }
 
@@ -501,6 +498,20 @@ const notice = (page) =>
     const root = hosts[0]?.shadowRoot;
     return { count: hosts.length, text: root?.querySelector('.lines')?.textContent ?? '', install: !!root?.querySelector('.install') };
   });
+/**
+ * 안내 배너에 두 스크립트(A·B)가 다 들어올 때까지 기다린다. 스크립트마다 자기가 뜬 때부터 대기 시간을 세고 줄을 더하므로,
+ * 배너가 뜬 직후에는 먼저 뜬 스크립트의 줄만 있을 수 있다. 끝내 다 들어오지 않으면 마지막 모양을 돌려준다.
+ * 첫 줄이 뜬 때부터 다 들어온 때까지(lagMs)를 함께 돌려준다.
+ */
+async function noticeBoth(page) {
+  let first = 0;
+  const both = await until(async () => {
+    const x = await notice(page);
+    if (x.count && !first) first = Date.now();
+    return x.text.includes(A.name) && x.text.includes(B.name) ? x : null;
+  }, { timeout: CLIENT_NOTICE_MS + 6000 });
+  return both ? { ...both, lagMs: Date.now() - first } : await notice(page);
+}
 /** 안내 배너의 버튼을 누른다 @param {'close' | 'never'} which */
 const clickNotice = (page, which) =>
   page.evaluate((w) => /** @type {HTMLElement | null} */ (document.querySelector('[data-arca-command-notice]')?.shadowRoot?.querySelector(`.${w}`))?.click(), which);
@@ -524,12 +535,7 @@ async function scenarios(browser) {
     // 1. 아카커맨드 없음
     await run('아카커맨드 없음', { 'arca-command': 'off' });
     check('안내 배너가 뜸', await noticeCount(page, 1));
-    // 스크립트마다 뜬 때부터 기다렸다가 배너에 이름을 더하므로, 늦게 뜬 스크립트가 합류할 때까지 기다린다
-    const both = new RegExp(`${names}: 아카커맨드`);
-    const n1 = (await until(async () => {
-      const x = await notice(page);
-      return both.test(x.text) ? x : null;
-    }, { timeout: CLIENT_NOTICE_MS + 6000 })) ?? (await notice(page));
+    const n1 = await noticeBoth(page);
     check('안내 배너 하나에 두 스크립트가 한 줄로', n1.count === 1 && new RegExp(`${names}: 아카커맨드`).test(n1.text), JSON.stringify(n1));
     check('안내 배너에 설치하기 버튼', n1.install);
     const p1 = await paletteNames(page, 800);
