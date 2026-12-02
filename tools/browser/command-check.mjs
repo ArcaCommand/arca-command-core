@@ -109,12 +109,27 @@ const readSettings = (page) =>
     return {
       tabs: [...root.querySelectorAll('[data-script]')].map((t) => t.textContent.replace(/\s+/g, ' ').trim().replace(/v[\d.]+⚠?$/, '') + (t.getAttribute('aria-selected') === 'true' ? '*' : '')),
       warnTabs: [...root.querySelectorAll('[data-script]')].filter((t) => t.querySelector('.script-warn')).map((t) => t.dataset.script),
-      items: [...root.querySelectorAll('[data-id], [data-lib]')].map((t) => t.dataset.id ?? t.dataset.lib),
+      items: [...root.querySelectorAll('[data-id], [data-lib], [data-info]')].map((t) => t.dataset.id ?? t.dataset.lib ?? t.dataset.info),
+      states: [...root.querySelectorAll('.nav .tab')].map((t) => t.querySelector('.state')?.textContent ?? ''),
+      copy: !root.querySelector('.copy-info')?.hidden,
       dividers: root.querySelectorAll('.nav .divider').length,
       views: root.querySelector('.views')?.hidden ? null : [...root.querySelectorAll('[data-view]')].map((t) => t.textContent.trim() + (t.getAttribute('aria-selected') === 'true' ? '*' : '')),
       detail: root.querySelector('.detail')?.textContent?.replace(/\s+/g, ' ').trim() ?? '',
     };
   });
+
+/** 설정 화면을 열어 정보 보기로 옮기고(id가 있으면 그 스크립트를 골라) 읽는다. 닫지 않는다 */
+async function readInfo(page, id) {
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('arca-command:host', { detail: JSON.stringify({ t: 'openSettings', c: 'test#1' }) })));
+  await sleep(700);
+  await clickSettings(page, '[data-view="info"]');
+  await sleep(300);
+  if (id) {
+    await clickSettings(page, `[data-info="${id}"]`);
+    await sleep(300);
+  }
+  return readSettings(page);
+}
 
 /** 열린 설정 화면에서 누른다 (보기 전환·항목 등) @param {string} selector */
 const clickSettings = (page, selector) =>
@@ -181,7 +196,30 @@ async function basic(browser) {
       !!s && s.items[0] === '#common' && s.dividers === 1 && ['list-command', 'grid-command', 'host-command'].every((id) => s.items.includes(id)) && !s.items.includes('test-module'),
       JSON.stringify(s?.items),
     );
-    check('보기 전환: 명령어 | 라이브러리 (A가 라이브러리를 제공)', s?.views?.join(',') === '명령어*,라이브러리', JSON.stringify(s?.views));
+    check('보기 전환: 명령어 | 라이브러리 | 정보 (A가 라이브러리를 제공)', s?.views?.join(',') === '명령어*,라이브러리,정보', JSON.stringify(s?.views));
+
+    // 정보 보기: 아카커맨드 자신과 이어진 스크립트의 버전, 버전 정보 복사, 그 스크립트의 설정으로
+    const info = await readInfo(page);
+    check(
+      '정보 보기: 아카커맨드·이어진 스크립트 목록, 버전·메시지 프로토콜 버전, 버전 정보 복사',
+      !!info && info.items[0] === '#self' && info.items.slice(1).sort().join(',') === [A.id, B.id].sort().join(',') &&
+        info.detail.startsWith('아카커맨드') && info.detail.includes('메시지 프로토콜 버전') && /(디버그|배포) 빌드/.test(info.detail) && info.detail.includes('릴리스 노트') && info.copy,
+      JSON.stringify(info),
+    );
+    await clickSettings(page, '[data-update-check]');
+    await sleep(4000);
+    const upd = await readSettings(page);
+    check('정보 보기: 새 버전 확인 (GitHub 최신 Release와 견줌)', !!upd && /최신 버전 \(v[\d.]+\)|새 버전 v[\d.]+/.test(upd.detail), upd?.detail);
+    await clickSettings(page, `[data-info="${A.id}"]`);
+    await sleep(300);
+    const infoA = await readSettings(page);
+    check('정보 보기: 스크립트를 고르면 버전·✓ 호환·명령어 수', !!infoA && infoA.detail.startsWith(A.name) && infoA.detail.includes('✓ 호환') && /명령어\s*\d+개/.test(infoA.detail), infoA?.detail);
+    await clickSettings(page, `[data-info-open="${A.id}"]`);
+    await sleep(300);
+    const backA = await readSettings(page);
+    check('정보 보기: 명령어 설정 보기 → 명령어 보기의 그 스크립트', backA?.views?.[0] === '명령어*' && backA.tabs[0] === `${A.name}*` && !backA.copy, JSON.stringify(backA));
+    await page.keyboard.press('Escape');
+    await sleep(300);
 
     // 공통 설정: 의존 모듈이 묶음으로 보이고, 세부 설정·기본값·동작 버튼이 스크립트의 함수를 부른다
     await page.evaluate((sid) => window.dispatchEvent(new CustomEvent('arca-command:host', { detail: JSON.stringify({ t: 'openSettings', id: sid, c: 'test#1' }) })), A.id);
@@ -520,10 +558,16 @@ async function scenarios(browser) {
     const s2 = await settingsTabs(page);
     check('설정 탭 둘', s2?.tabs.length === 2, JSON.stringify(s2?.tabs));
 
+    // 2-1. 클라이언트가 없음: 설정 화면은 정보 보기만으로 열린다
+    await run('클라이언트 없음', { [A.id]: 'off', [B.id]: 'off' }, 2500);
+    const s2a = await settingsTabs(page);
+    check('스크립트가 없어도 설정 화면은 정보 보기로 열림', s2a?.views?.join(',') === '정보*' && s2a.items.join(',') === '#self', JSON.stringify(s2a));
+
     // 3. 클라이언트가 늦게 뜸 (아카커맨드 먼저)
     await run('두 클라이언트 3초 늦게', { [A.id]: 3000, [B.id]: 2000 }, 1000);
     const p3a = await paletteNames(page);
     check('클라이언트가 뜨기 전 입력창에는 /settings만', p3a.join(' ') === '/settings', p3a.join(' '));
+
     await sleep(3500);
     const p3 = await paletteNames(page);
     check('늦게 뜬 클라이언트의 명령어가 보임', ['/tlist', '/tb'].every((n) => p3.includes(n)), p3.join(' '));
@@ -552,6 +596,19 @@ async function scenarios(browser) {
     check('아카커맨드가 알림으로 안내', !!toast6 && toast6.includes('옛스크립트') && toast6.includes('아카커맨드를 업데이트'), toast6);
     const s6 = await settingsTabs(page);
     check('버전이 다른 스크립트는 탭에 없음', s6?.tabs.length === 2, JSON.stringify(s6?.tabs));
+    const i6 = await readInfo(page, 'old');
+    check(
+      '정보 보기: 버전이 다른 스크립트는 ⚠ 호환성, 보기 전환의 정보에 ⚠ 1',
+      !!i6 && i6.items.includes('old') && i6.states[i6.items.indexOf('old')] === '⚠ 호환성' && i6.views.at(-1).includes('⚠ 1'),
+      JSON.stringify(i6),
+    );
+    check(
+      '정보 보기: 호환되지 않음 안내와 메시지 프로토콜 버전·어느 쪽을 업데이트할지',
+      !!i6 && i6.detail.includes('호환되지 않아') && i6.detail.includes('메시지 프로토콜 버전') && i6.detail.includes('99 ⚠') && i6.detail.includes('아카커맨드를 업데이트'),
+      i6?.detail,
+    );
+    await page.keyboard.press('Escape');
+    await sleep(300);
     check('모두 이어지면 안내 띠 없음', (await notice(page)).count === 0);
 
     // 6-1. 이어졌다가 다시 아카커맨드가 없음: 다시 보지 않기가 풀려 다시 뜬다
@@ -717,7 +774,7 @@ async function library(browser) {
     const sl = await settingsTabs(page, 'fakelib');
     check(
       '설정: 라이브러리 스크립트는 라이브러리 보기에만',
-      !!sl && sl.views?.join(',') === '명령어,라이브러리*' && sl.tabs.length === 0 && sl.items.includes('fakelib') && sl.detail.includes('라이브러리 스크립트') && sl.detail.includes('fakelib/x') && sl.detail.includes('쓰는 스크립트 없음'),
+      !!sl && sl.views?.join(',') === '명령어,라이브러리*,정보' && sl.tabs.length === 0 && sl.items.includes('fakelib') && sl.detail.includes('라이브러리 스크립트') && sl.detail.includes('fakelib/x') && sl.detail.includes('쓰는 스크립트 없음'),
       JSON.stringify(sl),
     );
     const sc = await settingsTabs(page, A.id);

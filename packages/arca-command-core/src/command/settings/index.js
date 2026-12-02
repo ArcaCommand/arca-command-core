@@ -3,10 +3,12 @@ import { SettingsPanel } from './panel.js';
 
 /**
  * 설정 화면. 명령어 엔진을 쓰는 스크립트마다 registerSettings로 설정 묶음(탭 하나)을 등록하면,
- * 머리의 `명령어 | 라이브러리`로 보기를 나눈다.
+ * 머리의 `명령어 | 라이브러리 | 정보`로 보기를 나눈다.
  * - 명령어 보기: 위에 스크립트 탭, 왼쪽 목록 맨 위에 `공통 설정`(제목 없이 구분선으로 나눔)과 그 아래 명령어·기능, 오른쪽에 켜기/끄기·세부 설정·동작.
  * - 라이브러리 보기: 왼쪽에 없는 라이브러리·라이브러리 스크립트·라이브러리를 주고받는 명령어 스크립트, 오른쪽에 제공하는 것·필요한 것·설정.
  *   라이브러리 스크립트는 명령어·기능(items) 없이 라이브러리만 주고받는 스크립트로, 명령어 보기의 탭에는 보이지 않는다.
+ * - 정보 보기: 왼쪽에 엔진 자신(config의 about)과 이어진 스크립트(bridge.js가 setConnections로 알린다), 오른쪽에 버전·메시지 프로토콜 버전·호환성.
+ *   메시지 프로토콜 버전이 달라 이어지지 않은 스크립트도 여기에만 보인다. 등록한 스크립트가 없어도 이 보기는 열린다.
  *
  * 화면은 그리기만 하고 값을 저장하지 않는다. 값 읽기·바꾸기·기본값으로 돌리기·동작 실행은 등록한 스크립트의 함수를 부른다
  * (GM 저장소는 스크립트마다 따로라서, 한 스크립트가 다른 스크립트의 값을 읽거나 쓸 수 없기 때문이다).
@@ -69,6 +71,14 @@ import { SettingsPanel } from './panel.js';
  * @property {'toggle' | 'select'} type
  * @property {{ value: string, label: string }[]} [choices]  select의 선택지
  *
+ * @typedef {object} Connection  이어진(또는 메시지 프로토콜 버전이 달라 잇지 않은) 스크립트 하나
+ * @property {string} id         스크립트 id (설정 묶음의 id와 같다)
+ * @property {string} name
+ * @property {string} version
+ * @property {number} protocol   스크립트의 메시지 프로토콜 버전
+ * @property {boolean} compatible 메시지 프로토콜 버전이 같아 이어졌는지
+ * @property {number} commands   등록한 명령어 수
+ *
  * @typedef {object} SettingsState
  * @property {Record<string, boolean>} enabled                켜져 있는지
  * @property {Record<string, Record<string, unknown>>} options 세부 설정 값
@@ -79,6 +89,17 @@ import { SettingsPanel } from './panel.js';
 const scripts = [];
 /** @type {SettingsPanel | null} */
 let panel = null;
+/** 정보 보기에 보일 스크립트 (bridge.js가 정한다) @type {() => Connection[]} */
+let connections = () => [];
+
+/**
+ * 정보 보기의 이어진 스크립트 목록을 줄 함수를 정한다. 목록이 바뀌면 refreshSettings를 부른다
+ * @param {() => Connection[]} fn
+ */
+export function setConnections(fn) {
+  connections = fn;
+  panel?.refresh();
+}
 
 /**
  * 스크립트의 설정 묶음을 등록한다. 등록한 순서대로 탭이 놓인다
@@ -108,12 +129,11 @@ export function refreshSettings() {
 }
 
 /**
- * 설정 화면을 연다 (스크립트의 메뉴 등에서). 등록한 스크립트가 없으면 열지 않는다
+ * 설정 화면을 연다 (스크립트의 메뉴 등에서). 등록한 스크립트가 없으면 정보 보기로 연다
  * @param {string} [scriptId] 이 스크립트의 탭을 연다 (없거나 모르는 id면 보던 탭)
  */
 export function openSettings(scriptId) {
-  if (!scripts.length) return;
-  panel ??= new SettingsPanel(scripts);
+  panel ??= new SettingsPanel(scripts, () => connections());
   panel.open(scriptId);
 }
 

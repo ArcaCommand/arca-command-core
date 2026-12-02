@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 import monkey from 'vite-plugin-monkey';
 import pkg from './package.json' with { type: 'json' };
-import userscriptMeta from './userscript.meta.js';
+import userscriptMeta, { REPO } from './userscript.meta.js';
 
 // 버전은 package.json 버전을 그대로 쓴다. Tampermonkey가 업데이트로 인식하게 하려면 package.json 버전을 올린다
 const BUILD_VERSION = pkg.version;
@@ -47,6 +47,7 @@ export default defineConfig(({ command, mode }) => {
     define: {
       __BUILD_VERSION__: JSON.stringify(BUILD_VERSION),
       __DEBUG_BUILD__: JSON.stringify(debug),
+      __REPO_URL__: JSON.stringify(REPO),
     },
     plugins: [
       noCacheMonkeyClient(),

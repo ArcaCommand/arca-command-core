@@ -2,7 +2,8 @@ import css from './style.css?inline';
 import { THEME_CSS } from 'arca-command-client/theme';
 import { stopKeyLeaks } from '../../platform/dom.js';
 import { error } from '../../platform/log.js';
-import { createHost, applyHostTheme } from '../config.js';
+import { createHost, applyHostTheme, getConfig } from '../config.js';
+import { PROTOCOL } from 'arca-command-client/protocol';
 
 /**
  * 명령어를 쓸 수 있는 곳(SettingsItem.places)의 기본 이름과 풀이(마우스를 올리면 보임). 스크립트가 placeLabels로 바꿀 수 있다.
@@ -18,6 +19,12 @@ const PLACES = {
 const COMMON_ID = '#common';
 /** 라이브러리 보기 왼쪽 목록의 `없는 라이브러리` 항목 id (스크립트 id와 겹치지 않게) */
 const MISSING_ID = '#missing';
+/** 정보 보기 왼쪽 목록의 엔진 자신 항목 id (스크립트 id와 겹치지 않게) */
+const SELF_ID = '#self';
+
+/** @typedef {'command' | 'library' | 'info'} View */
+/** @type {Record<View, string>} */
+const VIEW_LABELS = { command: '명령어', library: '라이브러리', info: '정보' };
 
 /** @param {Script} s */
 const libsOf = (s) => {
@@ -43,10 +50,12 @@ function statusText(r) {
 
 /**
  * 설정 화면. 화면 중앙의 대화상자로, Shadow DOM 안에 그린다 (settings/index.js).
- * 머리의 `명령어 | 라이브러리`로 보기를 바꾼다(라이브러리를 주고받는 스크립트가 없으면 전환 없이 명령어 보기만).
+ * 머리의 `명령어 | 라이브러리 | 정보`로 보기를 바꾼다(라이브러리를 주고받는 스크립트가 없으면 라이브러리를, 명령어 스크립트가 없으면 명령어를 뺀다).
  * - 명령어 보기: 위에 스크립트 고르기(드롭다운), 왼쪽에 `공통 설정`(있으면 맨 위, 구분선 아래로)과 명령어·기능 목록, 오른쪽에 고른 것의 켜기/끄기·세부 설정·동작.
  *   필요한 라이브러리를 쓸 수 없으면 드롭다운의 그 스크립트에 ⚠, 목록 아래에 라이브러리 보기로 가는 ⚠ 줄을 둔다.
  * - 라이브러리 보기: 왼쪽에 `없는 라이브러리`·라이브러리 스크립트·라이브러리를 주고받는 명령어 스크립트, 오른쪽에 제공하는 것·필요한 것·(라이브러리 스크립트의) 설정.
+ * - 정보 보기: 왼쪽에 엔진 자신과 이어진 스크립트, 오른쪽에 버전·메시지 프로토콜 버전·호환성(엔진 자신은 새 버전 확인·바로 가기도). 아래 줄에 `버전 정보 복사`.
+ *   메시지 프로토콜 버전이 달라 이어지지 않은 스크립트는 `⚠ 호환성`으로 보이고, 보기 전환의 `정보`에도 ⚠가 붙는다.
  * 값은 스크립트의 read로 읽고, 바꾸면 스크립트의 setEnabled·setOption·reset을 부른 뒤 다시 그린다(저장과 적용은 스크립트가 한다).
  * Esc·바깥 클릭·닫기 버튼으로 닫는다(드롭다운이 열려 있으면 드롭다운부터). 보기 전환은 ←→, 왼쪽 목록은 ↑↓로 옮겨 다닌다.
  * 스크립트 드롭다운: ↓↑·Enter·Space로 열고, 열린 동안 ↑↓·Tab으로 옮기며(끝에서 반대쪽 끝으로) Enter·Space·숫자 1~9로 고르고 Esc·바깥 클릭으로 닫는다.
@@ -56,12 +65,20 @@ function statusText(r) {
  * @typedef {import('./index.js').CommonSection} Section
  */
 export class SettingsPanel {
-  /** @param {Script[]} scripts 등록된 스크립트 (등록부의 배열 그대로. 그릴 때마다 본다) */
-  constructor(scripts) {
+  /**
+   * @param {Script[]} scripts 등록된 스크립트 (등록부의 배열 그대로. 그릴 때마다 본다)
+   * @param {() => import('./index.js').Connection[]} connections 정보 보기의 스크립트 (그릴 때마다 묻는다)
+   */
+  constructor(scripts, connections) {
     this.scripts = scripts;
+    this.connections = connections;
     this.isOpen = false;
-    /** @type {'command' | 'library'} */
+    /** @type {View} */
     this.view = 'command';
+    /** 정보 보기에서 고른 항목 (SELF_ID 또는 스크립트 id) */
+    this.infoSelected = SELF_ID;
+    /** 새 버전 확인 결과 @type {{ status: 'busy' | 'latest' | 'newer' | 'error', latest?: string, installUrl?: string } | null} */
+    this.update = null;
     /** 명령어 보기의 드롭다운에서 고른 스크립트 @type {Script | undefined} */
     this.script = scripts[0];
     /** 스크립트 드롭다운이 열렸는지 */
@@ -97,6 +114,7 @@ export class SettingsPanel {
           <footer class="foot">
             <span class="note" role="status"></span>
             <button type="button" class="reset-all" title="고른 스크립트의 켜기/끄기·세부 설정을 모두 지웁니다">이 스크립트 모두 기본값으로</button>
+            <button type="button" class="copy-info" title="버전과 브라우저 정보를 한 번에 복사합니다 (문제를 알릴 때 붙여 넣기)">버전 정보 복사</button>
           </footer>
         </div>
       </div>`;
@@ -107,17 +125,19 @@ export class SettingsPanel {
     this.nav = this.root.querySelector('.nav');
     this.detail = this.root.querySelector('.detail');
     this.resetAll = this.root.querySelector('.reset-all');
+    this.copyInfo = this.root.querySelector('.copy-info');
     this.note = this.root.querySelector('.note');
 
     this.root.querySelector('.close').addEventListener('click', () => this.close());
     this.resetAll.addEventListener('click', () => this.script && this.after(this.script.reset()));
+    this.copyInfo.addEventListener('click', () => this.copyVersions());
     // 바깥(어두운 배경)을 누르면 닫는다
     this.backdrop.addEventListener('mousedown', (e) => {
       if (e.target === this.backdrop) this.close();
     });
     this.viewBar.addEventListener('click', (e) => {
       const tab = /** @type {HTMLElement} */ (e.target).closest('[data-view]');
-      if (tab) this.setView(/** @type {'command' | 'library'} */ (tab.dataset.view));
+      if (tab) this.setView(/** @type {View} */ (tab.dataset.view));
     });
     this.scriptBar.addEventListener('click', (e) => {
       const target = /** @type {HTMLElement} */ (e.target);
@@ -138,6 +158,8 @@ export class SettingsPanel {
       if (tab) this.select(tab.dataset.id);
       const lib = target.closest('[data-lib]');
       if (lib) this.selectLib(lib.dataset.lib);
+      const info = target.closest('[data-info]');
+      if (info) this.selectInfo(info.dataset.info);
       if (target.closest('.nav-warn')) {
         this.view = 'library';
         this.selectLib(MISSING_ID);
@@ -158,9 +180,16 @@ export class SettingsPanel {
       const command = /** @type {HTMLElement | null} */ (target.closest('[data-command-link]'));
       const own = command && this.scripts.find((x) => x.id === command.dataset.commandLink);
       if (own) this.goTo(own, false);
-      // 설치하기: 스크립트가 알린 주소 (http·https만 받는다)
+      // 설치하기·업데이트하기: 스크립트·엔진이 알린 주소 (http·https만 받는다)
       const install = /** @type {HTMLElement | null} */ (target.closest('[data-install]'));
       if (install?.dataset.install) window.open(install.dataset.install, '_blank', 'noopener');
+      // 정보 보기: 바로 가기 링크, 새 버전 확인, 그 스크립트의 설정으로
+      const link2 = /** @type {HTMLElement | null} */ (target.closest('[data-open]'));
+      if (link2?.dataset.open && /^https?:\/\//.test(link2.dataset.open)) window.open(link2.dataset.open, '_blank', 'noopener');
+      if (target.closest('[data-update-check]')) this.checkUpdate();
+      const go = /** @type {HTMLElement | null} */ (target.closest('[data-info-open]'));
+      const goScript = go && this.scripts.find((x) => x.id === go.dataset.infoOpen);
+      if (goScript) this.goTo(goScript, isLibraryScript(goScript));
     });
 
     // 대화상자 안의 키 입력이 사이트 단축키로 새지 않게 막는다. 체크·버튼·선택 상자의 기본 동작(Space·Enter·Tab·방향키)은 그대로 일어난다
@@ -226,8 +255,23 @@ export class SettingsPanel {
     return [...(e.missing.length ? [MISSING_ID] : []), ...e.libraries.map((s) => s.id), ...e.commands.map((s) => s.id)];
   }
 
-  /** 값을 보이고 바꾸는 스크립트: 명령어 보기는 고른 탭, 라이브러리 보기는 고른 스크립트 (없는 라이브러리면 없음) */
+  /** 보기 전환에 보일 보기 (보일 것이 없는 보기는 뺀다. 정보는 늘 있다) @returns {View[]} */
+  get views() {
+    return /** @type {View[]} */ ([
+      this.commandScripts.length ? 'command' : '',
+      this.scripts.some((s) => libsOf(s)) ? 'library' : '',
+      'info',
+    ].filter(Boolean));
+  }
+
+  /** 정보 보기의 ↑↓ 순서 @returns {string[]} */
+  get infoOrder() {
+    return [SELF_ID, ...this.connections().map((c) => c.id)];
+  }
+
+  /** 값을 보이고 바꾸는 스크립트: 명령어 보기는 고른 탭, 라이브러리 보기는 고른 스크립트 (없는 라이브러리·정보 보기면 없음) */
   get active() {
+    if (this.view === 'info') return null;
     if (this.view === 'command') return this.script ?? null;
     return this.scripts.find((s) => s.id === this.libSelected) ?? null;
   }
@@ -258,7 +302,7 @@ export class SettingsPanel {
     }
   }
 
-  /** @param {'command' | 'library'} view */
+  /** @param {View} view */
   setView(view) {
     this.view = view;
     this.render();
@@ -278,6 +322,46 @@ export class SettingsPanel {
     this.libSelected = id;
     this.render();
     this.focusSelected();
+  }
+
+  /** 정보 보기에서 항목을 고른다 @param {string} id */
+  selectInfo(id) {
+    this.infoSelected = id;
+    this.render();
+    this.focusSelected();
+  }
+
+  /** 새 버전 확인 (엔진 설정 about.checkUpdate). 확인하는 동안 다시 눌러도 무시한다 */
+  async checkUpdate() {
+    const check = getConfig().about.checkUpdate;
+    if (!check || this.update?.status === 'busy') return;
+    this.update = { status: 'busy' };
+    this.render();
+    try {
+      const r = await check();
+      this.update = { status: r.newer ? 'newer' : 'latest', latest: r.latest, installUrl: r.installUrl };
+    } catch (e) {
+      error('새 버전 확인 오류', e);
+      this.update = { status: 'error' };
+    }
+    this.refresh();
+  }
+
+  /** 버전 정보를 한 번에 복사한다 (문제를 알릴 때 붙여 넣기) */
+  async copyVersions() {
+    const about = getConfig().about;
+    const lines = [
+      `${about.name} ${about.version} (${about.debug ? '디버그' : '배포'} 빌드) · 메시지 프로토콜 버전 ${PROTOCOL}`,
+      ...this.connections().map((c) => `${c.name} ${c.version}${c.compatible ? '' : ` (호환되지 않음 · 메시지 프로토콜 버전 ${c.protocol})`}`),
+      navigator.userAgent,
+    ];
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      this.note.textContent = '버전 정보를 복사했습니다';
+    } catch (e) {
+      error('버전 정보 복사 오류', e);
+      this.note.textContent = '복사하지 못했습니다';
+    }
   }
 
   /** 드롭다운에서 스크립트를 고른다. 그 스크립트에서 보던 항목이 다시 보인다 @param {Script} script */
@@ -424,10 +508,10 @@ export class SettingsPanel {
     if (!(target instanceof Element)) return;
     // 보기 전환은 ←→·Home·End, 왼쪽 목록은 ↑↓·Home·End로 옮긴다. 끝에서 반대쪽 끝으로 돈다
     if (this.viewBar.contains(target)) {
-      const next = cycle(['command', 'library'], this.view, e.key, 'ArrowRight', 'ArrowLeft');
+      const next = cycle(this.views, this.view, e.key, 'ArrowRight', 'ArrowLeft');
       if (!next) return;
       e.preventDefault();
-      this.setView(/** @type {'command' | 'library'} */ (next));
+      this.setView(next);
     } else if (this.nav.contains(target) && !target.closest('.nav-warn')) {
       // 구분선·묶음 제목은 건너뛴다 (순서에는 항목만 있다)
       if (this.view === 'command') {
@@ -436,6 +520,11 @@ export class SettingsPanel {
         if (!next) return;
         e.preventDefault();
         this.select(next);
+      } else if (this.view === 'info') {
+        const next = cycle(this.infoOrder, this.infoSelected, e.key, 'ArrowDown', 'ArrowUp');
+        if (!next) return;
+        e.preventDefault();
+        this.selectInfo(next);
       } else {
         const next = cycle(this.libraryOrder, this.libSelected, e.key, 'ArrowDown', 'ArrowUp');
         if (!next) return;
@@ -458,38 +547,38 @@ export class SettingsPanel {
 
   /** 지금 저장된 값으로 다시 그린다. 포커스는 같은 자리에 둔다 */
   render() {
-    if (!this.scripts.length) {
-      this.close();
-      return;
-    }
     const commands = this.commandScripts;
-    const hasLibraries = this.scripts.some((s) => libsOf(s));
-    // 보일 것이 없는 보기에 머물지 않는다
-    if (this.view === 'library' && !hasLibraries) this.view = 'command';
-    if (this.view === 'command' && !commands.length) this.view = 'library';
+    const views = this.views;
+    // 보일 것이 없는 보기에 머물지 않는다 (명령어 → 라이브러리 → 정보 순으로)
+    if (!views.includes(this.view)) this.view = views[0];
     // 고른 스크립트가 빠졌으면(다시 실행 등) 첫 스크립트로
     if (!this.script || !commands.includes(this.script)) this.script = commands[0];
     if (this.view !== 'command' || !this.script) this.menuOpen = false;
     if (!this.menuActive || !commands.includes(this.menuActive)) this.menuActive = this.script;
     if (this.view === 'library' && !this.libraryOrder.includes(this.libSelected)) this.libSelected = this.libraryOrder[0];
+    if (this.view === 'info' && !this.infoOrder.includes(this.infoSelected)) this.infoSelected = SELF_ID;
 
     const active = this.active;
     this.state = active ? active.read() : { enabled: {}, options: {}, custom: {} };
     const focused = /** @type {HTMLElement | null} */ (this.root.activeElement);
     const focusKey = focused?.dataset?.focusKey;
 
-    this.viewBar.hidden = !hasLibraries;
-    if (hasLibraries) this.viewBar.replaceChildren(this.renderViewTab('command', '명령어'), this.renderViewTab('library', '라이브러리'));
+    this.viewBar.replaceChildren(...views.map((v) => this.renderViewTab(v, VIEW_LABELS[v])));
 
     if (this.view === 'command') {
       this.scriptBar.replaceChildren(...this.renderScriptPicker(commands));
       this.renderCommandView();
+    } else if (this.view === 'info') {
+      const name = getConfig().about.name;
+      this.scriptBar.replaceChildren(el('span', 'bar-note', `${name}${josa(name, '와', '과')} 이어진 스크립트의 버전입니다.`));
+      this.renderInfoView();
     } else {
       this.scriptBar.replaceChildren(el('span', 'bar-note', '스크립트끼리 주고받는 기능입니다. 아카커맨드가 이어 줍니다.'));
       this.renderLibraryView();
     }
     const script = this.script;
     this.resetAll.hidden = this.view !== 'command';
+    this.copyInfo.hidden = this.view !== 'info';
     this.resetAll.disabled = !script || ![...script.items, ...(script.common ?? [])].some((f) => this.state.custom[f.id]);
 
     if (focusKey) /** @type {HTMLElement | null} */ (this.root.querySelector(`[data-focus-key="${focusKey}"]`))?.focus({ preventScroll: true });
@@ -546,6 +635,114 @@ export class SettingsPanel {
     this.detail.setAttribute('aria-label', script ? script.name : '없는 라이브러리');
   }
 
+  renderInfoView() {
+    const about = getConfig().about;
+    const list = this.connections();
+    this.nav.setAttribute('aria-label', '정보');
+    const rows = [this.renderTab({ id: SELF_ID, attr: 'info', name: about.name, state: el('span', 'state', `v${about.version}`), current: this.infoSelected === SELF_ID })];
+    if (list.length) {
+      const label = el('div', 'group-label', '이어진 스크립트');
+      label.setAttribute('role', 'presentation');
+      rows.push(divider(), label);
+      for (const c of list) {
+        const state = c.compatible ? el('span', 'state', `v${c.version}`) : el('span', 'state warn', '⚠ 호환성');
+        rows.push(this.renderTab({ id: c.id, attr: 'info', name: c.name, state, current: this.infoSelected === c.id }));
+      }
+    }
+    this.nav.replaceChildren(...rows);
+
+    const conn = list.find((c) => c.id === this.infoSelected);
+    this.detail.replaceChildren(...(conn ? this.renderConnection(conn) : this.renderAbout()));
+    this.detail.setAttribute('aria-label', conn ? conn.name : about.name);
+  }
+
+  /** 정보 보기의 엔진 자신: 버전·메시지 프로토콜 버전·새 버전 확인·바로 가기 @returns {HTMLElement[]} */
+  renderAbout() {
+    const about = getConfig().about;
+    const head = el('div', 'detail-head');
+    head.append(el('h3', 'detail-title', about.name), el('span', 'kind', `v${about.version}`), el('span', 'kind', about.debug ? '디버그 빌드' : '배포 빌드'));
+    const box = el('div', 'options');
+    box.append(
+      infoRow(about.name, '', el('span', 'info-value', about.version)),
+      infoRow('메시지 프로토콜 버전', '이어진 스크립트와 같아야 이어집니다', el('span', 'info-value', String(PROTOCOL))),
+    );
+    if (about.checkUpdate) box.append(infoRow('새 버전', '최신 Release와 견줍니다', ...this.renderUpdate()));
+    const out = [head, el('p', 'desc', '명령어 엔진입니다. 다른 스크립트의 명령어·설정·라이브러리를 이어 줍니다.'), el('h4', 'section', '버전'), box];
+    if (about.links?.length) {
+      const links = el('p', 'info-links', '바로 가기');
+      for (const l of about.links) {
+        const chip = el('button', 'script-chip', l.label);
+        chip.type = 'button';
+        chip.dataset.open = l.url;
+        chip.dataset.focusKey = `open:${l.url}`;
+        chip.title = l.url;
+        links.append(chip);
+      }
+      out.push(links);
+    }
+    return out;
+  }
+
+  /** 새 버전 줄의 오른쪽: 결과와 버튼 (새 버전이 있으면 업데이트하기) @returns {HTMLElement[]} */
+  renderUpdate() {
+    const u = this.update;
+    const out = [];
+    if (u?.status === 'latest') out.push(el('span', 'info-state ok', `✓ 최신 버전 (v${u.latest})`));
+    if (u?.status === 'newer') out.push(el('span', 'info-state new', `새 버전 v${u.latest}`));
+    if (u?.status === 'error') out.push(el('span', 'info-state bad', '확인하지 못했습니다'));
+    if (u?.status === 'newer' && u.installUrl) {
+      const button = el('button', 'action', '업데이트하기');
+      button.type = 'button';
+      button.dataset.install = u.installUrl;
+      button.dataset.focusKey = 'update-install';
+      out.push(button);
+    } else {
+      // 확인하는 동안에도 막지 않고(포커스를 잃지 않게) 누르면 무시한다
+      const button = el('button', 'action', u?.status === 'busy' ? '확인하는 중…' : '확인');
+      button.type = 'button';
+      button.dataset.updateCheck = '';
+      button.dataset.focusKey = 'update-check';
+      out.push(button);
+    }
+    return out;
+  }
+
+  /** 정보 보기의 스크립트 하나: 버전·메시지 프로토콜 버전·호환성 @param {import('./index.js').Connection} c @returns {HTMLElement[]} */
+  renderConnection(c) {
+    const engine = getConfig().about.name;
+    const head = el('div', 'detail-head');
+    head.append(el('h3', 'detail-title', c.name), el('span', 'kind', `v${c.version}`));
+    const out = [head];
+    const box = el('div', 'options');
+    box.append(infoRow('스크립트 버전', '', el('span', 'info-value', c.version)));
+    if (c.compatible) {
+      out.push(el('p', 'desc', `${engine}${josa(engine, '와', '과')} 이어져 있습니다.`));
+      box.append(
+        infoRow('메시지 프로토콜 버전', '', el('span', 'info-state ok', '✓ 호환'), el('span', 'info-value', String(c.protocol))),
+        infoRow('명령어', '', el('span', 'info-value', `${c.commands}개`)),
+      );
+    } else {
+      const update = c.protocol < PROTOCOL ? c.name : engine;
+      out.push(
+        el('p', 'desc', '호환되지 않아 이어지지 않았습니다. 이 스크립트의 명령어와 설정은 쓸 수 없습니다.'),
+        el('p', 'info-warn', `⚠ ${update}${josa(update, '를', '을')} 업데이트해야 합니다.`),
+      );
+      box.append(infoRow('메시지 프로토콜 버전', `${engine}${josa(engine, '는', '은')} ${PROTOCOL}`, el('span', 'info-value bad', `${c.protocol} ⚠`)));
+    }
+    out.push(el('h4', 'section', '버전'), box);
+    const script = c.compatible && this.scripts.find((s) => s.id === c.id);
+    if (script) {
+      const button = el('button', 'action', isLibraryScript(script) ? '라이브러리 보기' : '명령어 설정 보기');
+      button.type = 'button';
+      button.dataset.infoOpen = script.id;
+      button.dataset.focusKey = `info-open:${script.id}`;
+      const p = el('p', 'info-links');
+      p.append(button);
+      out.push(p);
+    }
+    return out;
+  }
+
   /** 라이브러리 보기 왼쪽 목록의 스크립트 한 줄 @param {Script} s */
   renderLibTab(s) {
     const unmet = unmetOf(s).length;
@@ -553,7 +750,7 @@ export class SettingsPanel {
     return this.renderTab({ id: s.id, attr: 'lib', name: s.name, state, current: this.libSelected === s.id });
   }
 
-  /** @param {'command' | 'library'} view @param {string} label */
+  /** @param {View} view @param {string} label */
   renderViewTab(view, label) {
     const tab = el('button', 'view', label);
     tab.type = 'button';
@@ -568,6 +765,14 @@ export class SettingsPanel {
       if (n) {
         const warn = el('span', 'view-warn', `⚠ ${n}`);
         warn.title = `필요한 라이브러리 ${n}개를 쓸 수 없습니다`;
+        tab.append(warn);
+      }
+    }
+    if (view === 'info') {
+      const n = this.connections().filter((c) => !c.compatible).length;
+      if (n) {
+        const warn = el('span', 'view-warn', `⚠ ${n}`);
+        warn.title = `호환되지 않는 스크립트 ${n}개`;
         tab.append(warn);
       }
     }
@@ -630,7 +835,7 @@ export class SettingsPanel {
 
   /**
    * 왼쪽 목록의 한 줄
-   * @param {{ id: string, attr: 'id' | 'lib', name: string, state: HTMLElement, current: boolean }} o
+   * @param {{ id: string, attr: 'id' | 'lib' | 'info', name: string, state: HTMLElement, current: boolean }} o
    */
   renderTab({ id, attr, name, state, current }) {
     const tab = el('button', 'tab');
@@ -918,6 +1123,25 @@ function scriptWarn(unmet) {
   const warn = el('span', 'script-warn', '⚠');
   warn.title = `필요한 라이브러리 ${unmet}개를 쓸 수 없습니다`;
   return warn;
+}
+
+/**
+ * 정보 보기의 한 줄: 왼쪽에 이름(과 설명), 오른쪽에 값·버튼
+ * @param {string} label @param {string} desc @param {...HTMLElement} right
+ */
+function infoRow(label, desc, ...right) {
+  const row = el('div', 'option');
+  const text = el('div', 'option-text');
+  text.append(el('span', 'option-label', label));
+  if (desc) text.append(el('span', 'option-desc', desc));
+  row.append(text, ...right);
+  return row;
+}
+
+/** 받침에 따라 조사를 고른다: josa('아카커맨드', '와', '과') → '와' @param {string} word @param {string} plain 받침 없을 때 @param {string} final 받침 있을 때 */
+function josa(word, plain, final) {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  return code >= 0 && code <= 11171 && code % 28 !== 0 ? final : plain;
 }
 
 /** 왼쪽 목록의 구분선 (누를 수 없다) */

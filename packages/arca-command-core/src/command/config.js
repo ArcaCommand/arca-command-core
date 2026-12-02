@@ -6,6 +6,15 @@
  * @property {string[]} plainFields  명령어를 바로 실행하는 textarea 칸의 선택자
  * @property {() => boolean} isDark  사이트가 어두운 테마인지. 화면을 열 때마다 묻는다
  * @property {string} hostAttribute  엔진이 페이지에 붙이는 화면 호스트에 달 속성 이름 (값은 화면 이름)
+ * @property {About} about           설정 화면의 정보 보기에 보일 엔진 자신 (이름·버전·링크·새 버전 확인)
+ *
+ * @typedef {object} About
+ * @property {string} name
+ * @property {string} version
+ * @property {boolean} debug          디버그 빌드인지
+ * @property {{ label: string, url: string }[]} [links]  바로 가기 (릴리스 노트·저장소 등)
+ * @property {() => Promise<{ latest: string, newer: boolean, installUrl?: string }>} [checkUpdate]
+ *   새 버전 확인. newer: 지금보다 새 버전이 있는지, installUrl: 업데이트하기가 열 주소
  */
 
 /** @type {CommandConfig} */
@@ -14,6 +23,7 @@ const config = {
   plainFields: [],
   isDark: () => false,
   hostAttribute: 'data-command-ui',
+  about: { name: '명령어 엔진', version: '', debug: false },
 };
 
 /** @param {Partial<CommandConfig>} next */

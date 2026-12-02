@@ -5,7 +5,7 @@ import {
 } from 'arca-command-client/protocol';
 import { getConfig } from './config.js';
 import { registerCommand } from './registry.js';
-import { registerSettings, openSettings, refreshSettings } from './settings/index.js';
+import { registerSettings, openSettings, refreshSettings, setConnections } from './settings/index.js';
 import { LibraryNotice } from './library-notice.js';
 
 /**
@@ -19,6 +19,8 @@ import { LibraryNotice } from './library-notice.js';
  * - use: 그 이름의 상태(ready·missing·version)를 바뀔 때마다 알린다. 버전은 caret 규칙(protocol.js의 satisfies)
  * - invoke: 제공 쪽에 call로 넘기고 응답을 부른 쪽에 돌려준다. 제공 쪽이 사라지면 넘긴 것을 모두 거절한다
  * - 스크립트가 info.requires에 적은 라이브러리가 없거나 버전이 맞지 않으면 안내 띠(library-notice.js)와 설정 화면에 알린다
+ *
+ * 설정 화면의 정보 보기에는 이어진 스크립트와, 메시지 프로토콜 버전이 달라 잇지 않은 스크립트를 알린다(setConnections).
  *
  * @typedef {(args: any, ctx: { progress: (v: unknown) => void, signal: AbortSignal }) => unknown} Service
  *
@@ -51,6 +53,28 @@ export function startBridge({ info, services, onMismatch, signal }) {
 
   /** 제공 중인 서비스 (이름 → 제공한 클라이언트) @type {Map<string, { client: string, k: string, version: string, description: string }>} */
   const providers = new Map();
+
+  /**
+   * 메시지 프로토콜 버전이 달라 잇지 않은 스크립트 (설정 화면의 정보 보기에만 보인다). 그런 스크립트는 bye를 보내지 않으므로 페이지가 바뀔 때까지 둔다
+   * @type {Map<string, { id: string, name: string, version: string, protocol: number }>}
+   */
+  const incompatible = new Map();
+
+  /** 정보 보기의 스크립트 목록 @returns {import('./settings/index.js').Connection[]} */
+  const connections = () => [
+    ...[...clients.values()]
+      .filter((c) => c.hello)
+      .map((c) => ({
+        id: c.info.id,
+        name: c.info.name,
+        version: c.info.version,
+        protocol: PROTOCOL,
+        compatible: true,
+        commands: [...c.handles.values()].filter((h) => !('script' in h)).length,
+      })),
+    ...[...incompatible.values()].map((x) => ({ ...x, compatible: false, commands: 0 })),
+  ];
+  setConnections(connections);
 
   // 디버그 빌드: 옛 아카커맨드를 흉내 낸다 (사이트 localStorage `arca-command:debug-hide-service`에 숨길 기능 이름, 쉼표로)
   /** @type {Set<string>} */
@@ -113,6 +137,7 @@ export function startBridge({ info, services, onMismatch, signal }) {
     for (const name of names) if (providers.get(name)?.client === id) providers.delete(name);
     for (const name of names) notifyUsers(name);
     libraryChanged();
+    refreshSettings();
   }
 
   // ── 라이브러리 ──
@@ -432,6 +457,11 @@ export function startBridge({ info, services, onMismatch, signal }) {
       case 'hello': {
         if (msg.p !== PROTOCOL) {
           const who = { name: String(msg.info?.name ?? id), version: String(msg.info?.version ?? '') };
+          const sid = typeof msg.info?.id === 'string' && msg.info.id ? msg.info.id : id;
+          // 같은 스크립트가 다시 뜨면(새 인스턴스) 앞의 것을 지운다
+          for (const [k, x] of incompatible) if (x.id === sid) incompatible.delete(k);
+          incompatible.set(id, { id: sid, ...who, protocol: Number(msg.p) || 0 });
+          refreshSettings();
           error(`규약 버전이 다른 스크립트: ${who.name} ${who.version} (그 스크립트 ${msg.p}, 아카커맨드 ${PROTOCOL})`);
           // 그 스크립트에 이 버전을 알린다 (그쪽도 잇지 않고 안내한다). 등록은 받지 않는다
           post({ t: 'ready', to: id, p: PROTOCOL, info: readyInfo() });
@@ -439,6 +469,7 @@ export function startBridge({ info, services, onMismatch, signal }) {
           return;
         }
         const c = clientOf(id);
+        for (const [k, x] of incompatible) if (k === id || x.id === msg.info?.id) incompatible.delete(k);
         if (msg.info && typeof msg.info === 'object') {
           const i = msg.info;
           c.info = {
@@ -464,6 +495,7 @@ export function startBridge({ info, services, onMismatch, signal }) {
         const k = String(msg.k);
         const sig = slot(c, k);
         c.handles.set(k, registerCommand(proxyCommand(id, k, msg.def), sig));
+        refreshSettings();
         return;
       }
       case 'refresh':
@@ -487,6 +519,7 @@ export function startBridge({ info, services, onMismatch, signal }) {
         const c = clients.get(id);
         if (c) unregister(c, String(msg.k));
         if (msg.t === 'unsettings') libraryChanged();
+        refreshSettings();
         return;
       }
       case 'provide':
@@ -551,6 +584,7 @@ export function startBridge({ info, services, onMismatch, signal }) {
     'abort',
     () => {
       for (const id of [...clients.keys()]) drop(id);
+      setConnections(() => []);
       send(TO_CLIENT, { t: 'bye', h: me });
     },
     { once: true },

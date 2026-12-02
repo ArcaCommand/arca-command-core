@@ -131,6 +131,7 @@
 
 button.action,
 button.reset-all,
+button.copy-info,
 button.reset-one {
   padding: 4px 10px;
   border: 1px solid var(--aha-border);
@@ -142,9 +143,15 @@ button.reset-one {
   cursor: pointer;
 }
 
-/* 동작 버튼(Feature.actions)이 설정 화면 아래 줄에서 옮겨 와 아래 줄에는 이것만 남는다 */
-.reset-all {
+/* 동작 버튼(Feature.actions)이 설정 화면 아래 줄에서 옮겨 와 아래 줄에는 이것만 남는다 (정보 보기에서는 버전 정보 복사) */
+.reset-all,
+.copy-info {
   margin-left: auto;
+}
+
+.reset-all[hidden],
+.copy-info[hidden] {
+  display: none;
 }
 
 /* 라이브러리 보기 왼쪽 목록의 묶음 제목 (명령어 스크립트). 누를 수 없는 글자 */
@@ -242,6 +249,7 @@ button.reset-one {
 
 button.action:hover:not(:disabled),
 button.reset-all:hover:not(:disabled),
+button.copy-info:hover:not(:disabled),
 button.reset-one:hover:not(:disabled) {
   background: var(--aha-hover);
 }
@@ -801,4 +809,52 @@ button.reset-one {
 /* 설정 화면에 없는 스크립트의 칩 (누를 수 없음) */
 .script-chip.static {
   cursor: default;
+}
+
+/* ── 정보 (엔진 자신과 이어진 스크립트의 버전) ── */
+
+.info-value {
+  flex: none;
+  font: 13px/1.4 ui-monospace, Consolas, monospace;
+}
+
+.info-value.bad,
+.info-state.bad {
+  color: var(--aha-warn);
+}
+
+.info-state {
+  flex: none;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.info-state.ok {
+  color: var(--aha-on);
+}
+
+.info-state.new {
+  color: var(--aha-active);
+  font-weight: 600;
+}
+
+/* 호환되지 않는 스크립트의 안내 */
+.info-warn {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--aha-warn);
+  border-radius: 8px;
+  color: var(--aha-warn);
+  font-size: 12px;
+}
+
+/* 바로 가기 링크·설정으로 가는 버튼 줄 */
+.info-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 12px 0 0;
+  color: var(--aha-sub);
+  font-size: 12px;
 }
