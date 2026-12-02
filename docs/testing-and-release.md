@@ -95,8 +95,8 @@
 
 ### 브라우저와 연결
 
-- 프로필(브라우저 데이터)은 저장소 밖 `~/.browser-test-profiles/arcaholoassistant/{chrome,firefox,downloads}`에 있다 (AfterClip 테스트 프로필과 같은 폴더. `AHA_PROFILES` 환경 변수로 바꿀 수 있다). 도구 스크립트만 저장소에 둔다.
-- 브라우저는 puppeteer.launch가 아니라 실행 파일을 직접 띄우고 디버그 포트로 붙는다(Chrome 9335, Firefox 9336). 다른 프로젝트의 테스트 브라우저(AfterClip 9333/9334)와 같이 떠 있어도 된다.
+- 프로필(브라우저 데이터)은 저장소 밖 `~/.browser-test-profiles/arca-command-core/{chrome,firefox,downloads,locks}`에 있는 **이 저장소 전용**이다(`AHA_PROFILES` 환경 변수로 바꿀 수 있다). 도구 스크립트만 저장소에 둔다. 아카커맨드를 쓰는 다른 저장소(HololiveCommand·ImageUtilCommand)는 자기 프로필을 쓰므로, 이 프로필의 Tampermonkey에는 이 저장소의 스크립트만 둔다.
+- 브라우저는 puppeteer.launch가 아니라 실행 파일을 직접 띄우고 디버그 포트로 붙는다(Chrome 9337, Firefox 9338). 프로필 폴더 이름과 포트는 `tools/scripts.mjs`의 `TEST_BROWSER` 한 곳에 있다. 다른 프로젝트의 테스트 브라우저(AfterClip 9333/9334, HololiveCommand·ImageUtilCommand 9335/9336)와 같이 떠 있어도 된다.
 - 테스트 프로필은 **로컬 네트워크 접근 검사를 꺼 둔다**. 설정은 `chrome.mjs`·`firefox.mjs`에 있어 프로필을 새로 만들어도 다시 적용된다.
 - **테스트 스크립트는 반드시 `withBrowser(async (browser) => { … })`로 붙는다.** `connect()`를 직접 호출하지 않는다. 이유는 두 가지다.
   - Firefox는 끊지 않은 죽은 연결이 세션을 잡아 다음 연결을 막는다. 막혔으면 `pnpm browser:firefox restart`.
@@ -116,7 +116,7 @@
 
 - **자동화 테스트는 포트 3201부터 쓴다**. 테스트할 때는 `pnpm dev:test`를 백그라운드로 띄운다. 스크립트마다 서버가 빈 포트를 고르고(쓰이는 포트와 사용자 포트는 건너뜀), 테스트 도구(`profiles.mjs`의 `devPorts`)가 이 작업 폴더에서 띄운 포트를 읽어 쓴다. 테스트하는 스크립트 목록은 `tools/scripts.mjs` 한 곳에 있다(다른 저장소도 `tools/`는 같고 이 파일만 다르다).
 - 아카커맨드는 이 저장소의 테스트 클라이언트만으로 테스트한다(다른 저장소가 없어도 된다). 다른 저장소의 스크립트도 함께 띄워 보려면 커밋하지 않는 `tools/siblings.local.json`에 `{ "<스크립트 id>": { "dir": "<패키지 폴더>", "name": "<이름>", "log": "[<로그 접두어>]" } }`로 적는다(상대 경로는 저장소 루트 기준, 그 폴더에 `pnpm install`이 되어 있어야 한다).
-- 테스트 서버는 포트를 빈 순서대로 고르므로, 테스트 프로필에 다른 저장소가 설치한 개발 스크립트가 같은 포트를 가리키고 있으면 그 스크립트가 이 저장소의 코드를 받아 두 번 돈다. `browser:check`에서 같은 스크립트의 `로드됨`이 두 번 보이면 그쪽 스크립트를 Tampermonkey에서 끄거나 지운다.
+- 테스트 서버는 포트를 빈 순서대로 고르므로, 테스트 프로필에 다른 저장소의 테스트 서버로 설치한 개발 스크립트가 남아 있고 그것이 같은 포트를 가리키고 있으면 그 스크립트가 이 저장소의 코드를 받아 두 번 돈다. `browser:check`에서 같은 스크립트의 `로드됨`이 두 번 보이면 그쪽 스크립트를 Tampermonkey에서 끄거나 지운다.
 - 테스트용 서버가 없으면 `browser:install`은 오류를 내고 멈춘다.
 - 스크립트는 개발 서버 방식으로 설치한다: `pnpm dev:test`를 켠 채 `browser:install`을 한 번 실행하면 테스트 서버의 스크립트가 아카커맨드부터 차례로 설치되고(`--only=<id>`로 일부만), 이후에는 코드를 고치기만 하면 된다(Tampermonkey의 스크립트가 `http://127.0.0.1:<테스트 서버 포트>`의 모듈을 페이지에 주입한다). 페이지에 HMR이 연결돼 있어 `src/` 아래 JS·CSS를 고치면 **새로 고침 없이** 그 스크립트만 정리 후 다시 실행된다(`main.js`가 자기 자신을 수락). 아카커맨드가 다시 뜨면 다른 스크립트가 새 ready를 받고 등록을 다시 보낸다. 글쓰기 화면의 본문도 그대로 남는다.
 - 다음 경우에는 **`browser:install`로 다시 설치한다.**

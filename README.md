@@ -45,7 +45,7 @@ pnpm build:debug  # 디버그 빌드 → packages/arca-command-core/dist/ArcaCom
 
 ## 브라우저 테스트
 
-Tampermonkey를 설치해 둔 전용 프로필의 Chrome·Firefox로 확인한다. 대부분은 로컬 하네스 페이지(디버그 빌드만 주입됨)에서 돌고, 사이트가 바뀌면 깨지는 것만 실제 아카라이브 페이지(smoke)에서 본다. 프로필은 저장소 밖 `~/.browser-test-profiles/arcaholoassistant/`에 있고, 아카커맨드를 쓰는 다른 스크립트의 저장소와 함께 쓴다. 테스트하는 채널은 도구가 아카라이브 메인 페이지에서 가장 처음 보이는 채널로 정한다.
+Tampermonkey를 설치해 둔 전용 프로필의 Chrome·Firefox로 확인한다. 대부분은 로컬 하네스 페이지(디버그 빌드만 주입됨)에서 돌고, 사이트가 바뀌면 깨지는 것만 실제 아카라이브 페이지(smoke)에서 본다. 프로필은 저장소 밖 `~/.browser-test-profiles/arca-command-core/`에 있는 이 저장소 전용이다(다른 저장소와 함께 쓰지 않는다). 테스트하는 채널은 도구가 아카라이브 메인 페이지에서 가장 처음 보이는 채널로 정한다.
 
 ```bash
 pnpm dev:test                    # 테스트용 개발 서버 (3201부터 빈 포트, 백그라운드로 띄워 둔다)
