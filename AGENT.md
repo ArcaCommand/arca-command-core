@@ -80,7 +80,7 @@ packages/
 │  │  │  └─ typed-slash.js # 입력 필드에서 사용자가 직접 친 `/` 기억하기 (isTypedSlash·keepTypedSlash·forgetTypedSlash)
 │  │  ├─ palette/       # 명령어 팔레트 (startCommands가 시작)
 │  │  ├─ settings/      # 설정 화면 (startCommands가 시작, `/settings` 명령어도). 스크립트마다 설정 하나를 등록한다(bridge가 받은 registerSettings).
-│  │  │                 #   명령어 뷰(스크립트 드롭다운 › 공통 설정·명령어)와 라이브러리 뷰로 나뉜다
+│  │  │                 #   명령어 뷰(스크립트 드롭다운 › 공통 설정·명령어)·라이브러리 뷰·정보 뷰(엔진과 이어진 스크립트의 버전)로 나뉜다
 │  │  │                 #   화면은 그리기만 하고 값 읽기·바꾸기·동작은 스크립트의 함수(read·setEnabled·setOption·reset·runAction)를 호출한다
 │  │  └─ ui/
 │  │     ├─ picker/     # 후보 피커: 커서 아래 목록(inline)·검색창과 그리드(full). 후보는 { item, name, label, chip, hit }, 이미지는 glyph(이모지)·picture(그 밖의 이미지) 콜백으로 받는다
@@ -122,9 +122,10 @@ tools/                  # 테스트 도구 ("브라우저 테스트"). scripts.m
 
 - 설정 화면(`command/settings/`)은 스크립트가 `client.registerSettings`로 넘긴 기능 목록(`SettingsItem`)과 `options` 스펙만 보고 그린다. 새 종류의 입력(숫자 등)이 필요하면 `command/settings/index.js`의 `SettingOption`, `command/settings/panel.js`의 `renderOption`을 고치고, 기능 쪽 스크립트의 값 검사(`settings/store.js`의 `isValid`)도 그 저장소에서 맞춘다.
 - 설정 화면은 값을 직접 저장하지 않는다. GM 저장소가 스크립트마다 따로라서, 화면은 스크립트가 등록한 함수(`read`·`setEnabled`·`setOption`·`reset`·`runAction`)를 메시지로 호출해 값을 읽고 바꾼다. 그래서 `SettingsItem`에는 함수를 넣지 않는다. 값이 화면 밖(다른 탭)에서 바뀌면 스크립트가 `registerSettings`가 돌려준 `changed()`를 호출한다.
-- 설정 화면은 헤더의 `명령어 | 라이브러리`로 뷰를 나눈다(라이브러리를 주고받는 스크립트가 없으면 전환 없이 명령어 뷰만).
+- 설정 화면은 헤더의 `명령어 | 라이브러리 | 정보`로 뷰를 나눈다(라이브러리를 주고받는 스크립트가 없으면 라이브러리를, 명령어 스크립트가 없으면 명령어를 뺀다. 정보는 늘 있어 등록한 스크립트가 없어도 열린다).
   - 명령어 뷰: 위에 스크립트 선택 줄(`스크립트 [드롭다운]  명령어 n개`), 왼쪽 목록 맨 위에 `공통 설정` 하나, 그 아래 제목 없이 구분선으로 나눠 명령어·기능(`items`).
   - 라이브러리 뷰: `없는 라이브러리`, 라이브러리 스크립트, 라이브러리를 주고받는 명령어 스크립트. 라이브러리 스크립트(`items` 없이 라이브러리만 주고받는 스크립트)는 명령어 뷰의 드롭다운에 두지 않는다. 라이브러리 스크립트의 공통 설정은 라이브러리 뷰의 상세에 `설정`으로 보인다.
+  - 정보 뷰: 왼쪽 목록 맨 위에 엔진 자신(`startCommands`의 `about`: 이름·버전·빌드·링크·새 버전 확인), 구분선 아래 `이어진 스크립트`(bridge가 `setConnections`로 알린다). 메시지 프로토콜 버전이 달라 잇지 않은 스크립트도 여기에만 보인다. 화면에는 `⚠ 호환성`으로 안내하고 상세에는 `메시지 프로토콜 버전`이라고 쓴다('규약'이라는 말을 화면에 쓰지 않는다).
 - 공통 설정(예전의 의존 모듈)은 `registerSettings`의 `common`으로 명령어(`items`)와 **따로** 받는다. 섹션(`CommonSection`: `id`·`title`·`description`·`options`·`actions`)을 스크립트마다 `공통 설정` 하나에 모아 보이고, `사용` 스위치는 없다. 섹션 `id`는 `items`의 id와 겹치지 않게 하고, 값은 `read`·`setOption`·`reset`·`runAction`에서 기능 id로 주고받는다. 명령어가 어느 섹션을 쓰는지는 설정 화면에 보이지 않는다(`SettingsItem`에 `library`·`requires`가 없다).
 - 페이지 종류(`PAGE`, 판별은 `site/page.js`): `list`(글 목록), `article`(글 보기), `write`(글쓰기), `edit`(글 수정), `other`(그 밖). 주소 형태로만 판별한다.
 
@@ -356,13 +357,13 @@ tools/                  # 테스트 도구 ("브라우저 테스트"). scripts.m
 | `pnpm browser:chrome start [url...]` | 테스트 Chrome 띄우기 (`status`: 탭·락, `stop`) |
 | `pnpm browser:firefox start [url...]` | 테스트 Firefox 띄우기 (`status`: 탭·락, `stop`, `restart`) |
 | `pnpm browser:install [--firefox] [--only=<id>,…]` | 테스트용 개발 서버(`dev:test`)의 스크립트를 Tampermonkey에 설치·업데이트 (아카커맨드 먼저). 다른 작업 폴더가 락을 잡고 있으면 하지 않는다 |
-| `pnpm browser:test [--firefox] [basic | scenarios | library]` | 테스트 클라이언트로 아카커맨드의 기능을 모두 테스트(`tools/browser/command-check.mjs`). basic: 명령어 팔레트·설정 화면(스크립트 드롭다운·공통 설정·동작 버튼·뷰 전환)·기능의 화면과 테마, 본문의 후보 목록·옵션·힌트·그리드·이미지·두 번째 단계·늦은 데이터·결과 값·입력 필드 다루기·Ctrl+Enter·이미지 업로드, 댓글창. scenarios: 아카커맨드 없음(안내 배너)·지연 로드, 클라이언트가 지연 로드·하나뿐, 프로토콜 버전이 다름. library: 라이브러리 호출·JSON·오류·시간 초과·파일·설정 화면(라이브러리 뷰·라이브러리 스크립트 모킹)·남의 이름 막기, 제공 쪽 없음(안내 배너)·지연 로드·버전 불일치·옛 아카커맨드 모킹·끄면 사라짐·HMR 재등록(테스트 중에 소스 파일 끝에 빈 줄을 더했다 되돌린다). 인자가 없으면 모두. 엔진·프로토콜·화면을 고쳤으면 두 브라우저로 돌린다 |
+| `pnpm browser:test [--firefox] [basic | scenarios | library]` | 테스트 클라이언트로 아카커맨드의 기능을 모두 테스트(`tools/browser/command-check.mjs`). basic: 명령어 팔레트·설정 화면(스크립트 드롭다운·공통 설정·동작 버튼·뷰 전환·정보 뷰와 새 버전 확인)·기능의 화면과 테마, 본문의 후보 목록·옵션·힌트·그리드·이미지·두 번째 단계·늦은 데이터·결과 값·입력 필드 다루기·Ctrl+Enter·이미지 업로드, 댓글창. scenarios: 아카커맨드 없음(안내 배너)·지연 로드, 클라이언트 없음(정보 뷰만)·지연 로드·하나뿐, 프로토콜 버전이 다름(정보 뷰의 호환성). library: 라이브러리 호출·JSON·오류·시간 초과·파일·설정 화면(라이브러리 뷰·라이브러리 스크립트 모킹)·남의 이름 막기, 제공 쪽 없음(안내 배너)·지연 로드·버전 불일치·옛 아카커맨드 모킹·끄면 사라짐·HMR 재등록(테스트 중에 소스 파일 끝에 빈 줄을 더했다 되돌린다). 인자가 없으면 모두. 엔진·프로토콜·화면을 고쳤으면 두 브라우저로 돌린다 |
 | `pnpm browser:check [--firefox] [url] [초]` | 페이지를 열어 스크립트의 로그(`[ArcaCommand]`·`[HoloAssist]`·`[ArcaEssential]`, 스크립트마다 몇 줄인지도)와 스크립트 오류를 출력 (`--keep`, `--all-errors`). 같은 주소의 탭이 열려 있으면 새 탭 대신 그 탭을 새로 고친다. 브라우저가 꺼져 있으면 띄운다(닫지 않는다). `--keep`이면 연 탭도 닫지 않는다 |
 | `pnpm browser:stop [--chrome \| --firefox] [--force]` | 테스트 브라우저 닫기 (기본은 둘 다, 꺼져 있으면 건너뜀, 다른 작업 폴더가 락을 잡았으면 `--force` 없이는 건너뜀) |
 
 ## 코드 규칙
 
-- 빌드 상수는 `define`으로 주입된다: `__BUILD_VERSION__`, `__DEBUG_BUILD__`. 사용하는 파일 맨 위에 `/* global __BUILD_VERSION__, __DEBUG_BUILD__ */`처럼 쓰는 것만 선언한다.
+- 빌드 상수는 `define`으로 주입된다: `__BUILD_VERSION__`, `__DEBUG_BUILD__`, `__REPO_URL__`(저장소 주소, `userscript.meta.js`의 `REPO`). 사용하는 파일 맨 위에 `/* global __BUILD_VERSION__, __DEBUG_BUILD__ */`처럼 쓰는 것만 선언한다.
 - 콘솔 출력은 `console.*`를 직접 쓰지 않고 `platform/log.js`를 쓴다. `log()`는 디버그 빌드에서만 출력되고, `error()`는 배포 빌드에서도 출력된다. 둘 다 스크립트 이름 접두어(`[ArcaCommand]`·`[HoloAssist]`·`[ArcaEssential]`)가 붙는다.
 - 로그 외의 디버그 전용 코드는 `if (__DEBUG_BUILD__) { ... }` 안에 둔다. 배포 빌드에서는 이 분기가 통째로 빠진다.
 - 테스트에서 스크립트가 늦게 뜨거나 없는 것을 모킹할 때는 디버그 빌드의 `platform/debug-gate.js`(`debugGate(id)`, 사이트 localStorage `arca-command:debug-start:<id>`에 `'off'` 또는 ms)를 쓴다. 테스트가 끝나면 그 값을 지운다.
