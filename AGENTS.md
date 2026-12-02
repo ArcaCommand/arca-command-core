@@ -1,6 +1,6 @@
 # AGENTS.md
 
-이 저장소(`ArcaCommand/arca-command-core`)는 아카라이브(`https://arca.live/b/*`)의 명령어 엔진 유저스크립트 **아카커맨드**와 클라이언트 패키지 **`arca-command-client`**를 관리한다. 다른 저장소의 스크립트(**홀로어시스트**·**아카에센셜**)와는 `arca-command-client`의 메시지로만 연결된다.
+이 저장소(`ArcaCommand/arca-command-core`)는 아카라이브(`https://arca.live/b/*`)의 명령어 엔진 유저스크립트 **아카커맨드**와 클라이언트 패키지 **`arca-command-client`**를 관리한다. 다른 저장소의 스크립트와는 `arca-command-client`의 메시지로만 연결된다.
 
 ## 문서 구성
 

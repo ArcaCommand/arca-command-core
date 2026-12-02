@@ -142,7 +142,7 @@
 | `pnpm browser:install [--firefox] [--only=<id>,…]` | 테스트용 개발 서버(`dev:test`)의 스크립트를 Tampermonkey에 설치·업데이트 (아카커맨드 먼저). 다른 작업 폴더가 락을 잡고 있으면 하지 않는다 |
 | `pnpm browser:ui [--firefox]` | 페이지 로드 없는 UI 테스트. 스스로 띄운 Vite 서버의 빈 페이지에서 엔진 화면의 레이아웃·테마·키 격리를 본다(`dev:test`·설치 필요 없음, 몇 초) |
 | `pnpm browser:test [--firefox] [smoke \| basic \| scenarios \| library \| all]` | 테스트 클라이언트로 아카커맨드를 실제 페이지에서 테스트(`tools/browser/command-check.mjs`, 끝에 묶음마다 걸린 시간). smoke(인자가 없을 때): 두 스크립트가 샌드박스를 넘어 이어지는지(팔레트·라이브러리 호출)·설정 화면·기능의 화면과 테마, 본문의 목록·그리드·후보 이미지·target·insertHtml·업로드, 댓글창, 아카커맨드 없음 안내 배너. basic: smoke에 더해 새 버전 확인(`host.js` → GitHub)·드롭다운이 화면 안에 놓이는지·본문 remove. scenarios: 아카커맨드 없음(안내 배너·닫기·다시 보지 않기)·지연 로드, 프로토콜 버전이 다른 스크립트(`host.js`의 알림)·아카커맨드(안내 배너). library: 끄면 안내 배너, 실제 HMR 재등록(테스트 중에 소스 파일 끝에 빈 줄을 더했다 되돌린다), 제공 쪽 없음·늦게·버전 불일치·옛 아카커맨드의 안내 배너. all: basic·scenarios·library |
-| `pnpm browser:check [--firefox] [url] [초]` | 페이지를 열어 스크립트의 로그(`[ArcaCommand]`·`[HoloAssist]`·`[ArcaEssential]`, 스크립트마다 몇 줄인지도)와 스크립트 오류를 출력 (`--keep`, `--all-errors`). 같은 주소의 탭이 열려 있으면 새 탭 대신 그 탭을 새로 고친다. 브라우저가 꺼져 있으면 띄운다(닫지 않는다). `--keep`이면 연 탭도 닫지 않는다 |
+| `pnpm browser:check [--firefox] [url] [초]` | 페이지를 열어 스크립트의 로그(`tools/scripts.mjs`에 적은 로그 접두어별로, 스크립트마다 몇 줄인지도)와 스크립트 오류를 출력 (`--keep`, `--all-errors`). 같은 주소의 탭이 열려 있으면 새 탭 대신 그 탭을 새로 고친다. 브라우저가 꺼져 있으면 띄운다(닫지 않는다). `--keep`이면 연 탭도 닫지 않는다 |
 | `pnpm browser:stop [--chrome \| --firefox] [--force]` | 테스트 브라우저 닫기 (기본은 둘 다, 꺼져 있으면 건너뜀, 다른 작업 폴더가 락을 잡았으면 `--force` 없이는 건너뜀) |
 
 ## 여러 세션이 동시에 작업할 때
