@@ -29,7 +29,7 @@
   - 규칙에 이유는 이행에 필요할 때만 쓴다(빼면 같은 실수를 되풀이하거나 새 경우를 판단할 수 없을 때). 규칙만으로 할 일이 분명하면 "~하기 위해서다"·"~때문이다"를 덧붙이지 않는다.
 - **버전**(`packages/arca-command-core/package.json`, `packages/arca-command-client/package.json`)은 기능 브랜치에서 올리지 않는다. `main`에 스쿼시 머지한 뒤 `main`에서 따로 올린다. 버전이 올라간 채로 `main`이 올라가면 바로 배포된다("배포").
   - 에이전트는 사용자가 먼저 말하기 전까지 버전을 올리자고 권하거나 묻지 않는다(머지 뒤 마무리 질문에도 넣지 않는다). 배포 시점은 사용자가 정한다.
-- 사용자가 띄우는 `pnpm dev` 서버의 포트(`tools/scripts.mjs`의 `USER_PORTS`: 이 저장소의 아카커맨드 3200·시험 클라이언트 3230·3231, 아카커맨드를 쓰는 다른 저장소의 3210·3220)는 끄거나 시험에 쓰지 않는다.
+- 사용자가 띄우는 `pnpm dev` 서버의 포트(`tools/scripts.mjs`의 `USER_PORTS`: 이 저장소의 아카커맨드 3200·테스트 클라이언트 3230·3231, 아카커맨드를 쓰는 다른 저장소의 3210·3220)는 끄거나 테스트에 쓰지 않는다.
 - `git push`는 사용자가 하라고 할 때만 한다. `main`에 올리면 배포될 수 있다.
 
 ### 작업 마무리
@@ -37,22 +37,22 @@
 작업 하나를 마칠 때 아래를 빠뜨리지 않는다.
 
 1. 커밋한다.
-2. 에이전트가 띄운 시험용 개발 서버를 `pnpm dev:test:stop`으로 내린다.
-3. 시험 브라우저는 사용자가 거들어야 하는 경우가 아니면 `pnpm browser:stop`으로 닫는다("브라우저 시험"의 브라우저 닫기 규칙).
+2. 에이전트가 띄운 테스트용 개발 서버를 `pnpm dev:test:stop`으로 내린다.
+3. 테스트 브라우저는 사용자가 거들어야 하는 경우가 아니면 `pnpm browser:stop`으로 닫는다("브라우저 테스트"의 브라우저 닫기 규칙).
 
 ## 프로젝트 구조
 
-pnpm workspace 하나에 배포하는 유저스크립트 하나, 클라이언트 패키지 하나, 시험용 클라이언트 스크립트 하나가 있다.
+pnpm workspace 하나에 배포하는 유저스크립트 하나, 클라이언트 패키지 하나, 테스트용 클라이언트 스크립트 하나가 있다.
 
 | 패키지 | 결과 | 맡는 것 |
 | --- | --- | --- |
 | `packages/arca-command-client` (`arca-command-client`) | 패키지 | 아카커맨드에 명령어·설정 탭을 등록하는 클라이언트와 메시지 규약, 공용 화면 색(`THEME_CSS`). 다른 저장소의 스크립트와 서드파티가 받아 쓴다 |
 | `packages/arca-command-core` | 아카커맨드 `ArcaCommand.user.js` | 명령어 엔진·설정 화면·아카라이브 지식·알림 |
-| `packages/test-client` (`arca-command-test`) | 시험 스크립트 둘 (배포하지 않음) | `arca-command-client`의 기능을 모두 쓰는 시험 클라이언트. 같은 코드로 A(`아카커맨드 시험`, 모든 기능)와 B(`아카커맨드 시험 B`, 여러 스크립트 시험)를 띄운다("시험 클라이언트") |
+| `packages/test-client` (`arca-command-test`) | 테스트 스크립트 둘 (배포하지 않음) | `arca-command-client`의 기능을 모두 쓰는 테스트 클라이언트. 같은 코드로 A(`아카커맨드 시험`, 모든 기능)와 B(`아카커맨드 시험 B`, 여러 스크립트 테스트)를 띄운다("테스트 클라이언트") |
 
 - 다른 스크립트와는 **`arca-command-client`의 메시지로만** 이야기한다. 아카커맨드는 다른 스크립트를 알지 못하고, 다른 스크립트도 아카커맨드를 import하지 않는다. 아카커맨드가 쓸 수 있는 bare import는 `$`(GM API)와 `arca-command-client/protocol`·`arca-command-client/theme`뿐이다.
 - 공용 패키지(`shared`)는 두지 않는다. `platform/`은 스크립트(저장소)마다 쓰는 파일만 복사해 둔다. 다른 저장소에 같은 파일의 복사본이 있다(홀로어시스트의 `ui/picker/`·`ui/twemoji.js`는 엔진 `command/ui/`의 복사본). 고친 것이 그쪽에도 필요하면 그 저장소에서 따로 고친다.
-- `arca-command-client`를 바꾸면 그것을 쓰는 다른 저장소가 새 판을 받아야 반영된다. 하위 호환 규칙은 "스크립트 사이 규약"을 따른다. npm으로 배포하고("배포"), 다른 저장소는 npm의 판을 받는다.
+- `arca-command-client`를 바꾸면 그것을 쓰는 다른 저장소가 새 버전을 받아야 반영된다. 하위 호환 규칙은 "스크립트 사이 규약"을 따른다. npm으로 배포하고("배포"), 다른 저장소는 npm의 버전을 받는다.
 - 명령어를 받는 체계는 사이트·멤버를 모르는 **명령어 엔진**(`command/`)으로 두고, 아카라이브 지식은 `site/`, 유저스크립트·브라우저 기반은 `platform/`에 둔다.
 
 ```
@@ -95,8 +95,8 @@ packages/
 │  │  ├─ editor.js      # 글쓰기 에디터(Froala): getEditor, 커서 자리에 HTML 넣기(insertHtml), 실행 취소 단계(saveUndo)
 │  │  └─ upload.js      # 글쓰기 에디터 설정대로 그림 올리기 (uploadAll → 장마다 { link }). 올린 주소는 조회 키가 30분쯤 뒤 만료되므로 글 밖에 저장하지 않는다
 │  └─ ui/toast.js       # 화면 아래 잠깐 뜨는 알림 (showToast(글자, 시간), 시간 0이면 진행 상황처럼 계속 둔다). 다른 스크립트는 client.toast로 부른다
-packages/test-client/   # 시험 클라이언트 ("시험 클라이언트"). 기능 쪽 스크립트와 같은 뼈대(main·client·settings·features)
-tools/                  # 시험 도구 ("브라우저 시험"). scripts.mjs: 시험하는 스크립트 목록
+packages/test-client/   # 테스트 클라이언트 ("테스트 클라이언트"). 기능 쪽 스크립트와 같은 뼈대(main·client·settings·features)
+tools/                  # 테스트 도구 ("브라우저 테스트"). scripts.mjs: 테스트하는 스크립트 목록
 .github/workflows/      # 배포 ("배포"). release.yml: 아카커맨드 Release, publish-client.yml: arca-command-client npm
 ```
 
@@ -135,7 +135,7 @@ tools/                  # 시험 도구 ("브라우저 시험"). scripts.mjs: �
 ### 스크립트 사이 규약 (`arca-command-client/protocol`)
 
 - window의 CustomEvent(`arca-command:host`·`arca-command:client`)로 주고받고, `detail`에는 **JSON 문자열만** 싣는다(Firefox는 다른 샌드박스가 만든 객체를 읽지 못한다). 파일은 base64(`toWire`·`fromWire`)로 싣는다.
-- 손잡기: 아카커맨드는 뜰 때 `ready`를 모두에게, 클라이언트는 뜰 때 `hello`를 보낸다. 어느 쪽이 먼저 떠도 맞물리고, 클라이언트는 새 호스트(`h`가 바뀜, HMR 포함)를 만나면 살아 있는 등록을 모두 다시 보낸다. `ready`에는 규약 버전(`p`)과 `info`(page·dark·hostAttribute·services)가 실린다.
+- 핸드셰이크: 아카커맨드는 뜰 때 `ready`를 모두에게, 클라이언트는 뜰 때 `hello`를 보낸다. 어느 쪽이 먼저 떠도 맞물리고, 클라이언트는 새 호스트(`h`가 바뀜, HMR 포함)를 만나면 살아 있는 등록을 모두 다시 보낸다. `ready`에는 규약 버전(`p`)과 `info`(page·dark·hostAttribute·services)가 실린다.
 - 메시지 모양을 하위 호환되지 않게 바꾸면 `PROTOCOL`을 올린다. 메시지 종류·필드를 더하는 것은 하위 호환으로 한다(모르는 메시지는 무시된다).
   - `PROTOCOL`이 다르면 잇지 않고 양쪽이 안내한다: 아카커맨드는 `onMismatch`(알림), 클라이언트는 `status: 'mismatch'`(`setupClientMenu`의 메뉴). 클라이언트는 다른 버전의 `ready`를 받으면 `hello`로 자기 버전을 알린다.
   - 하위 호환으로 더한 호스트 기능은 `ready`의 `services`(이름 목록)로 가린다. 클라이언트는 목록에 없는 기능을 보내지 않고(`call`은 거절하고 처음 한 번 알림, `fire`는 버림), 기능은 `client.supports(이름)`로 미리 볼 수 있다. `services`가 없는 옛 아카커맨드는 모두 있는 것으로 본다.
@@ -146,11 +146,11 @@ tools/                  # 시험 도구 ("브라우저 시험"). scripts.mjs: �
 
 #### 라이브러리 (스크립트끼리 주고받는 서비스)
 
-- 클라이언트끼리 바로 이벤트를 주고받지 않는다. 제공(`provide`)·받아 보기(`use`)·부르기(`invoke`)는 늘 아카커맨드(`command/bridge.js`)를 거치고, 아카커맨드가 제공 쪽에 `call`(`m: 'provide'`)로 넘겨 응답(`reply`)을 돌려준다. 손잡기·늦게 뜸·사라짐·HMR 다시 등록·버전·안내는 아카커맨드와 `arca-command-client`가 맡고 기능 쪽 스크립트는 신경 쓰지 않는다.
+- 클라이언트끼리 바로 이벤트를 주고받지 않는다. 제공(`provide`)·받아 보기(`use`)·부르기(`invoke`)는 늘 아카커맨드(`command/bridge.js`)를 거치고, 아카커맨드가 제공 쪽에 `call`(`m: 'provide'`)로 넘겨 응답(`reply`)을 돌려준다. 핸드셰이크·늦게 뜸·사라짐·HMR 다시 등록·버전·안내는 아카커맨드와 `arca-command-client`가 맡고 기능 쪽 스크립트는 신경 쓰지 않는다.
 - 서비스 이름은 `<스크립트 id>/<서비스>`다. 아카커맨드는 앞부분이 그 클라이언트의 `hello`의 `info.id`와 같고, 그 이름을 먼저 등록한 클라이언트가 살아 있지 않을 때만 받는다(못 받으면 `unprovided`). 사칭은 이것으로 다 막을 수 없으므로 제공 쪽은 받은 인자·`from`을 믿지 않는다.
 - 버전 비교는 `protocol.js`의 `satisfies`(caret 규칙) 한 곳에서 하고, 판정은 아카커맨드가 해서 `service` 메시지의 상태(`ready`·`missing`·`version`)로 알린다. 클라이언트는 `waiting`(이어지기 전)·`unsupported`(옛 아카커맨드)를 더한다.
 - 라이브러리 기능은 `ready`의 `services`에 든 `'provide'`(`LIBRARY_SERVICE`)로 가린다. 없으면 클라이언트는 라이브러리 메시지를 보내지 않고 `provide`는 처음 한 번 알리며, `use`는 `unsupported`가 된다.
-- 꼭 필요한 라이브러리는 `createClient`의 `info.requires`(서비스 단위: `service`·`version`·`name`·`installUrl`)에 적는다. 없거나 버전이 맞지 않으면 **아카커맨드가** 안내 띠(`command/library-notice.js`)와 설정 화면(라이브러리 보기의 `없는 라이브러리`, 스크립트 탭·보기 전환의 ⚠, 명령어 목록 아래 ⚠ 줄)에 알린다. `setupClientNotice`의 띠는 스크립트마다 패키지 판이 달라 같은 띠를 다르게 그릴 수 있으므로 라이브러리 안내를 싣지 않는다(옛 아카커맨드라 라이브러리를 못 쓸 때의 `mismatch` 줄만).
+- 꼭 필요한 라이브러리는 `createClient`의 `info.requires`(서비스 단위: `service`·`version`·`name`·`installUrl`)에 적는다. 없거나 버전이 맞지 않으면 **아카커맨드가** 안내 띠(`command/library-notice.js`)와 설정 화면(라이브러리 보기의 `없는 라이브러리`, 스크립트 탭·보기 전환의 ⚠, 명령어 목록 아래 ⚠ 줄)에 알린다. `setupClientNotice`의 띠는 스크립트마다 패키지 버전이 달라 같은 띠를 다르게 그릴 수 있으므로 라이브러리 안내를 싣지 않는다(옛 아카커맨드라 라이브러리를 못 쓸 때의 `mismatch` 줄만).
 - 설정을 등록하지 않은 스크립트도 라이브러리를 제공하거나 필요로 하면 아카커맨드가 그 스크립트를 라이브러리 보기에 보인다(라이브러리 스크립트).
 
 ## 명령어 동작 방식
@@ -165,7 +165,7 @@ tools/                  # 시험 도구 ("브라우저 시험"). scripts.mjs: �
 
 - 바로 동작하는 입력 칸의 선택자는 아카커맨드의 `site/fields.js`에 두고 `host.js`가 `startCommands({ richFields, plainFields })`로 넘긴다. 바로 동작할 입력 칸을 늘릴 때는 `site/fields.js`와 `host.js`만 고친다.
 - 입력 칸에서 명령어는 줄 처음이나 공백 뒤의 `/`, 그리고 **사용자가 직접 친 `/`**에서만 동작한다(`command/field/typed-slash.js`가 마지막 하나를 기억한다). Esc로 닫은 `/`는 잊고, 이어 쳐도·이름 뒤 Enter를 쳐도 아무것도 하지 않는다. 이 검사는 엔진이 하므로 기능은 신경 쓰지 않는다.
-  - 시험 스크립트에서 명령어를 시험할 때는 `page.keyboard.type`으로 `/`를 친다. `innerHTML`·`value`로 넣은 `/명령어`는 동작하지 않는다.
+  - 테스트 스크립트에서 명령어를 테스트할 때는 `page.keyboard.type`으로 `/`를 친다. `innerHTML`·`value`로 넣은 `/명령어`는 동작하지 않는다.
 - 명령어 이름은 영문 소문자로 하고, 한글 자판 상태로 친 글자(`yt` → `ㅛㅅ`)는 받지 않는다. 한글 이름은 유튜브(`/유튜브`)·트위터(`/트위터`)·환율(`/환율`)·설정(`/설정`)처럼 정한 명령어에만 별명(`aliases`)으로 둔다.
 
 ### 명령어 등록
@@ -268,7 +268,7 @@ tools/                  # 시험 도구 ("브라우저 시험"). scripts.mjs: �
   - 스크립트는 `pnpm <스크립트> [인자]`로 부른다. pnpm은 `--`를 스크립트에 그대로 넘기므로 `npm run`처럼 `--`를 붙이지 않는다.
   - 한 패키지만 다룰 때는 `pnpm --filter <패키지> <스크립트>`(예: `pnpm --filter arca-command-core build`).
   - 패키지에 딸린 실행 파일은 `npx` 대신 `pnpm exec`로 부른다.
-  - 아카커맨드는 `arca-command-client`를 `workspace:*`로 받고, `vite`·`vite-plugin-monkey`를 devDependencies로 둔다. 루트에는 시험 도구만 둔다.
+  - 아카커맨드는 `arca-command-client`를 `workspace:*`로 받고, `vite`·`vite-plugin-monkey`를 devDependencies로 둔다. 루트에는 테스트 도구만 둔다.
 - 번들러: Vite + `vite-plugin-monkey`. `packages/arca-command-core`에 `vite.config.js`·`userscript.meta.js`·`jsconfig.json`이 있고 진입점은 `src/main.js`다. CSS는 JS에서 import하면 빌드 시 스크립트에 함께 묶인다.
 - 유저스크립트 머리글(`==UserScript==`)은 `userscript.meta.js`에서 정의하고 `vite.config.js`가 플러그인에 넘긴다. 메타데이터를 바꿀 때는 `userscript.meta.js`만 고친다.
   - `@updateURL`·`@downloadURL`은 배포 빌드에만 넣는다(최신 Release의 `ArcaCommand.meta.js`·`ArcaCommand.user.js`). 디버그 빌드·개발 서버로 설치한 것이 배포본으로 바뀌지 않게 하기 위해서다. 배포 빌드는 `metaFileName`으로 `ArcaCommand.meta.js`도 만든다.
@@ -284,95 +284,95 @@ tools/                  # 시험 도구 ("브라우저 시험"). scripts.mjs: �
 
 | 명령 | 결과 |
 | --- | --- |
-| `pnpm dev` | 아카커맨드 개발 서버(3200). **사용자가 직접 띄우는 서버**. 시험 클라이언트는 `pnpm --filter arca-command-test dev`(A, 3230)·`dev:b`(B, 3231). 디버그 빌드로 동작. 브라우저를 띄우지 않는다(`server.open: false`) |
-| `pnpm dev:test` | **자동화 시험용** 개발 서버. `tools/scripts.mjs`의 스크립트(아카커맨드·시험 클라이언트 A·B, 적어 둔 다른 저장소 스크립트)의 서버를 3201부터 빈 포트(사용자 포트는 건너뜀)에 띄우고 포트를 `node_modules/.cache/aha-dev-test.json`에 적는다(`tools/dev-test.mjs`). 하나가 끝나면 모두 내린다. `status`·`stop`(`pnpm dev:test:stop`) |
+| `pnpm dev` | 아카커맨드 개발 서버(3200). **사용자가 직접 띄우는 서버**. 테스트 클라이언트는 `pnpm --filter arca-command-test dev`(A, 3230)·`dev:b`(B, 3231). 디버그 빌드로 동작. 브라우저를 띄우지 않는다(`server.open: false`) |
+| `pnpm dev:test` | **자동화 테스트용** 개발 서버. `tools/scripts.mjs`의 스크립트(아카커맨드·테스트 클라이언트 A·B, 적어 둔 다른 저장소 스크립트)의 서버를 3201부터 빈 포트(사용자 포트는 건너뜀)에 띄우고 포트를 `node_modules/.cache/aha-dev-test.json`에 적는다(`tools/dev-test.mjs`). 하나가 끝나면 모두 내린다. `status`·`stop`(`pnpm dev:test:stop`) |
 | `pnpm build` | 배포 빌드 → `packages/arca-command-core/dist/ArcaCommand.user.js`·`ArcaCommand.meta.js` |
 | `pnpm build:debug` | 디버그 빌드 → `packages/arca-command-core/dist/ArcaCommand.debug.user.js` |
 
 ## 배포
 
 - GitHub Actions(`.github/workflows/release.yml`)가 `main`에 올라올 때마다 `packages/arca-command-core/package.json`의 버전을 보고, 그 버전의 Release(태그 `v<버전>`)가 없으면 빌드해 Release를 만든다. 올리는 파일은 `ArcaCommand.user.js`·`ArcaCommand.meta.js`·`LICENSE`다. 이미 있으면 아무것도 하지 않는다.
-- 사용자는 `https://github.com/ArcaCommand/arca-command-core/releases/latest/download/<파일>`로 설치·업데이트한다. 그래서 새 Release가 곧 최신판이 된다. Release를 손으로 만들거나 지우지 않는다.
+- 사용자는 `https://github.com/ArcaCommand/arca-command-core/releases/latest/download/<파일>`로 설치·업데이트한다. 그래서 새 Release가 곧 최신 버전이 된다. Release를 손으로 만들거나 지우지 않는다.
 - `arca-command-client`는 `.github/workflows/publish-client.yml`이 `main`에 그 패키지가 바뀌어 올라올 때 `packages/arca-command-client/package.json`의 버전을 보고, npm에 그 버전이 없으면 올린다. 버전에 `-`가 들어가면(`0.2.0-beta.1`) `latest`가 아니라 `next` 태그로 올린다.
   - 인증은 npm의 Trusted Publisher(OIDC)로 하고 토큰을 두지 않는다. npm 패키지 설정에 등록한 워크플로 파일 이름과 같아야 하므로 `publish-client.yml`의 이름을 바꾸면 npm 쪽 설정도 바꾼다.
   - 손으로 `npm publish`하지 않는다. 같은 버전은 다시 올릴 수 없다.
   - 메시지 규약을 하위 호환되지 않게 바꾸면(`PROTOCOL`을 올리면) major(0.x 동안은 minor)를 올린다.
 - 배포 시점은 사용자가 정한다("작업 방식"의 버전 규칙).
 
-## 시험 클라이언트 (`packages/test-client`)
+## 테스트 클라이언트 (`packages/test-client`)
 
-아카커맨드를 다른 저장소 없이 시험하려고 둔 클라이언트 스크립트다. 배포하지 않고(`pnpm build`에도 들지 않는다), 시험 서버로 시험 브라우저에만 설치한다.
+아카커맨드를 다른 저장소 없이 테스트하려고 둔 클라이언트 스크립트다. 배포하지 않고(`pnpm build`에도 들지 않는다), 테스트 서버로 테스트 브라우저에만 설치한다.
 
 - 기능 쪽 스크립트와 같은 뼈대(`main.js`·`client.js`·`settings/`·`features/`, 메뉴·안내 띠·시작 지연 장치)를 가진다. 판(A·B)은 `vite.config.js`·`vite.config.b.js`(공통 `vite.shared.js`)의 `__TEST_VARIANT__`로 나뉘고, 이름·id·로그 접두어는 `src/variant.js`에 있다.
 - A의 명령어는 `arca-command-client`의 기능을 하나 이상씩 쓴다: `/tlist`(목록·옵션·별명·Ctrl+Enter·입력창 run·세부 설정), `/tgrid`(격자·묶음·후보 그림·두 번째 단계), `/tasync`(사유·Promise 후보·refresh), `/tresult`(write·remove·open·Promise 결과), `/ttarget`(target·insertHtml·saveUndo), `/tpanel`(기능의 화면·THEME_CSS·테마 따라가기), `/tupload`(upload·진행 알림), `/thost`(toast·removeToast·openSettings·status·supports). 의존 모듈 `test-module`(공통 설정으로 넘기는 동작 버튼·세부 설정)을 `requires`로 쓴다. 기능 `test-library`는 라이브러리 `arca-command-test/calc`를 제공한다(`provide`). B는 `/tb`와, A의 라이브러리를 쓰는 `/tbl`(`use`·`info.requires`)이다.
-- **`arca-command-client`나 엔진에 기능(호스트 기능·명령어 규격·결과 값·설정 화면 항목 등)을 더하면, 시험 클라이언트에 그것을 쓰는 곳을 더하고 `tools/browser/command-check.mjs`에 시험을 더한다.**
-- 시험 명령어 이름은 `t`로 시작한다. 기능 쪽 스크립트의 실제 명령어 이름을 쓰지 않는다.
+- **`arca-command-client`나 엔진에 기능(호스트 기능·명령어 규격·결과 값·설정 화면 항목 등)을 더하면, 테스트 클라이언트에 그것을 쓰는 곳을 더하고 `tools/browser/command-check.mjs`에 테스트를 더한다.**
+- 테스트 명령어 이름은 `t`로 시작한다. 기능 쪽 스크립트의 실제 명령어 이름을 쓰지 않는다.
 
-## 브라우저 시험 (`tools/browser/`)
+## 브라우저 테스트 (`tools/browser/`)
 
 기능을 구현하면 실제 아카라이브 페이지에서 확인한다. Tampermonkey를 설치해 둔 **이 프로젝트 전용 프로필**의 Chrome·Firefox를 puppeteer-core로 조작한다.
 
 ### 브라우저와 연결
 
-- 프로필(브라우저 데이터)은 저장소 밖 `~/.browser-test-profiles/arcaholoassistant/{chrome,firefox,downloads}`에 있다 (AfterClip 시험 프로필과 같은 폴더. `AHA_PROFILES` 환경 변수로 바꿀 수 있다). 도구 스크립트만 저장소에 둔다.
-- 브라우저는 puppeteer.launch가 아니라 실행 파일을 직접 띄우고 디버그 포트로 붙는다(Chrome 9335, Firefox 9336). 다른 프로젝트의 시험 브라우저(AfterClip 9333/9334)와 같이 떠 있어도 된다.
-- 시험 프로필은 **로컬 네트워크 접근 검사를 꺼 둔다**. 설정은 `chrome.mjs`·`firefox.mjs`에 있어 프로필을 새로 만들어도 다시 적용된다.
-- **시험 스크립트는 반드시 `withBrowser(async (browser) => { … })`로 붙는다.** `connect()`를 직접 부르지 않는다. 이유는 두 가지다.
+- 프로필(브라우저 데이터)은 저장소 밖 `~/.browser-test-profiles/arcaholoassistant/{chrome,firefox,downloads}`에 있다 (AfterClip 테스트 프로필과 같은 폴더. `AHA_PROFILES` 환경 변수로 바꿀 수 있다). 도구 스크립트만 저장소에 둔다.
+- 브라우저는 puppeteer.launch가 아니라 실행 파일을 직접 띄우고 디버그 포트로 붙는다(Chrome 9335, Firefox 9336). 다른 프로젝트의 테스트 브라우저(AfterClip 9333/9334)와 같이 떠 있어도 된다.
+- 테스트 프로필은 **로컬 네트워크 접근 검사를 꺼 둔다**. 설정은 `chrome.mjs`·`firefox.mjs`에 있어 프로필을 새로 만들어도 다시 적용된다.
+- **테스트 스크립트는 반드시 `withBrowser(async (browser) => { … })`로 붙는다.** `connect()`를 직접 부르지 않는다. 이유는 두 가지다.
   - Firefox는 끊지 않은 죽은 연결이 세션을 잡아 다음 연결을 막는다. 막혔으면 `pnpm browser:firefox restart`.
   - 아래 사이트 쓰기 막기(`guardSiteWrites`)와 잠금이 `withBrowser`에서 걸린다.
 - 탭은 `browser.newPage()` 대신 `profiles.mjs`의 `openPage(browser)`로 얻고, 다 쓰면 `releasePage(browser, page)`로 치운다.
-- 페이지를 여는 시험 스크립트는 탭을 만든 직후 `profiles.mjs`의 `handleDialogs(page)`를 부른다. `confirm`·`prompt`는 **취소**로 닫는다. 확인을 눌러야 하는 시험이라면 그 스크립트에서 따로 처리한다. 닫은 창은 `[dialog:<종류>]`로 출력된다.
+- 페이지를 여는 테스트 스크립트는 탭을 만든 직후 `profiles.mjs`의 `handleDialogs(page)`를 부른다. `confirm`·`prompt`는 **취소**로 닫는다. 확인을 눌러야 하는 테스트라면 그 스크립트에서 따로 처리한다. 닫은 창은 `[dialog:<종류>]`로 출력된다.
 - 나가기 확인(`beforeunload`: 글쓰기 화면에 본문이 있을 때 새로 고침·이동을 막는 창)은 스크립트에서 따로 다루지 않는다. `withBrowser`가 연결한 동안 모든 탭에서 수락하고(`acceptLeavePrompts`), Firefox는 프로필 설정(`dom.disable_beforeunload`)으로 창을 아예 띄우지 않는다.
 
 ### 브라우저 닫기
 
-- **시험 스크립트는 브라우저를 닫지 않는다. 닫을지는 에이전트가 턴이 끝날 때 정한다.**
-- `.claude/settings.json`의 Stop 훅(`tools/browser/turn-end.mjs`)이 턴 끝에 시험 브라우저가 떠 있으면(다른 작업 폴더가 잠금을 잡은 것은 빼고) 한 번 종료를 막고 알린다. 꺼져 있으면 아무것도 하지 않는다.
+- **테스트 스크립트는 브라우저를 닫지 않는다. 닫을지는 에이전트가 턴이 끝날 때 정한다.**
+- `.claude/settings.json`의 Stop 훅(`tools/browser/turn-end.mjs`)이 턴 끝에 테스트 브라우저가 떠 있으면(다른 작업 폴더가 잠금을 잡은 것은 빼고) 한 번 종료를 막고 알린다. 꺼져 있으면 아무것도 하지 않는다.
 - 사용자가 거들어야 하면(로그인·인증을 맡김, 화면을 보거나 조작해 달라고 함, 띄워 두라고 함) 그대로 두고 그 이유를 응답에 적는다. 그 밖에는 `pnpm browser:stop`으로 닫는다.
-- 다른 작업 폴더가 잠금을 잡은 브라우저는 다루지 않는다("여러 세션이 동시에 작업할 때"의 시험 브라우저 잠금).
+- 다른 작업 폴더가 잠금을 잡은 브라우저는 다루지 않는다("여러 세션이 동시에 작업할 때"의 테스트 브라우저 잠금).
 
-### 시험 서버와 스크립트 설치
+### 테스트 서버와 스크립트 설치
 
-- **자동화 시험은 포트 3201부터 쓴다**. 시험할 때는 `pnpm dev:test`를 백그라운드로 띄운다. 스크립트마다 서버가 빈 포트를 고르고(쓰이는 포트와 사용자 포트는 건너뜀), 시험 도구(`profiles.mjs`의 `devPorts`)가 이 작업 폴더에서 띄운 포트를 읽어 쓴다. 시험하는 스크립트 목록은 `tools/scripts.mjs` 한 곳에 있다(다른 저장소도 `tools/`는 같고 이 파일만 다르다).
-- 아카커맨드는 이 저장소의 시험 클라이언트만으로 시험한다(다른 저장소가 없어도 된다). 다른 저장소의 스크립트도 함께 띄워 보려면 커밋하지 않는 `tools/siblings.local.json`에 `{ "<스크립트 id>": { "dir": "<패키지 폴더>", "name": "<이름>", "log": "[<로그 접두어>]" } }`로 적는다(상대 경로는 저장소 루트 기준, 그 폴더에 `pnpm install`이 되어 있어야 한다).
-- 시험 서버는 포트를 빈 순서대로 고르므로, 시험 프로필에 다른 저장소가 설치한 개발 스크립트가 같은 포트를 가리키고 있으면 그 스크립트가 이 저장소의 코드를 받아 두 번 돈다. `browser:check`에서 같은 스크립트의 `로드됨`이 두 번 보이면 그쪽 스크립트를 Tampermonkey에서 끄거나 지운다.
-- 시험용 서버가 없으면 `browser:install`은 오류를 내고 멈춘다.
-- 스크립트는 개발 서버 방식으로 설치한다: `pnpm dev:test`를 켠 채 `browser:install`을 한 번 실행하면 시험 서버의 스크립트가 아카커맨드부터 차례로 설치되고(`--only=<id>`로 일부만), 이후에는 코드를 고치기만 하면 된다(Tampermonkey의 스크립트가 `http://127.0.0.1:<시험 서버 포트>`의 모듈을 페이지에 끼워 넣는다). 페이지에 HMR이 연결돼 있어 `src/` 아래 JS·CSS를 고치면 **새로 고침 없이** 그 스크립트만 정리 후 다시 실행된다(`main.js`가 자기 자신을 수락). 아카커맨드가 다시 뜨면 다른 스크립트가 새 ready를 받고 등록을 다시 보낸다. 글쓰기 화면의 본문도 그대로 남는다.
+- **자동화 테스트는 포트 3201부터 쓴다**. 테스트할 때는 `pnpm dev:test`를 백그라운드로 띄운다. 스크립트마다 서버가 빈 포트를 고르고(쓰이는 포트와 사용자 포트는 건너뜀), 테스트 도구(`profiles.mjs`의 `devPorts`)가 이 작업 폴더에서 띄운 포트를 읽어 쓴다. 테스트하는 스크립트 목록은 `tools/scripts.mjs` 한 곳에 있다(다른 저장소도 `tools/`는 같고 이 파일만 다르다).
+- 아카커맨드는 이 저장소의 테스트 클라이언트만으로 테스트한다(다른 저장소가 없어도 된다). 다른 저장소의 스크립트도 함께 띄워 보려면 커밋하지 않는 `tools/siblings.local.json`에 `{ "<스크립트 id>": { "dir": "<패키지 폴더>", "name": "<이름>", "log": "[<로그 접두어>]" } }`로 적는다(상대 경로는 저장소 루트 기준, 그 폴더에 `pnpm install`이 되어 있어야 한다).
+- 테스트 서버는 포트를 빈 순서대로 고르므로, 테스트 프로필에 다른 저장소가 설치한 개발 스크립트가 같은 포트를 가리키고 있으면 그 스크립트가 이 저장소의 코드를 받아 두 번 돈다. `browser:check`에서 같은 스크립트의 `로드됨`이 두 번 보이면 그쪽 스크립트를 Tampermonkey에서 끄거나 지운다.
+- 테스트용 서버가 없으면 `browser:install`은 오류를 내고 멈춘다.
+- 스크립트는 개발 서버 방식으로 설치한다: `pnpm dev:test`를 켠 채 `browser:install`을 한 번 실행하면 테스트 서버의 스크립트가 아카커맨드부터 차례로 설치되고(`--only=<id>`로 일부만), 이후에는 코드를 고치기만 하면 된다(Tampermonkey의 스크립트가 `http://127.0.0.1:<테스트 서버 포트>`의 모듈을 페이지에 끼워 넣는다). 페이지에 HMR이 연결돼 있어 `src/` 아래 JS·CSS를 고치면 **새로 고침 없이** 그 스크립트만 정리 후 다시 실행된다(`main.js`가 자기 자신을 수락). 아카커맨드가 다시 뜨면 다른 스크립트가 새 ready를 받고 등록을 다시 보낸다. 글쓰기 화면의 본문도 그대로 남는다.
 - 다음 경우에는 **`browser:install`로 다시 설치한다.**
-  - 시험 서버를 다른 포트로 다시 띄웠을 때.
+  - 테스트 서버를 다른 포트로 다시 띄웠을 때.
   - `userscript.meta.js`(머리글)나 `package.json` 버전이 바뀌었을 때(안 하면 `GM_*`가 `undefined`가 된다).
 
 ### 사이트 보호
 
-- 글보기 화면을 시험할 때는 **공지 글에 들어가지 않는다.** 목록에서 글을 고를 때는 공지 행(`a.vrow.notice`)을 뺀 `profiles.mjs`의 `articleLinkSelector(채널)`을 쓴다.
-- 시험할 채널은 도구에 고정하지 않는다. `profiles.mjs`의 `findTestChannel(page)`로 아카라이브 메인 페이지에서 가장 처음 보이는 채널을 찾아 쓴다.
-- 시험 브라우저로 아카라이브에 글·댓글을 쓰거나 추천하는 등 **사이트에 남는 동작은 하지 않는다.** 읽기·화면 확인만 한다.
+- 글보기 화면을 테스트할 때는 **공지 글에 들어가지 않는다.** 목록에서 글을 고를 때는 공지 행(`a.vrow.notice`)을 뺀 `profiles.mjs`의 `articleLinkSelector(채널)`을 쓴다.
+- 테스트할 채널은 도구에 고정하지 않는다. `profiles.mjs`의 `findTestChannel(page)`로 아카라이브 메인 페이지에서 가장 처음 보이는 채널을 찾아 쓴다.
+- 테스트 브라우저로 아카라이브에 글·댓글을 쓰거나 추천하는 등 **사이트에 남는 동작은 하지 않는다.** 읽기·화면 확인만 한다.
   - 실수를 막는 장치: `withBrowser`가 연결하면 `profiles.mjs`의 `guardSiteWrites`가 모든 탭(새로 여는 탭 포함)에서 `arca.live`로 가는 GET·HEAD·OPTIONS가 아닌 요청(댓글·글 작성, 추천, 삭제 등)을 막고 `[blocked:<방식>] <주소>`로 출력한다.
-  - 장치가 있어도 댓글창에서 Enter를 누르는 시험은 조심한다. 글보기에서 `page.click('body')`로 포커스를 옮기면 가운데의 댓글창이 눌릴 수 있으므로, 명령어 입력창을 열 때는 `document.activeElement.blur()` 뒤에 키를 보낸다.
+  - 장치가 있어도 댓글창에서 Enter를 누르는 테스트는 조심한다. 글보기에서 `page.click('body')`로 포커스를 옮기면 가운데의 댓글창이 눌릴 수 있으므로, 명령어 입력창을 열 때는 `document.activeElement.blur()` 뒤에 키를 보낸다.
 - 일회성 확인 스크립트는 저장소가 아니라 작업용 임시 폴더에 두고, 다시 쓸 만한 것만 `tools/browser/`에 추가한다.
 
 | 명령 | 결과 |
 | --- | --- |
-| `pnpm browser:chrome start [url...]` | 시험 Chrome 띄우기 (`status`: 탭·잠금, `stop`) |
-| `pnpm browser:firefox start [url...]` | 시험 Firefox 띄우기 (`status`: 탭·잠금, `stop`, `restart`) |
-| `pnpm browser:install [--firefox] [--only=<id>,…]` | 시험용 개발 서버(`dev:test`)의 스크립트를 Tampermonkey에 설치·업데이트 (아카커맨드 먼저). 다른 작업 폴더가 잠금을 잡고 있으면 하지 않는다 |
-| `pnpm browser:test [--firefox] [basic | scenarios | library]` | 시험 클라이언트로 아카커맨드의 기능을 모두 시험(`tools/browser/command-check.mjs`). basic: 명령어 입력창·설정 화면(탭·공통 설정·동작 버튼·보기 전환)·기능의 화면과 테마, 본문의 후보 목록·옵션·사유·격자·그림·두 번째 단계·늦은 데이터·결과 값·입력 칸 다루기·Ctrl+Enter·그림 올리기, 댓글창. scenarios: 아카커맨드 없음(안내 띠)·늦게 뜸, 클라이언트가 늦게 뜸·하나뿐, 규약 버전이 다름. library: 라이브러리 부르기·JSON·오류·시간 초과·파일·설정 화면(라이브러리 보기·라이브러리 스크립트 흉내)·남의 이름 막기, 제공 쪽 없음(안내 띠)·늦게 뜸·버전 불일치·옛 아카커맨드 흉내·끄면 사라짐·HMR 다시 등록(시험 중에 소스 파일 끝에 빈 줄을 더했다 되돌린다). 인자가 없으면 모두. 엔진·규약·화면을 고쳤으면 두 브라우저로 돌린다 |
+| `pnpm browser:chrome start [url...]` | 테스트 Chrome 띄우기 (`status`: 탭·잠금, `stop`) |
+| `pnpm browser:firefox start [url...]` | 테스트 Firefox 띄우기 (`status`: 탭·잠금, `stop`, `restart`) |
+| `pnpm browser:install [--firefox] [--only=<id>,…]` | 테스트용 개발 서버(`dev:test`)의 스크립트를 Tampermonkey에 설치·업데이트 (아카커맨드 먼저). 다른 작업 폴더가 잠금을 잡고 있으면 하지 않는다 |
+| `pnpm browser:test [--firefox] [basic | scenarios | library]` | 테스트 클라이언트로 아카커맨드의 기능을 모두 테스트(`tools/browser/command-check.mjs`). basic: 명령어 입력창·설정 화면(탭·공통 설정·동작 버튼·보기 전환)·기능의 화면과 테마, 본문의 후보 목록·옵션·사유·격자·그림·두 번째 단계·늦은 데이터·결과 값·입력 칸 다루기·Ctrl+Enter·그림 올리기, 댓글창. scenarios: 아카커맨드 없음(안내 띠)·늦게 뜸, 클라이언트가 늦게 뜸·하나뿐, 규약 버전이 다름. library: 라이브러리 부르기·JSON·오류·시간 초과·파일·설정 화면(라이브러리 보기·라이브러리 스크립트 흉내)·남의 이름 막기, 제공 쪽 없음(안내 띠)·늦게 뜸·버전 불일치·옛 아카커맨드 흉내·끄면 사라짐·HMR 다시 등록(테스트 중에 소스 파일 끝에 빈 줄을 더했다 되돌린다). 인자가 없으면 모두. 엔진·규약·화면을 고쳤으면 두 브라우저로 돌린다 |
 | `pnpm browser:check [--firefox] [url] [초]` | 페이지를 열어 스크립트의 로그(`[ArcaCommand]`·`[HoloAssist]`·`[ArcaEssential]`, 스크립트마다 몇 줄인지도)와 스크립트 오류를 출력 (`--keep`, `--all-errors`). 같은 주소의 탭이 열려 있으면 새 탭 대신 그 탭을 새로 고친다. 브라우저가 꺼져 있으면 띄운다(닫지 않는다). `--keep`이면 연 탭도 닫지 않는다 |
-| `pnpm browser:stop [--chrome \| --firefox] [--force]` | 시험 브라우저 닫기 (기본은 둘 다, 꺼져 있으면 건너뜀, 다른 작업 폴더가 잠금을 잡았으면 `--force` 없이는 건너뜀) |
+| `pnpm browser:stop [--chrome \| --firefox] [--force]` | 테스트 브라우저 닫기 (기본은 둘 다, 꺼져 있으면 건너뜀, 다른 작업 폴더가 잠금을 잡았으면 `--force` 없이는 건너뜀) |
 
 ## 코드 규칙
 
 - 빌드 상수는 `define`으로 주입된다: `__BUILD_VERSION__`, `__DEBUG_BUILD__`. 사용하는 파일 맨 위에 `/* global __BUILD_VERSION__, __DEBUG_BUILD__ */`처럼 쓰는 것만 선언한다.
 - 콘솔 출력은 `console.*`를 직접 쓰지 않고 `platform/log.js`를 쓴다. `log()`는 디버그 빌드에서만 출력되고, `error()`는 배포 빌드에서도 출력된다. 둘 다 스크립트 이름 접두어(`[ArcaCommand]`·`[HoloAssist]`·`[ArcaEssential]`)가 붙는다.
 - 로그 외의 디버그 전용 코드는 `if (__DEBUG_BUILD__) { ... }` 안에 둔다. 배포 빌드에서는 이 분기가 통째로 빠진다.
-- 시험에서 스크립트가 늦게 뜨거나 없는 것을 흉내 낼 때는 디버그 빌드의 `platform/debug-gate.js`(`debugGate(id)`, 사이트 localStorage `arca-command:debug-start:<id>`에 `'off'` 또는 ms)를 쓴다. 시험이 끝나면 그 값을 지운다.
-  - 옛 아카커맨드는 디버그 빌드의 사이트 localStorage `arca-command:debug-hide-service`(숨길 호스트 기능 이름, 쉼표로)로, 시험 A가 제공하는 라이브러리 버전은 `arca-command:debug-lib-version:arca-command-test`로 흉내 낸다. 이것도 시험이 끝나면 지운다.
+- 테스트에서 스크립트가 늦게 뜨거나 없는 것을 흉내 낼 때는 디버그 빌드의 `platform/debug-gate.js`(`debugGate(id)`, 사이트 localStorage `arca-command:debug-start:<id>`에 `'off'` 또는 ms)를 쓴다. 테스트가 끝나면 그 값을 지운다.
+  - 옛 아카커맨드는 디버그 빌드의 사이트 localStorage `arca-command:debug-hide-service`(숨길 호스트 기능 이름, 쉼표로)로, 테스트 A가 제공하는 라이브러리 버전은 `arca-command:debug-lib-version:arca-command-test`로 흉내 낸다. 이것도 테스트가 끝나면 지운다.
 - 주석·사용자에게 보이는 문구는 한국어로 쓴다.
 
 ## 여러 세션이 동시에 작업할 때
 
 - **세션마다 git 워크트리 하나·기능 브랜치 하나**를 쓴다. 한 작업 폴더에서 두 세션이 브랜치를 바꾸거나 같은 파일을 고치지 않는다. 메인 작업 폴더는 `main`에 두고 브랜치를 바꾸지 않는다.
-  - 새 워크트리에는 `node_modules`가 없으므로 먼저 `pnpm install`을 한다. 시험용 개발 서버(`dev:test`)의 포트·상태 파일은 작업 폴더마다 따로라 서로 섞이지 않는다.
+  - 새 워크트리에는 `node_modules`가 없으므로 먼저 `pnpm install`을 한다. 테스트용 개발 서버(`dev:test`)의 포트·상태 파일은 작업 폴더마다 따로라 서로 섞이지 않는다.
 
 ### 사용자가 다른 워크트리의 브랜치를 볼 때
 
@@ -389,15 +389,15 @@ git switch main                   # 다 봤으면 main으로 돌아온다
 - 브랜치에서 `package.json` 의존성이 바뀌었으면 `pnpm install`, 머리글·버전이 바뀌었으면 Tampermonkey 스크립트를 다시 설치해야 한다. `main`으로 돌아온 뒤에도 마찬가지다.
 - 코드만 훑어볼 때는 바꿀 필요 없이 `git diff main...<브랜치>`나 워크트리 폴더를 직접 연다.
 
-### 시험 브라우저 잠금
+### 테스트 브라우저 잠금
 
-시험 브라우저는 한 번에 한 작업 폴더만 쓴다. `tools/browser/lock.mjs`가 브라우저(Chrome·Firefox)마다 잠금을 둔다.
+테스트 브라우저는 한 번에 한 작업 폴더만 쓴다. `tools/browser/lock.mjs`가 브라우저(Chrome·Firefox)마다 잠금을 둔다.
 
 - `withBrowser`가 붙을 때 잠금을 잡는다. 다른 작업 폴더가 잡고 있으면 오류를 내고 멈춘다. 그때는 다른 브라우저(Chrome ↔ `--firefox`)를 쓰거나 그 세션이 끝나기를 기다린다. 끝난 것을 확인했을 때만 `AHA_LOCK_STEAL=1`로 가져온다.
-- 잡은 작업 폴더의 시험 서버가 떠 있거나 30분 안에 썼으면 살아 있는 잠금으로 본다. 둘 다 아니면 버려진 잠금으로 보고 가져간다.
+- 잡은 작업 폴더의 테스트 서버가 떠 있거나 30분 안에 썼으면 살아 있는 잠금으로 본다. 둘 다 아니면 버려진 잠금으로 보고 가져간다.
 - 잠금은 `pnpm dev:test:stop`(이 작업 폴더의 잠금 모두)이나 `pnpm browser:stop`(닫은 브라우저)으로 풀린다.
-- 설치 기록은 스크립트마다 남는다(`browser:install`). 잠금을 잡았을 때 이 작업 폴더의 시험 서버가 띄우는 스크립트 중 다른 작업 폴더(다른 저장소 포함)가 설치한 것이 있으면 알린다. 그러면 `browser:install`로 다시 설치한다.
-- 시험 프로필과 잠금은 아카커맨드를 쓰는 다른 저장소와 함께 쓴다(Tampermonkey 하나에 여러 스크립트).
+- 설치 기록은 스크립트마다 남는다(`browser:install`). 잠금을 잡았을 때 이 작업 폴더의 테스트 서버가 띄우는 스크립트 중 다른 작업 폴더(다른 저장소 포함)가 설치한 것이 있으면 알린다. 그러면 `browser:install`로 다시 설치한다.
+- 테스트 프로필과 잠금은 아카커맨드를 쓰는 다른 저장소와 함께 쓴다(Tampermonkey 하나에 여러 스크립트).
 
 ### 머지 충돌 줄이기
 
