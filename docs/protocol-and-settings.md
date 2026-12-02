@@ -10,7 +10,7 @@ packages/
 │  ├─ index.js          # createClient(info, { gate, storage, common, placeLabels }) → { ready, status·onStatus·mismatch, supports, page, isDark, hostAttribute, registerCommand, common, openSettings, toast, upload, insertHtml, saveUndo, provide, use }, 스펙 타입
 │  ├─ store.js          # 명령어·공통 설정 값 저장 (storage에 명령어 이름·`common:<섹션>` 키로, 기본값과 다른 것만)
 │  ├─ menu.js           # setupClientMenu: Tampermonkey 메뉴를 연결 상태에 따라 `설정`·`⚠ 아카커맨드 필요`·`⚠ 아카커맨드 버전이 맞지 않음`으로
-│  ├─ notice.js         # setupClientNotice: 아카커맨드가 없거나 버전이 맞지 않을 때 화면 아래 안내 배너 (스크립트가 여럿이어도 하나)
+│  ├─ notice.js         # setupClientNotice: 아카커맨드가 없을 때(아카커맨드 설치 카드)·프로토콜 버전이 맞지 않을 때(스크립트별 목록 카드) 화면 아래 안내 (스크립트가 여럿이어도 하나)
 │  ├─ theme.js          # THEME_CSS (arca-command-client/theme): 모든 화면이 함께 쓰는 색 변수와 all: initial·color-scheme
 │  └─ protocol.js       # 메시지 프로토콜 (arca-command-client/protocol): 이벤트 이름·메시지 종류·프로토콜 버전, 파일 싣기(toWire·fromWire), PAGE, 라이브러리 이름·버전 비교(serviceScript·satisfies)
 ├─ arca-command-core/src/ # 아카커맨드
@@ -20,7 +20,7 @@ packages/
 │  │  ├─ index.js       # 입구: startCommands(→ themeChanged), registerCommand·registerSettings·openSettings(엔진 안 `/settings`·메뉴용), fromWire, 스펙 타입
 │  │  ├─ bridge.js      # 다른 스크립트와 연결하는 브리지: 받은 명령어를 프록시 정의로 등록하고 콜백은 메시지로 호출한다. 스크립트마다 설정 화면의 스크립트를 만든다. 클라이언트가 호출하는 기능은 services로.
 │  │  │                 #   라이브러리(provide·use) 중개: 이름 주인·상태·버전·호출을 넘기고 돌려준다
-│  │  ├─ library-notice.js # 필요한 라이브러리가 없거나 버전이 맞지 않을 때의 안내 배너 (아카커맨드가 그린다)
+│  │  ├─ library-notice.js # 필요한 라이브러리가 없거나 버전이 맞지 않을 때의 스크립트별 목록 카드 (아카커맨드가 그린다)
 │  │  ├─ config.js      # startCommands로 받은 설정 (richFields·plainFields·isDark·hostAttribute), 섀도 호스트 만들기(createHost·applyHostTheme)
 │  │  ├─ registry.js    # 명령어 레지스트리 (registerCommand → { refresh }), 명령어 스펙(CommandDef: places·suggest·enter·pick·run)
 │  │  ├─ command-line.js # 명령어 줄 읽기: 플래그·인자 파서 (parseArgs), 입력 필드의 `/이름 [플래그] 인자` 읽기 (readFieldCommand), 옵션 바 내용 (flagLine)
@@ -93,7 +93,7 @@ tools/                  # 테스트 도구. scripts.mjs: 테스트하는 스크�
   - 하위 호환으로 더한 호스트 서비스는 `ready`의 `services`(이름 목록)에 넣어 지원 여부를 알린다. 클라이언트는 목록에 없는 서비스를 보내지 않고(`call`은 거절하고 처음 한 번 알림, `fire`는 버림), 서비스는 `client.supports(이름)`로 미리 볼 수 있다. `services`가 없는 옛 아카커맨드는 모두 있는 것으로 본다.
 - 호스트 서비스를 더할 때는 아카커맨드 `host.js`의 `services`와 `packages/arca-command-client/src/index.js`의 클라이언트 메서드를 함께 더한다(이름이 같아야 `supports`가 맞는다). 응답이 필요 없는 단방향 메시지는 아카커맨드가 없을 때 버린다(`fire`).
 - 클라이언트 스크립트는 Tampermonkey 메뉴를 직접 달지 않고 `setupClientMenu(client, { register: GM_registerMenuCommand, unregister: GM_unregisterMenuCommand, signal })`를 쓴다.
-- 아카커맨드가 없거나 프로토콜 버전이 맞지 않을 때의 화면 안내는 `setupClientNotice(client, { never, signal, installUrl? })`로 띄운다(`never`: 다시 보지 않기 값을 스크립트의 GM 저장소에). 배너는 페이지에 하나만 두고 스크립트끼리 배너의 `data-entries` 속성과 `arca-command:notice` 이벤트로 주고받는다. [설치하기]가 여는 주소(`installUrl`)는 기본이 `ARCA_COMMAND_INSTALL_URL`(최신 Release의 `ArcaCommand.user.js`)이다. `userscript.meta.js`의 `RELEASE`와 같은 주소이므로 바꾸면 함께 고친다.
+- 아카커맨드가 없거나 프로토콜 버전이 맞지 않을 때의 화면 안내는 `setupClientNotice(client, { never, signal, installUrl? })`로 띄운다(`never`: 다시 보지 않기 값을 스크립트의 GM 저장소에). 배너는 페이지에 하나만 두고 스크립트끼리 배너의 `data-entries` 속성과 `arca-command:notice` 이벤트로 주고받는다. 아카커맨드가 없으면 모든 스크립트가 기다리므로 스크립트 이름 없이 아카커맨드 설치 카드 하나로, 버전이 맞지 않는 스크립트가 있으면 스크립트마다 한 줄인 목록 카드로 그린다. [설치하기]가 여는 주소(`installUrl`)는 기본이 `ARCA_COMMAND_INSTALL_URL`(최신 Release의 `ArcaCommand.user.js`)이다. `userscript.meta.js`의 `RELEASE`와 같은 주소이므로 바꾸면 함께 고친다.
 - 페이지 스크립트도 같은 이벤트를 보낼 수 있다. 서드파티 등록을 받는 것이 목적이라 막지 않으므로, 메시지로 받는 값은 믿지 말고 모양을 확인해 쓴다.
 
 ### 라이브러리 (스크립트끼리 주고받는 서비스)
@@ -102,5 +102,5 @@ tools/                  # 테스트 도구. scripts.mjs: 테스트하는 스크�
 - 서비스 이름은 `<스크립트 id>/<서비스>`다. 아카커맨드는 앞부분이 그 클라이언트의 `hello`의 `info.id`와 같고, 그 이름을 먼저 등록한 클라이언트가 살아 있지 않을 때만 받는다(못 받으면 `unprovided`). 사칭은 이것으로 다 막을 수 없으므로 제공 쪽은 받은 인자·`from`을 믿지 않는다.
 - 버전 비교는 `protocol.js`의 `satisfies`(caret 규칙) 한 곳에서 하고, 판정은 아카커맨드가 해서 `service` 메시지의 상태(`ready`·`missing`·`version`)로 알린다. 클라이언트는 `waiting`(연결 전)·`unsupported`(옛 아카커맨드)를 더한다.
 - 라이브러리 기능은 `ready`의 `services`에 든 `'provide'`(`LIBRARY_SERVICE`)가 있는지로 지원 여부를 판단한다. 없으면 클라이언트는 라이브러리 메시지를 보내지 않고 `provide`는 처음 한 번 알리며, `use`는 `unsupported`가 된다.
-- 꼭 필요한 라이브러리는 `createClient`의 `info.requires`(서비스 단위: `service`·`version`·`name`·`installUrl`)에 적는다. 없거나 버전이 맞지 않으면 **아카커맨드가** 안내 배너(`command/library-notice.js`)와 설정 화면(라이브러리 뷰의 `없는 라이브러리`, 스크립트 드롭다운·뷰 전환의 ⚠, 명령어 목록 아래 ⚠ 줄)에 알린다. `setupClientNotice`의 배너는 스크립트마다 패키지 버전이 달라 같은 배너를 다르게 그릴 수 있으므로 라이브러리 안내를 싣지 않는다(옛 아카커맨드라 라이브러리를 못 쓸 때의 `mismatch` 줄만).
+- 꼭 필요한 라이브러리는 `createClient`의 `info.requires`(서비스 단위: `service`·`version`·`name`·`installUrl`)에 적는다. 없거나 버전이 맞지 않으면 **아카커맨드가** 안내 카드(`command/library-notice.js`, 스크립트마다 한 줄·줄 안에 라이브러리마다 할 일)와 설정 화면(라이브러리 뷰의 `없는 라이브러리`, 스크립트 드롭다운·뷰 전환의 ⚠, 명령어 목록 아래 ⚠ 줄)에 알린다. `setupClientNotice`의 배너는 스크립트마다 패키지 버전이 달라 같은 배너를 다르게 그릴 수 있으므로 라이브러리 안내를 싣지 않는다(옛 아카커맨드라 라이브러리를 못 쓸 때의 `mismatch` 줄만). 두 목록 카드가 같은 모양이 되게 카드 CSS·아이콘은 `arca-command-client/theme`의 `NOTICE_CSS`·`NOTICE_ICONS` 한 곳에 둔다.
 - 설정을 등록하지 않은 스크립트도 라이브러리를 제공하거나 필요로 하면 아카커맨드가 그 스크립트를 라이브러리 뷰에 보인다(라이브러리 스크립트).
