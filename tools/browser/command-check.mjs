@@ -3,12 +3,9 @@
 //   node tools/browser/command-check.mjs [--firefox] [smoke|basic|scenarios|library|all]
 //   smoke(기본): 평소에 돌리는 묶음. 두 스크립트가 샌드박스를 넘어 이어지는지(팔레트·라이브러리 호출), 설정 화면, 기능의 화면과 테마,
 //          글쓰기 본문(목록·그리드·후보 이미지·target·insertHtml·업로드), 댓글창, 아카커맨드 없음 안내 배너
-//   basic: smoke에 더해 정보 보기·새 버전 확인(GitHub), 공통 설정의 값·동작 버튼, 스크립트 드롭다운 키, 팔레트 별명,
-//          본문의 옵션·힌트·Ctrl+Enter·두 번째 단계·늦은 데이터(refresh)·결과 값(write·remove·open·Promise)
-//   scenarios: 아카커맨드 없음(안내 배너·닫기·다시 보지 않기)·지연 로드, 클라이언트 없음(정보 보기만),
-//          프로토콜 버전이 다른 스크립트(알림·정보 보기)·아카커맨드(안내 배너)
-//   library: 설정 화면의 라이브러리 보기·라이브러리 스크립트, 끄면 안내 배너와 ⚠, 실제 HMR 재등록,
-//          제공 쪽 없음·늦게·버전 불일치·옛 아카커맨드의 안내 배너
+//   basic: smoke에 더해 새 버전 확인(host.js → GitHub), 드롭다운이 화면 안에 놓이는지(레이아웃), 본문 remove(contenteditable)
+//   scenarios: 아카커맨드 없음(안내 배너·닫기·다시 보지 않기)·지연 로드, 프로토콜 버전이 다른 스크립트(host.js의 알림)·아카커맨드(안내 배너)
+//   library: 끄면 안내 배너, 실제 HMR 재등록, 제공 쪽 없음·늦게·버전 불일치·옛 아카커맨드의 안내 배너
 //   all = basic + scenarios + library (main에 머지하기 전에)
 // 테스트용 개발 서버(`pnpm dev:test`)의 스크립트를 설치(`browser:install`)해 두고 쓴다. 테스트 채널은 아카라이브 메인 페이지에서 처음 보이는 채널이다.
 // 고정 시간을 기다리지 않고 조건(로그·DOM)이 맞을 때까지 기다린다(until). 안내 배너가 "뜨지 않음"을 볼 때만 배너의 대기 시간만큼 기다린다.
@@ -296,13 +293,6 @@ async function basic(browser, full) {
     check('팔레트 /thost 상태 → 연결·페이지·호스트 서비스', st.includes('ready · list') && st.includes('upload'), st);
     const sum = await runForToast(page, 'tbl 3 4');
     check('라이브러리: B가 A의 함수를 아카커맨드를 거쳐 호출', sum.includes('tbl: 합 7'), sum);
-    if (full) {
-      const fruit = await runForToast(page, 'tlist 바나');
-      check('팔레트 /tlist 바나 → 고른 후보로 run', fruit.includes('tlist: 바나나'), fruit);
-      const alias = await runForToast(page, '테스트목록 키');
-      check('별명 /테스트목록', alias.includes('tlist: 키위'), alias);
-    }
-
     const s = await settingsTabs(page, A.id);
     check('설정 탭은 이름순, 테스트로 열면 그 탭', s?.tabs.join(',') === `${A.name}*,${B.name}`, JSON.stringify(s?.tabs));
     check(
@@ -313,91 +303,27 @@ async function basic(browser, full) {
     check('보기 전환: 명령어 | 라이브러리 | 정보 (A가 라이브러리를 제공)', s?.views?.join(',') === '명령어*,라이브러리,정보', JSON.stringify(s?.views));
 
     if (full) {
-      // 정보 보기: 아카커맨드 자신과 이어진 스크립트의 버전, 버전 정보 복사, 새 버전 확인, 그 스크립트의 설정으로
-      const info = await readInfo(page);
-      check(
-        '정보 보기: 아카커맨드·이어진 스크립트 목록, 버전·메시지 프로토콜 버전, 버전 정보 복사',
-        !!info && info.items[0] === '#self' && info.items.slice(1).sort().join(',') === [A.id, B.id].sort().join(',') &&
-          info.detail.startsWith('아카커맨드') && info.detail.includes('메시지 프로토콜 버전') && /(디버그|배포) 빌드/.test(info.detail) && info.detail.includes('릴리스 노트') && info.copy,
-        JSON.stringify(info),
-      );
+      // 화면 동작은 유닛 테스트(settings/panel.test.js)가 본다. 여기서는 host.js가 넘긴 새 버전 확인(GitHub)과 실제 레이아웃만
+      await readInfo(page);
       await clickSettings(page, '[data-update-check]');
       const upd = await until(async () => {
         const r = await readSettings(page);
         return r && /최신 버전 \(v[\d.]+\)|새 버전 v[\d.]+/.test(r.detail) ? r : null;
       }, { timeout: 10000 });
       check('정보 보기: 새 버전 확인 (GitHub 최신 Release와 견줌)', !!upd, upd?.detail ?? (await readSettings(page))?.detail);
-      const infoA = await clickAndRead(page, `[data-info="${A.id}"]`);
-      check('정보 보기: 스크립트를 고르면 버전·✓ 호환·명령어 수', !!infoA && infoA.detail.startsWith(A.name) && infoA.detail.includes('✓ 호환') && /명령어\s*\d+개/.test(infoA.detail), infoA?.detail);
-      const backA = await clickAndRead(page, `[data-info-open="${A.id}"]`);
-      check('정보 보기: 명령어 설정 보기 → 명령어 보기의 그 스크립트', backA?.views?.[0] === '명령어*' && backA.tabs[0] === `${A.name}*` && !backA.copy, JSON.stringify(backA));
       await closeSettings(page);
 
-      // 공통 설정: 의존 모듈이 섹션으로 보이고, 세부 설정·기본값·동작 버튼이 스크립트의 함수를 호출한다
       await openSettings(page, A.id);
-      const common = await clickAndRead(page, '[data-id="#common"]');
-      check('공통 설정: 의존 모듈의 이름·설명이 섹션으로, 사용 스위치 없음', !!common && common.detail.startsWith('공통 설정') && common.detail.includes('테스트 모듈') && !common.detail.includes('사용'), common?.detail);
-      const resetDisabled = () =>
-        page.evaluate(() => /** @type {HTMLButtonElement | null} */ (document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot?.querySelector('[data-reset="#common"]'))?.disabled);
-      await clickSettings(page, 'input[data-owner="test-module"][data-option="note"]');
-      const changed = await until(async () => (await resetDisabled()) === false);
-      await clickSettings(page, '[data-reset="#common"]');
-      const restored = await until(async () => (await resetDisabled()) === true);
-      check('공통 설정: 값을 바꾸면 기본값 버튼이 켜지고, 누르면 되돌아감', changed && restored, `${changed} → ${restored}`);
-      const readNote = () => page.evaluate(() => document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot?.querySelector('.note')?.textContent ?? null);
-      const idleNote = await readNote();
-      check('아래 줄 안내는 동작 버튼을 누르기 전에는 비어 있음', idleNote === '', JSON.stringify(idleNote));
-      await clickSettings(page, 'button.action[data-owner="test-module"][data-action="ping"]');
-      const note = (await until(async () => ((await readNote()) ?? '').includes('응답했습니다') && readNote())) || ((await readNote()) ?? '');
-      check('공통 설정 동작 버튼 → 스크립트가 돌려준 안내', note.includes('응답했습니다'), note);
-
-      // 스크립트 드롭다운: 키로 열고 옮기고 고르기, Esc는 드롭다운부터 닫는다
-      const scriptPicker = () =>
-        page.evaluate(() => {
-          const root = document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot;
-          const menu = /** @type {HTMLElement | null} */ (root?.querySelector('.script-menu'));
-          const r = menu && !menu.hidden ? menu.getBoundingClientRect() : null;
-          return {
-            open: !!r,
-            inView: !!r && r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth,
-            active: root?.querySelector('.script-option.active')?.getAttribute('data-script') ?? null,
-            current: root?.querySelector('.script-option[aria-selected="true"]')?.getAttribute('data-script') ?? null,
-            focused: !!root?.activeElement?.classList.contains('picker-button'),
-            dialog: !root?.querySelector('.backdrop')?.hidden,
-          };
-        });
-      const pickerWhen = async (cond) => (await until(async () => {
-        const p = await scriptPicker();
-        return cond(p) ? p : null;
-      }, { timeout: 1500 })) ?? scriptPicker();
       await page.evaluate(() => /** @type {HTMLElement | null} */ (document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot?.querySelector('.picker-button'))?.focus());
       await page.keyboard.press('ArrowDown');
-      const p1 = await pickerWhen((p) => p.open);
-      check('드롭다운: ↓로 열면 지금 스크립트를 강조하고 화면 안에', p1.open && p1.inView && p1.active === A.id, JSON.stringify(p1));
-      await page.keyboard.press('ArrowDown');
-      await page.keyboard.press('Enter');
-      const p2 = await pickerWhen((p) => !p.open && p.current === B.id);
-      check('드롭다운: ↓·Enter로 다음 스크립트를 고르면 닫히고 포커스는 버튼', !p2.open && p2.current === B.id && p2.focused, JSON.stringify(p2));
-      await page.keyboard.press('Enter');
-      await page.keyboard.press('1');
-      const p3 = await pickerWhen((p) => !p.open && p.current === A.id);
-      check('드롭다운: Enter로 열고 숫자 1로 첫 스크립트', !p3.open && p3.current === A.id, JSON.stringify(p3));
-      await page.keyboard.press('Space');
-      await pickerWhen((p) => p.open);
+      const menu = await until(() => page.evaluate(() => {
+        const m = /** @type {HTMLElement | null} */ (document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot?.querySelector('.script-menu'));
+        if (!m || m.hidden) return null;
+        const r = m.getBoundingClientRect();
+        return { inView: r.width > 0 && r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth };
+      }), { timeout: 1500 });
+      check('드롭다운: 열면 화면 안에 놓임', !!menu?.inView, JSON.stringify(menu));
       await page.keyboard.press('Escape');
-      const p4 = await pickerWhen((p) => !p.open);
-      check('드롭다운: Esc는 드롭다운만 닫고 설정 화면은 그대로', !p4.open && p4.dialog && p4.focused, JSON.stringify(p4));
-      await closeSettings(page);
-      await openSettings(page, A.id);
-      const reopenedNote = await readNote();
-      check('설정 화면을 닫았다 열면 동작 버튼 결과 안내가 지워짐', reopenedNote === '', JSON.stringify(reopenedNote));
-      await closeSettings(page);
-
-      const tb = await runForToast(page, 'tb');
-      check('팔레트 /tb (두 번째 스크립트)', tb.includes('tb: 실행'), tb);
-      await paletteRun(page, 'thost 설정');
-      const s2 = await until(() => readSettings(page), { timeout: 3000 });
-      check('/thost 설정 → 이 스크립트의 탭으로 설정 화면', !!s2?.tabs.includes(`${A.name}*`), JSON.stringify(s2?.tabs));
       await closeSettings(page);
     }
 
@@ -446,85 +372,28 @@ async function basic(browser, full) {
       const h1 = await bodyUntil(page, (h) => h.includes('data-test="tlist">사과 apple'));
       check('고르면 본문에 HTML (write.html)', h1.includes('data-test="tlist">사과 apple'), h1.slice(0, 200));
 
-      if (full) {
-        // 옵션: -u(값 없음)·-n 1(값)이 suggest까지 간다
-        await page.keyboard.type(' /tlist -u -n 1 바');
-        const p2 = await pickerUntil(page, (p) => p.items.length === 1);
-        check('/tlist -u -n 1 바 → 후보 하나', p2.items.length === 1, p2.items.join(' | '));
-        await closePicker(page);
-
-        // 잘못 쓴 값 → 후보 대신 힌트
-        await page.keyboard.type(' /tlist -n x 사');
-        const p3 = await pickerUntil(page, (p) => p.text.includes('-n에는'));
-        check('/tlist -n x 사 → 후보 대신 힌트(hint)', p3.text.includes('-n에는'), p3.text);
-        await closePicker(page);
-
-        // Ctrl+Enter: 목록을 둔 채 알림만
-        await page.keyboard.type(' /tlist 키');
-        await pickerUntil(page, (p) => p.items.some((o) => o.includes('키위')));
-        const ce = await toastAfter(page, async () => {
-          await page.keyboard.down('Control');
-          await page.keyboard.press('Enter');
-          await page.keyboard.up('Control');
-        });
-        check('Ctrl+Enter → 알림, 목록은 열린 채', ce.includes('키위 (Ctrl+Enter)') && (await picker(page)).open, ce);
-        await closePicker(page);
-      }
       await clearBody(page);
 
-      // 그리드: 그룹·이미지 (full: 검색·두 번째 단계)
+      // 그리드: 그룹·이미지
       await page.keyboard.type('/tgrid');
       await pickerUntil(page, (p) => p.open);
       await page.keyboard.press('Enter');
       const g1 = await pickerUntil(page, (p) => p.layout === 'grid' && p.items.length === 8 && p.canvases > 0);
       check('/tgrid Enter → 그리드와 그룹', g1.layout === 'grid' && g1.items.length === 8 && ['빨강', '노랑'].every((x) => g1.text.includes(x)), `${g1.layout} ${g1.items.length}`);
       check('후보 이미지(picture) → canvas', g1.canvases > 0, g1.canvases);
-      if (full) {
-        await page.keyboard.type('사과');
-        await pickerUntil(page, (p) => p.items.length > 0 && p.items.length < 8);
-        await page.keyboard.press('Enter');
-        const g2 = await pickerUntil(page, (p) => p.layout === 'list' && p.items.some((o) => o.includes('풋사과')));
-        check('두 번째 단계(options) → 품종 목록', g2.layout === 'list' && g2.items.some((o) => o.includes('풋사과')), g2.items.join(' | '));
-        await page.keyboard.press('Enter');
-        const h2 = await bodyUntil(page, (h) => h.includes('사과 풋사과'));
-        check('두 번째 단계에서 고른 것이 들어감', h2.includes('사과 풋사과'), h2.slice(0, 200));
-
-        // 늦은 데이터: 힌트 → refresh() → 목록
-        await page.keyboard.type(' /tasync');
-        await pickerUntil(page, (p) => p.open);
-        await page.keyboard.press('Enter');
-        const a1 = await pickerUntil(page, (p) => p.text.includes('불러오는 중'), 1500);
-        check('/tasync → 처음에는 불러오는 중', a1.text.includes('불러오는 중'), a1.text);
-        const a2 = await pickerUntil(page, (p) => p.items.some((o) => o.includes('늦은 하나')), 4000);
-        check('데이터가 오면 refresh()로 목록 (Promise 후보)', a2.items.some((o) => o.includes('늦은 하나')), a2.items.join(' | '));
-        await page.keyboard.press('Enter');
-        check('늦은 후보를 고르면 들어감', (await bodyUntil(page, (h) => h.includes('tasync 하나'))).includes('tasync 하나'));
-        await clearBody(page);
-
-        // 결과 값
-        await page.keyboard.type('/tresult');
-        await pickerUntil(page, (p) => p.open);
-        await page.keyboard.press('Enter');
-        const r1 = await pickerUntil(page, (p) => p.items.length === 5);
-        check('/tresult Enter → 목록(enter: list)', r1.items.length === 5, r1.items.join(' | '));
-        await page.keyboard.press('Enter');
-        check('write → 바꿔 씀', (await bodyUntil(page, (h) => h.includes('data-test="tresult"'))).includes('data-test="tresult"'));
-        const typeAndEnter = async (text) => {
-          await page.keyboard.type(text);
-          await settled(() => picker(page));
-          await page.keyboard.press('Enter');
-        };
-        await typeAndEnter(' /tresult 지우기');
-        const h3 = await bodyUntil(page, (h) => !h.includes('/tresult'));
-        check('remove → 명령어 글자 지움', !h3.includes('/tresult'), h3.slice(0, 200));
-        await typeAndEnter(' /tresult 늦게');
-        check('Promise → 늦게 바꿔 씀', (await bodyUntil(page, (h) => h.includes('data-test="tresult-later"'))).includes('data-test="tresult-later"'));
-        await typeAndEnter(' /tresult 그리드');
-        check('open: grid → 그리드로', (await pickerUntil(page, (p) => p.layout === 'grid')).layout === 'grid');
-      }
       // Esc로 닫은 그리드는 명령어 글자를 남긴다
       await closePicker(page);
       await clearBody(page);
+
+      if (full) {
+        // 키 흐름·결과 값은 유닛 테스트(field/field.test.js, 댓글창)가 본다. 본문(contenteditable)에서만 도는 지우기(빈 줄의 <br> 되살리기)만
+        await page.keyboard.type('/tresult 지우기');
+        await pickerUntil(page, (p) => p.items.length > 0);
+        await page.keyboard.press('Enter');
+        const h3 = await bodyUntil(page, (h) => !h.includes('/tresult'));
+        check('본문 remove → 명령어 글자 지우고 빈 줄은 이어 쓸 수 있게', !h3.includes('/tresult') && /<br>/.test(h3), h3.slice(0, 200));
+        await clearBody(page);
+      }
 
       // 입력 필드 직접 다루기·두 번째 스크립트
       await page.keyboard.type('/ttarget');
@@ -652,13 +521,7 @@ async function scenarios(browser) {
     await sleep(CLIENT_NOTICE_MS);
     check('이어진 뒤 안내 배너 없음', (await notice(page)).count === 0);
 
-    // 2-1. 클라이언트가 없음: 설정 화면은 정보 보기만으로 열린다
-    await run('클라이언트 없음', { [A.id]: 'off', [B.id]: 'off' });
-    await until(async () => (await paletteNames(page, 500)).includes('/settings'), { timeout: 8000 });
-    const s2a = await settingsTabs(page);
-    check('스크립트가 없어도 설정 화면은 정보 보기로 열림', s2a?.views?.join(',') === '정보*' && s2a.items.join(',') === '#self', JSON.stringify(s2a));
-
-    // 3. 프로토콜 버전이 다른 스크립트가 아카커맨드에 hello (페이지에서 모킹): 아카커맨드의 알림과 정보 보기
+    // 3. 프로토콜 버전이 다른 스크립트가 아카커맨드에 hello (페이지에서 모킹): host.js가 연결한 알림 (정보 보기는 유닛 테스트)
     await run('프로토콜 버전이 다른 클라이언트', {});
     await waitConnected(logs, from);
     const toast3 = await toastAfter(page, () =>
@@ -667,18 +530,6 @@ async function scenarios(browser) {
       ),
     );
     check('아카커맨드가 알림으로 안내', toast3.includes('옛스크립트') && toast3.includes('아카커맨드를 업데이트'), toast3);
-    const i3 = await readInfo(page, 'old');
-    check(
-      '정보 보기: 버전이 다른 스크립트는 ⚠ 호환성, 보기 전환의 정보에 ⚠ 1',
-      !!i3 && i3.items.includes('old') && i3.states[i3.items.indexOf('old')] === '⚠ 호환성' && i3.views.at(-1).includes('⚠ 1'),
-      JSON.stringify(i3),
-    );
-    check(
-      '정보 보기: 호환되지 않음 안내와 메시지 프로토콜 버전·어느 쪽을 업데이트할지',
-      !!i3 && i3.detail.includes('호환되지 않아') && i3.detail.includes('메시지 프로토콜 버전') && i3.detail.includes('99 ⚠') && i3.detail.includes('아카커맨드를 업데이트'),
-      i3?.detail,
-    );
-    await closeSettings(page);
     check('모두 이어지면 안내 배너 없음', (await notice(page)).count === 0);
 
     // 3-1. 이어졌다가 다시 아카커맨드가 없음: 다시 보지 않기가 풀려 다시 뜬다
@@ -723,19 +574,6 @@ const libNoticeUntil = (page, cond, timeout = LIBRARY_NOTICE_MS + 5000) =>
 /** @param {'close' | 'never'} which */
 const clickLibNotice = (page, which) =>
   page.evaluate((w) => /** @type {HTMLElement | null} */ (document.querySelector('[data-arca-command="library-notice"]')?.shadowRoot?.querySelector(`.${w}`))?.click(), which);
-
-/**
- * 설정 화면을 그 스크립트로 열어 명령어 보기의 탭·⚠ 줄을 읽고, 라이브러리 보기에서 그 스크립트(lib, 기본은 id)를 눌러 읽는다 (열어 둔다)
- * @param {string} id @param {string} [lib] 라이브러리 보기에서 누를 항목 (스크립트 id 또는 '#missing')
- */
-async function openLibraries(page, id, lib = id) {
-  const command = await openSettings(page, id);
-  const warnRow = await page.evaluate(() => document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot?.querySelector('.nav-warn')?.textContent ?? '');
-  await clickAndRead(page, '[data-view="library"]');
-  const library = await clickAndRead(page, `[data-lib="${lib}"]`);
-  if (!command || !library) return null;
-  return { tabs: command.tabs, warnTabs: command.warnTabs, warnRow, views: library.views, items: library.items, detail: library.detail };
-}
 
 /** 테스트 A의 `테스트 라이브러리 제공` 기능을 설정 화면에서 켜거나 끈다 (그 기능의 run signal이 abort되어 제공을 거둔다) */
 async function setLibraryFeature(page, logs, on) {
@@ -808,46 +646,11 @@ async function library(browser) {
     await waitConnected(logs, from);
     check('B가 A의 라이브러리를 받아 봄 (onChange)', await until(() => countLogs(logs, from, /calc 상태: ready v1\.2\.0/) > 0), logs.slice(from).join(' / '));
 
-    // 설정 화면의 라이브러리 보기: B는 필요한 것, A는 제공하는 것과 쓰는 스크립트 (둘 다 명령어 스크립트 그룹)
-    const sb = await openLibraries(page, B.id);
-    check(
-      '설정 라이브러리 보기: B의 필요한 것, ⚠ 없음',
-      !!sb && sb.items.includes(B.id) && !sb.items.includes('#missing') && !sb.warnRow && sb.detail.includes('명령어 스크립트') && sb.detail.includes('필요한 것') && sb.detail.includes('arca-command-test/calc') && sb.detail.includes('✓ v1.2.0'),
-      JSON.stringify(sb),
-    );
-    await closeSettings(page);
-    const sa = await openLibraries(page, A.id);
-    check('설정 라이브러리 보기: A의 제공하는 것과 쓰는 스크립트', !!sa && sa.detail.includes('제공하는 것') && sa.detail.includes('v1.2.0') && sa.detail.includes(B.name), JSON.stringify(sa?.detail));
-    await closeSettings(page);
-
-    // 라이브러리 스크립트(설정 탭 없이 라이브러리만 제공): 명령어 보기의 탭에 없고, 열면 라이브러리 보기로
-    await page.evaluate(() => {
-      const send = (m) => window.dispatchEvent(new CustomEvent('arca-command:host', { detail: JSON.stringify(m) }));
-      send({ t: 'hello', c: 'lib#1', p: 1, info: { id: 'fakelib', name: '모킹 라이브러리', version: '0.1.0' } });
-      send({ t: 'provide', c: 'lib#1', k: '1', name: 'fakelib/x', version: '1.0.0', description: '테스트용 서비스' });
-    });
-    const sl = await settingsTabs(page, 'fakelib');
-    check(
-      '설정: 라이브러리 스크립트는 라이브러리 보기에만',
-      !!sl && sl.views?.join(',') === '명령어,라이브러리*,정보' && sl.tabs.length === 0 && sl.items.includes('fakelib') && sl.detail.includes('라이브러리 스크립트') && sl.detail.includes('fakelib/x') && sl.detail.includes('쓰는 스크립트 없음'),
-      JSON.stringify(sl),
-    );
-    const sc = await settingsTabs(page, A.id);
-    check('설정: 명령어 보기의 탭에는 라이브러리 스크립트가 없음', !!sc && !sc.tabs.some((x) => x.startsWith('모킹')), JSON.stringify(sc?.tabs));
-    await page.evaluate(() => window.dispatchEvent(new CustomEvent('arca-command:host', { detail: JSON.stringify({ t: 'bye', c: 'lib#1' }) })));
-
-    // 2. 끄면 사라짐: A의 기능을 끄면(signal abort) 안내 배너와 설정 화면의 ⚠, 다시 켜면 배너가 사라진다
+    // 2. 끄면 사라짐: 실제 기능을 끄면(signal abort) 안내 배너, 다시 켜면 사라진다 (설정 화면의 ⚠는 유닛 테스트)
     featureOff = true;
     await setLibraryFeature(page, logs, false);
     const gone = await libNoticeUntil(page, (n) => n.shown);
     check('사라지면 안내 배너 (설치하기·사이트 테마)', gone.shown && gone.text.includes(`${B.name}: ${A.name}이(가) 있어야`) && gone.install === 1 && ['dark', 'light'].includes(gone.theme), JSON.stringify(gone));
-    const sw = await openLibraries(page, B.id, '#missing');
-    check(
-      '설정: B 탭·보기 전환에 ⚠, 목록 아래 ⚠ 줄, 없는 라이브러리에 설치하기',
-      !!sw && sw.warnTabs.join(',') === B.id && sw.warnRow.includes('⚠') && sw.views?.[1]?.includes('⚠ 1') && sw.detail.startsWith('없는 라이브러리') && sw.detail.includes('⚠ 없음') && sw.detail.includes('설치하기') && sw.detail.includes(B.name),
-      JSON.stringify(sw),
-    );
-    await closeSettings(page);
     await setLibraryFeature(page, logs, true);
     featureOff = false;
     check('다시 제공하면 안내 배너가 사라짐', !(await libNoticeUntil(page, (n) => !n.shown, 3000)).shown);
