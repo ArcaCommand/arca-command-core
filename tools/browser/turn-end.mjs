@@ -6,10 +6,11 @@
 // - 다른 작업 폴더(세션)가 락(lock.mjs)을 잡고 있는 브라우저는 그 세션의 것이므로 알리지 않는다
 // 가볍게 돌도록 puppeteer를 불러오지 않고 디버그 포트만 본다.
 import net from 'node:net';
+import { TEST_BROWSER } from '../scripts.mjs';
 import { lockHolder } from './lock.mjs';
 
-const CHROME_PORT = 9335; // chrome.mjs의 PORT
-const FIREFOX_PORT = 9336; // firefox.mjs의 PORT
+const CHROME_PORT = TEST_BROWSER.chromePort; // chrome.mjs의 PORT
+const FIREFOX_PORT = TEST_BROWSER.firefoxPort; // firefox.mjs의 PORT
 
 async function readInput() {
   let s = '';

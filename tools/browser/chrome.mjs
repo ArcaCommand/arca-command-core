@@ -15,11 +15,12 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import puppeteer from 'puppeteer-core';
+import { TEST_BROWSER } from '../scripts.mjs';
 import { ROOT, makeWithBrowser, openPage } from './profiles.mjs';
 import { afterStop, describeLock, mayStop } from './lock.mjs';
 
 export const PROFILE = path.join(ROOT, 'chrome');
-export const PORT = 9335; // AfterClip 테스트 브라우저(9333)와 겹치지 않게
+export const PORT = TEST_BROWSER.chromePort;
 const CHROME = process.env.AHA_CHROME ?? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const BROWSER_URL = `http://127.0.0.1:${PORT}`;
 

@@ -1,12 +1,11 @@
 // 테스트 브라우저 공용 설정: 전용 프로필 위치와 개발 서버 주소
-// 프로필(브라우저 데이터)은 용량이 커서 저장소 밖 사용자 홈 폴더에 둔다. AHA_PROFILES 환경 변수로 바꿀 수 있다.
-import os from 'node:os';
+// 프로필 폴더(ROOT)는 lock.mjs가 tools/scripts.mjs의 TEST_BROWSER로 정한다.
 import path from 'node:path';
 import { readState } from '../dev-test.mjs';
 import { knownScripts } from '../scripts.mjs';
-import { acquireLock } from './lock.mjs';
+import { ROOT, acquireLock } from './lock.mjs';
 
-export const ROOT = process.env.AHA_PROFILES ?? path.join(os.homedir(), '.browser-test-profiles', 'arcaholoassistant');
+export { ROOT };
 export const DOWNLOADS = path.join(ROOT, 'downloads');
 
 /**

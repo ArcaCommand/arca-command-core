@@ -18,11 +18,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { activeScripts } from '../scripts.mjs';
+import { TEST_BROWSER, activeScripts } from '../scripts.mjs';
 
-/** 프로필 폴더 (profiles.mjs의 ROOT와 같다. 순환 import를 피하려고 여기서도 계산한다) */
-const PROFILES = process.env.AHA_PROFILES ?? path.join(os.homedir(), '.browser-test-profiles', 'arcaholoassistant');
-const LOCK_DIR = path.join(PROFILES, 'locks');
+/** 이 저장소 전용 프로필 폴더 (tools/scripts.mjs의 TEST_BROWSER). 용량이 커서 저장소 밖 사용자 홈 폴더에 둔다. AHA_PROFILES 환경 변수로 바꿀 수 있다 */
+export const ROOT = process.env.AHA_PROFILES ?? path.join(os.homedir(), '.browser-test-profiles', TEST_BROWSER.profile);
+const LOCK_DIR = path.join(ROOT, 'locks');
 /** 이 파일이 있는 작업 폴더 (저장소 루트) */
 export const SELF = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 /** 테스트 서버 없이 이만큼 쓰지 않으면 버려진 락으로 본다 */

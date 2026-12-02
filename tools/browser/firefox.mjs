@@ -19,11 +19,12 @@ import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import puppeteer from 'puppeteer-core';
+import { TEST_BROWSER } from '../scripts.mjs';
 import { DOWNLOADS, ROOT, makeWithBrowser, openPage } from './profiles.mjs';
 import { afterStop, describeLock, mayStop } from './lock.mjs';
 
 export const PROFILE = path.join(ROOT, 'firefox');
-export const PORT = 9336; // AfterClip 테스트 브라우저(9334)와 겹치지 않게
+export const PORT = TEST_BROWSER.firefoxPort;
 const FIREFOX = process.env.AHA_FIREFOX ?? 'C:\\Program Files\\Mozilla Firefox\\firefox.exe';
 const WS = `ws://127.0.0.1:${PORT}/session`;
 

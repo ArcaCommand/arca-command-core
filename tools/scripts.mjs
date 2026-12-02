@@ -15,6 +15,12 @@ import { fileURLToPath } from 'node:url';
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SIBLINGS_FILE = path.join(REPO_ROOT, 'tools', 'siblings.local.json');
 
+/**
+ * 테스트 브라우저: 이 저장소 전용 프로필 폴더 이름(~/.browser-test-profiles/<profile>)과 디버그 포트.
+ * 저장소마다 다르게 둬서 서로의 프로필·락·설치한 스크립트가 섞이지 않고 동시에 떠 있어도 된다.
+ */
+export const TEST_BROWSER = { profile: 'arca-command-core', chromePort: 9337, firefoxPort: 9338 };
+
 /** 사용자가 띄우는 `pnpm dev` 서버 포트 (이 저장소와 아카커맨드를 쓰는 다른 저장소). 테스트에 쓰지 않는다 */
 export const USER_PORTS = [3200, 3210, 3220, 3230, 3231];
 
