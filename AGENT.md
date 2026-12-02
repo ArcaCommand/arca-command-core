@@ -326,12 +326,14 @@ tools/                  # 테스트 도구 ("브라우저 테스트"). scripts.m
 ### 언제 브라우저 테스트까지 돌리나
 
 - 명령어 엔진의 판단·프로토콜·브리지·설정 값 흐름만 고쳤으면 `pnpm test`와 `pnpm build`까지만 한다.
-- 다음을 고쳤으면 `pnpm browser:test`도 돌린다(관련된 부분만: `basic`·`scenarios`·`library`).
+- 다음을 고쳤으면 `pnpm browser:test`(smoke, 10초 남짓)도 돌린다. 고친 곳이 `basic`·`scenarios`·`library`에만 있는 검사에 닿으면 그 묶음도 돌린다.
   - `site/`·`host.js`(아카라이브 페이지·에디터·업로드·테마)
   - 입력 필드의 커서·텍스트 바꾸기(`field/text-field.js`·`typed-slash.js`)·한글 조합(`platform/ime-keys.js`)
   - 화면이 보이는 모양·위치(피커·팔레트·설정 화면·토스트의 CSS, Shadow DOM, `stopKeyLeaks`)
   - 유저스크립트 헤더·빌드 설정·Tampermonkey에 따라 달라지는 것(GM API, Firefox 샌드박스)
-- `main`에 머지하기 전에는 두 브라우저로 모두 돌린다.
+- `main`에 머지하기 전에는 두 브라우저로 `pnpm browser:test all`을 돌린다(1분 30초 남짓).
+- 브라우저 테스트에는 유닛 테스트가 확인하는 판단(플래그 문법·버전 비교·라이브러리 호출의 오류·시간 초과·사칭 막기 등)을 다시 넣지 않는다. 사이트·Tampermonkey·화면에 닿는 것만 넣는다.
+- 브라우저 테스트는 고정 시간을 기다리지 않고 `until`·`settled`로 조건(로그·DOM)을 기다린다. 안내 배너가 뜨지 않는 것을 볼 때만 배너의 대기 시간만큼 기다린다.
 
 ## 브라우저 테스트 (`tools/browser/`)
 
@@ -381,7 +383,7 @@ tools/                  # 테스트 도구 ("브라우저 테스트"). scripts.m
 | `pnpm browser:chrome start [url...]` | 테스트 Chrome 띄우기 (`status`: 탭·락, `stop`) |
 | `pnpm browser:firefox start [url...]` | 테스트 Firefox 띄우기 (`status`: 탭·락, `stop`, `restart`) |
 | `pnpm browser:install [--firefox] [--only=<id>,…]` | 테스트용 개발 서버(`dev:test`)의 스크립트를 Tampermonkey에 설치·업데이트 (아카커맨드 먼저). 다른 작업 폴더가 락을 잡고 있으면 하지 않는다 |
-| `pnpm browser:test [--firefox] [basic | scenarios | library]` | 테스트 클라이언트로 아카커맨드의 기능을 모두 테스트(`tools/browser/command-check.mjs`). basic: 명령어 팔레트·설정 화면(스크립트 드롭다운·공통 설정·동작 버튼·뷰 전환·정보 뷰와 새 버전 확인)·기능의 화면과 테마, 본문의 후보 목록·옵션·힌트·그리드·이미지·두 번째 단계·늦은 데이터·결과 값·입력 필드 다루기·Ctrl+Enter·이미지 업로드, 댓글창. scenarios: 아카커맨드 없음(안내 배너)·지연 로드, 클라이언트 없음(정보 뷰만)·지연 로드·하나뿐, 프로토콜 버전이 다름(정보 뷰의 호환성). library: 라이브러리 호출·JSON·오류·시간 초과·파일·설정 화면(라이브러리 뷰·라이브러리 스크립트 모킹)·남의 이름 막기, 제공 쪽 없음(안내 배너)·지연 로드·버전 불일치·옛 아카커맨드 모킹·끄면 사라짐·HMR 재등록(테스트 중에 소스 파일 끝에 빈 줄을 더했다 되돌린다). 인자가 없으면 모두. 언제 돌리는지는 "언제 브라우저 테스트까지 돌리나" |
+| `pnpm browser:test [--firefox] [smoke | basic | scenarios | library | all]` | 테스트 클라이언트로 아카커맨드를 실제 페이지에서 테스트(`tools/browser/command-check.mjs`, 끝에 묶음마다 걸린 시간). smoke(인자가 없을 때): 두 스크립트가 샌드박스를 넘어 이어지는지(팔레트·라이브러리 호출)·설정 화면·기능의 화면과 테마, 본문의 목록·그리드·후보 이미지·target·insertHtml·업로드, 댓글창, 아카커맨드 없음 안내 배너. basic: smoke에 더해 정보 뷰와 새 버전 확인·공통 설정의 값과 동작 버튼·스크립트 드롭다운 키·팔레트 별명, 본문의 옵션·힌트·Ctrl+Enter·두 번째 단계·늦은 데이터·결과 값. scenarios: 아카커맨드 없음(안내 배너·닫기·다시 보지 않기)·지연 로드, 클라이언트 없음(정보 뷰만), 프로토콜 버전이 다른 스크립트(알림·정보 뷰)·아카커맨드(안내 배너). library: 설정 화면의 라이브러리 뷰·라이브러리 스크립트, 끄면 안내 배너와 ⚠, 실제 HMR 재등록(테스트 중에 소스 파일 끝에 빈 줄을 더했다 되돌린다), 제공 쪽 없음·늦게·버전 불일치·옛 아카커맨드의 안내 배너. all: basic·scenarios·library. 언제 돌리는지는 "언제 브라우저 테스트까지 돌리나" |
 | `pnpm browser:check [--firefox] [url] [초]` | 페이지를 열어 스크립트의 로그(`[ArcaCommand]`·`[HoloAssist]`·`[ArcaEssential]`, 스크립트마다 몇 줄인지도)와 스크립트 오류를 출력 (`--keep`, `--all-errors`). 같은 주소의 탭이 열려 있으면 새 탭 대신 그 탭을 새로 고친다. 브라우저가 꺼져 있으면 띄운다(닫지 않는다). `--keep`이면 연 탭도 닫지 않는다 |
 | `pnpm browser:stop [--chrome \| --firefox] [--force]` | 테스트 브라우저 닫기 (기본은 둘 다, 꺼져 있으면 건너뜀, 다른 작업 폴더가 락을 잡았으면 `--force` 없이는 건너뜀) |
 
