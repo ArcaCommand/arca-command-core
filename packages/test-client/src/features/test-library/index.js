@@ -9,7 +9,7 @@ import { drawBadge } from '../test-module/api.js';
 export const CALC = `${SCRIPT.id}/calc`;
 const VERSION = '1.2.0';
 
-/** 제공할 버전. 디버그 빌드에서는 사이트 localStorage `arca-command:debug-lib-version:<id>`로 바꾼다 (버전이 맞지 않는 경우 시험) */
+/** 제공할 버전. 디버그 빌드에서는 사이트 localStorage `arca-command:debug-lib-version:<id>`로 바꾼다 (버전이 맞지 않는 경우 테스트) */
 function version() {
   if (__DEBUG_BUILD__) {
     try {
@@ -22,15 +22,15 @@ function version() {
 }
 
 /**
- * 시험 라이브러리 (A): 다른 스크립트가 부를 수 있는 서비스를 제공한다 (client.provide). 시험 B의 /tbl이 쓴다.
- * 함수: add(두 수), echo(JSON 값을 그대로 + 부른 스크립트), fail(던짐), hang(답하지 않음: 시간 초과·취소), file(그림 파일)
+ * 테스트 라이브러리 (A): 다른 스크립트가 호출할 수 있는 서비스를 제공한다 (client.provide). 테스트 B의 /tbl이 쓴다.
+ * 함수: add(두 수), echo(JSON 값을 그대로 + 호출한 스크립트), fail(던짐), hang(답하지 않음: 시간 초과·취소), file(이미지 파일)
  * 끄면(signal abort) 제공을 거두고, 쓰던 쪽은 `missing`이 된다.
  * @type {import('../index.js').Feature}
  */
 export default {
   id: 'test-library',
-  name: '시험 라이브러리 제공',
-  description: '다른 스크립트(시험 B의 /tbl)가 부르는 서비스 arca-command-test/calc를 제공한다. 끄면 제공을 거둔다.',
+  name: '테스트 라이브러리 제공',
+  description: '다른 스크립트(테스트 B의 /tbl)가 호출하는 서비스 arca-command-test/calc를 제공한다. 끄면 제공을 거둔다.',
   pages: ['list', 'article', 'write', 'edit', 'other'],
   defaultEnabled: true,
   run({ signal }) {
@@ -38,7 +38,7 @@ export default {
       {
         name: CALC,
         version: version(),
-        description: '라이브러리 시험용 계산',
+        description: '라이브러리 테스트용 계산',
         methods: {
           add: (a, b) => Number(a) + Number(b),
           echo(value) {
@@ -51,7 +51,7 @@ export default {
             const sig = this.signal;
             return new Promise((_, reject) => {
               sig.addEventListener('abort', () => {
-                log('calc.hang: 부른 쪽이 거둠');
+                log('calc.hang: 호출한 쪽이 거둠');
                 reject(sig.reason);
               });
             });

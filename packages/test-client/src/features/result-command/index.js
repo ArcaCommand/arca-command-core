@@ -3,13 +3,13 @@ import { client } from '../../client.js';
 const CHOICES = [
   { label: '글자로 바꾸기', value: 'write', glyph: '✏️' },
   { label: '지우기', value: 'remove', glyph: '🧹' },
-  { label: '격자 열기', value: 'grid', glyph: '🔳' },
+  { label: '그리드 열기', value: 'grid', glyph: '🔳' },
   { label: '늦게 바꾸기', value: 'later', glyph: '⏱️' },
   { label: '아무것도 안 함', value: 'none', glyph: '🙈' },
 ];
 
 /**
- * /tresult: 고른 뒤 할 일(결과 값)을 모두 시험한다.
+ * /tresult: 고른 뒤 할 일(결과 값)을 모두 테스트한다.
  * - 인자 없이 Enter → 목록(enter: 'list')
  * - write(HTML·글자) / remove / open: 'grid' / Promise로 늦게 write / 아무것도 돌려주지 않음
  * @type {import('../index.js').Feature}
@@ -17,7 +17,7 @@ const CHOICES = [
 export default {
   id: 'result-command',
   name: '/tresult 결과',
-  description: '후보를 고른 뒤의 결과(write·remove·open·Promise·없음)를 시험한다.',
+  description: '후보를 고른 뒤의 결과(write·remove·open·Promise·없음)를 테스트한다.',
   pages: ['list', 'article', 'write', 'edit', 'other'],
   places: ['body', 'comment'],
   defaultEnabled: true,
@@ -26,7 +26,7 @@ export default {
       {
         name: 'tresult',
         places: ['body', 'comment'],
-        description: '고른 뒤 할 일 (시험)',
+        description: '고른 뒤 할 일 (테스트)',
         glyph: '🎯',
         optionalArgs: true,
         enter: 'list',

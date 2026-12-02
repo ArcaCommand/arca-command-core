@@ -10,24 +10,24 @@ import { LibraryNotice } from './library-notice.js';
 
 /**
  * 호스트 쪽 다리. 다른 스크립트(클라이언트, command-client/)가 메시지로 보낸 명령어·설정 탭을 엔진에 등록하고,
- * 엔진이 그 콜백(suggest·enter·pick·run·picture, 설정 값 바꾸기)을 부르면 메시지로 클라이언트에 묻는다.
- * 클라이언트가 부르는 호스트 기능(알림·그림 올리기 등)은 startCommands의 services로 받는다(엔진은 사이트를 모른다).
- * 규약은 command-client/protocol.js에 있다.
+ * 엔진이 그 콜백(suggest·enter·pick·run·picture, 설정 값 바꾸기)을 호출하면 메시지로 클라이언트에 묻는다.
+ * 클라이언트가 호출하는 호스트 서비스(토스트·이미지 업로드 등)는 startCommands의 services로 받는다(엔진은 사이트를 모른다).
+ * 프로토콜은 command-client/protocol.js에 있다.
  *
- * 라이브러리(스크립트끼리 주고받는 서비스)도 여기서 잇는다. 클라이언트끼리 바로 주고받지 않고 늘 이곳을 거친다:
+ * 라이브러리(스크립트끼리 주고받는 서비스)도 여기서 연결한다. 클라이언트끼리 바로 주고받지 않고 늘 이곳을 거친다:
  * - provide: 이름 앞부분이 그 스크립트 id(hello의 info.id)와 같고, 아직 다른 스크립트가 제공하지 않은 이름만 받는다 (먼저 등록한 쪽이 주인)
  * - use: 그 이름의 상태(ready·missing·version)를 바뀔 때마다 알린다. 버전은 caret 규칙(protocol.js의 satisfies)
- * - invoke: 제공 쪽에 call로 넘기고 응답을 부른 쪽에 돌려준다. 제공 쪽이 사라지면 넘긴 것을 모두 거절한다
- * - 스크립트가 info.requires에 적은 라이브러리가 없거나 버전이 맞지 않으면 안내 띠(library-notice.js)와 설정 화면에 알린다
+ * - invoke: 제공 쪽에 call로 넘기고 응답을 호출한 쪽에 돌려준다. 제공 쪽이 사라지면 넘긴 것을 모두 거절한다
+ * - 스크립트가 info.requires에 적은 라이브러리가 없거나 버전이 맞지 않으면 안내 배너(library-notice.js)와 설정 화면에 알린다
  *
- * 설정 화면의 정보 보기에는 이어진 스크립트와, 메시지 프로토콜 버전이 달라 잇지 않은 스크립트를 알린다(setConnections).
+ * 설정 화면의 정보 뷰에는 이어진 스크립트와, 메시지 프로토콜 버전이 달라 연결하지 않은 스크립트를 알린다(setConnections).
  *
  * @typedef {(args: any, ctx: { progress: (v: unknown) => void, signal: AbortSignal }) => unknown} Service
  *
  * @param {{ info: Record<string, unknown>, services: Record<string, Service>, onMismatch?: (client: { name: string, version: string }, protocol: number) => void, signal: AbortSignal }} options
  *   info: ready에 실어 보낼 것 (page 등. dark·hostAttribute·services 이름은 엔진이 붙인다)
- *   onMismatch: 규약 버전이 다른 스크립트가 hello를 보냈을 때 (잇지 않는다. 사용자에게 알릴 때 쓴다)
- * @returns {{ themeChanged: () => void }} themeChanged: 사이트 테마가 바뀌면 부른다 (클라이언트의 isDark를 맞춘다)
+ *   onMismatch: 프로토콜 버전이 다른 스크립트가 hello를 보냈을 때 (연결하지 않는다. 사용자에게 알릴 때 쓴다)
+ * @returns {{ themeChanged: () => void }} themeChanged: 사이트 테마가 바뀌면 호출한다 (클라이언트의 isDark를 맞춘다)
  */
 export function startBridge({ info, services, onMismatch, signal }) {
   const me = Math.random().toString(36).slice(2, 10);
@@ -37,17 +37,17 @@ export function startBridge({ info, services, onMismatch, signal }) {
    * @property {{ id: string, name: string, version: string }} info
    * @property {Map<string, AbortController>} regs  등록한 것 (키 → 정리 신호)
    * @property {Map<string, { refresh?: () => void, setState?: (s: any) => void }>} handles
-   * @property {Map<number, AbortController>} calls  이 클라이언트가 부른 호스트 기능 (취소용)
+   * @property {Map<number, AbortController>} calls  이 클라이언트가 호출한 호스트 서비스 (취소용)
    * @property {boolean} hello  hello를 받았는지 (info를 안다)
    * @property {number} since   hello를 받은 때 (안내를 띄우기 전에 조금 기다린다)
    * @property {Map<string, string>} provides  제공한 서비스 (키 → 이름)
    * @property {Map<string, { name: string, version?: string }>} uses  받아 보는 서비스 (키 → 이름·필요한 버전)
-   * @property {Map<number, number>} invokes  부른 서비스 (이 클라이언트의 번호 → 제공 쪽에 넘긴 번호)
+   * @property {Map<number, number>} invokes  호출한 서비스 (이 클라이언트의 번호 → 제공 쪽에 넘긴 번호)
    * @property {AbortController | null} libraryTab  설정 탭이 없을 때 라이브러리를 보이려고 만든 탭
    */
   /** @type {Map<string, Client>} */
   const clients = new Map();
-  /** 클라이언트에 부른 것 (k: 제공한 서비스를 부른 것이면 그 등록 키) @type {Map<number, { client: string, k?: string, resolve: (v: any) => void, reject: (e: Error) => void }>} */
+  /** 클라이언트에 호출한 것 (k: 제공한 서비스를 호출한 것이면 그 등록 키) @type {Map<number, { client: string, k?: string, resolve: (v: any) => void, reject: (e: Error) => void }>} */
   const pending = new Map();
   let nextCall = 0;
 
@@ -55,7 +55,7 @@ export function startBridge({ info, services, onMismatch, signal }) {
   const providers = new Map();
 
   /**
-   * 메시지 프로토콜 버전이 달라 잇지 않은 스크립트 (설정 화면의 정보 보기에만 보인다). 그런 스크립트는 bye를 보내지 않으므로 페이지가 바뀔 때까지 둔다
+   * 메시지 프로토콜 버전이 달라 연결하지 않은 스크립트 (설정 화면의 정보 보기에만 보인다). 그런 스크립트는 bye를 보내지 않으므로 페이지가 바뀔 때까지 둔다
    * @type {Map<string, { id: string, name: string, version: string, protocol: number }>}
    */
   const incompatible = new Map();
@@ -76,7 +76,7 @@ export function startBridge({ info, services, onMismatch, signal }) {
   ];
   setConnections(connections);
 
-  // 디버그 빌드: 옛 아카커맨드를 흉내 낸다 (사이트 localStorage `arca-command:debug-hide-service`에 숨길 기능 이름, 쉼표로)
+  // 디버그 빌드: 옛 아카커맨드를 모킹한다 (사이트 localStorage `arca-command:debug-hide-service`에 숨길 기능 이름, 쉼표로)
   /** @type {Set<string>} */
   const hidden = new Set();
   if (__DEBUG_BUILD__) {
@@ -162,7 +162,7 @@ export function startBridge({ info, services, onMismatch, signal }) {
     }
   }
 
-  /** 제공 쪽에 넘긴 부르기를 거둔다 (부른 쪽이 취소했거나 사라졌을 때) @param {number} n 제공 쪽에 넘긴 번호 */
+  /** 제공 쪽에 넘긴 호출을 거둔다 (호출한 쪽이 취소했거나 사라졌을 때) @param {number} n 제공 쪽에 넘긴 번호 */
   function cancelForward(n) {
     const p = pending.get(n);
     if (!p) return;
@@ -216,7 +216,7 @@ export function startBridge({ info, services, onMismatch, signal }) {
     libraryChanged();
   }
 
-  /** 부른 쪽의 invoke를 제공 쪽에 넘긴다 @param {Client} c @param {string} id @param {any} msg */
+  /** 호출한 쪽의 invoke를 제공 쪽에 넘긴다 @param {Client} c @param {string} id @param {any} msg */
   function invoke(c, id, { n, name, method, a }) {
     const reply = (ok, v) => {
       c.invokes.delete(n);
@@ -274,10 +274,10 @@ export function startBridge({ info, services, onMismatch, signal }) {
   }
 
   /**
-   * 라이브러리 상황이 바뀌었다: 설정 화면을 다시 그리고, 설정 탭이 없는 스크립트의 라이브러리 탭을 맞추고, 안내 띠를 맞춘다
+   * 라이브러리 상황이 바뀌었다: 설정 화면을 리렌더하고, 설정 탭이 없는 스크립트의 라이브러리 탭을 맞추고, 안내 배너를 맞춘다
    */
   function libraryChanged() {
-    // 라이브러리를 숨겼으면(디버그: 옛 아카커맨드 흉내) 옛 판처럼 아무것도 보이지 않는다
+    // 라이브러리를 숨겼으면(디버그: 옛 아카커맨드 모킹) 옛 판처럼 아무것도 보이지 않는다
     if (signal.aborted || !libraryOn) return;
     for (const [id, c] of clients) {
       const hasTab = [...c.handles.values()].some((h) => 'script' in h);
@@ -320,7 +320,7 @@ export function startBridge({ info, services, onMismatch, signal }) {
   }
 
   /**
-   * 클라이언트에 등록한 것의 콜백을 부른다
+   * 클라이언트에 등록한 것의 콜백을 호출한다
    * @param {string} client @param {string} m @param {string} k @param {unknown} [a] @returns {Promise<any>}
    */
   function ask(client, m, k, a) {
@@ -410,7 +410,7 @@ export function startBridge({ info, services, onMismatch, signal }) {
     };
   }
 
-  /** 클라이언트가 부른 호스트 기능 @param {Client} c @param {string} id @param {any} msg */
+  /** 클라이언트가 호출한 호스트 서비스 @param {Client} c @param {string} id @param {any} msg */
   function serve(c, id, { n, m, a }) {
     const reply = (ok, v) => {
       c.calls.delete(n);
@@ -462,8 +462,8 @@ export function startBridge({ info, services, onMismatch, signal }) {
           for (const [k, x] of incompatible) if (x.id === sid) incompatible.delete(k);
           incompatible.set(id, { id: sid, ...who, protocol: Number(msg.p) || 0 });
           refreshSettings();
-          error(`규약 버전이 다른 스크립트: ${who.name} ${who.version} (그 스크립트 ${msg.p}, 아카커맨드 ${PROTOCOL})`);
-          // 그 스크립트에 이 버전을 알린다 (그쪽도 잇지 않고 안내한다). 등록은 받지 않는다
+          error(`프로토콜 버전이 다른 스크립트: ${who.name} ${who.version} (그 스크립트 ${msg.p}, 아카커맨드 ${PROTOCOL})`);
+          // 그 스크립트에 이 버전을 알린다 (그쪽도 연결하지 않고 안내한다). 등록은 받지 않는다
           post({ t: 'ready', to: id, p: PROTOCOL, info: readyInfo() });
           onMismatch?.(who, Number(msg.p));
           return;
@@ -557,7 +557,7 @@ export function startBridge({ info, services, onMismatch, signal }) {
       case 'cancel': {
         const c = clients.get(id);
         c?.calls.get(msg.n)?.abort();
-        // 부른 서비스를 취소했으면 제공 쪽에 알린다
+        // 호출한 서비스를 취소했으면 제공 쪽에 알린다
         const n2 = c?.invokes.get(msg.n);
         if (c && n2 !== undefined) {
           c.invokes.delete(msg.n);
@@ -597,7 +597,7 @@ export function startBridge({ info, services, onMismatch, signal }) {
   };
 }
 
-/** 엔진의 입력 칸 문맥에서 메시지로 보낼 것만 @param {import('./registry.js').FieldContext} ctx */
+/** 엔진의 입력 필드 문맥에서 메시지로 보낼 것만 @param {import('./registry.js').FieldContext} ctx */
 const wireContext = (ctx) => ({ name: ctx.name, args: ctx.args, flags: ctx.flags, rich: ctx.rich, ctrl: ctx.ctrl, text: ctx.text });
 
 /** 메시지로 받은 설정 항목 목록에서 글자 id가 있는 것만 (모양을 믿지 않는다) @param {unknown} list @returns {any[]} */

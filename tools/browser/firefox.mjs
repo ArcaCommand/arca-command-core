@@ -1,13 +1,13 @@
-// 아카커맨드 시험용 Firefox (Tampermonkey를 설치해 둔 전용 프로필)
+// 아카커맨드 테스트용 Firefox (Tampermonkey를 설치해 둔 전용 프로필)
 //
 // 사용법
 //   node tools/browser/firefox.mjs start [url...]   전용 프로필 Firefox를 띄운다 (이미 떠 있으면 url만 새 탭으로 연다)
 //   node tools/browser/firefox.mjs status           떠 있는지, 열린 탭 목록
 //   node tools/browser/firefox.mjs stop             닫는다
 //   node tools/browser/firefox.mjs restart          닫고 다시 띄운다 (세션이 막혔을 때)
-// 시험 스크립트에서는 `import { withBrowser } from './firefox.mjs'` → `await withBrowser(async (browser) => { … })`.
+// 테스트 스크립트에서는 `import { withBrowser } from './firefox.mjs'` → `await withBrowser(async (browser) => { … })`.
 // Firefox BiDi는 세션을 하나만 열고, 끊지 않고 죽은 스크립트의 세션은 Firefox를 다시 띄울 때까지 남는다.
-// withBrowser는 오류가 나도 끊는다. connect()를 직접 쓰면 try/finally로 browser.disconnect()를 꼭 부른다.
+// withBrowser는 오류가 나도 끊는다. connect()를 직접 쓰면 try/finally로 browser.disconnect()를 꼭 호출한다.
 // 탭은 profiles.mjs의 openPage(browser)로 얻는다 (띄울 때 생긴 빈 탭을 쓴다).
 // withBrowser는 끊기만 하고 브라우저를 닫지 않는다. 닫을지는 턴이 끝날 때 정한다 (turn-end.mjs, pnpm browser:stop).
 //
@@ -23,7 +23,7 @@ import { DOWNLOADS, ROOT, makeWithBrowser, openPage } from './profiles.mjs';
 import { afterStop, describeLock, mayStop } from './lock.mjs';
 
 export const PROFILE = path.join(ROOT, 'firefox');
-export const PORT = 9336; // AfterClip 시험 브라우저(9334)와 겹치지 않게
+export const PORT = 9336; // AfterClip 테스트 브라우저(9334)와 겹치지 않게
 const FIREFOX = process.env.AHA_FIREFOX ?? 'C:\\Program Files\\Mozilla Firefox\\firefox.exe';
 const WS = `ws://127.0.0.1:${PORT}/session`;
 
@@ -41,12 +41,12 @@ const PREFS = {
   'browser.download.dir': path.join(DOWNLOADS, 'firefox'),
   'browser.download.useDownloadDir': true,
   'browser.download.always_ask_before_handling_new_types': false,
-  // 개발 서버 방식(vite-plugin-monkey)은 arca.live 페이지에 http://127.0.0.1:<개발 서버 포트> 의 모듈 스크립트를 끼워 넣는다.
-  // 로컬 네트워크 접근 검사가 공개 사이트 → 루프백 요청에 허용 프롬프트를 띄우고 멈추므로 이 시험 프로필에서만 끈다
+  // 개발 서버 방식(vite-plugin-monkey)은 arca.live 페이지에 http://127.0.0.1:<개발 서버 포트> 의 모듈 스크립트를 주입한다.
+  // 로컬 네트워크 접근 검사가 공개 사이트 → 루프백 요청에 허용 프롬프트를 띄우고 멈추므로 이 테스트 프로필에서만 끈다
   'network.lna.enabled': false,
   'network.lna.blocking': false,
   // 나가기 확인(beforeunload) 창을 띄우지 않는다. 글쓰기 화면은 본문이 있으면 새로 고칠 때마다 이 창으로 막는데,
-  // 시험 중에는 쓰던 글을 버려도 된다. 연결하지 않은 채 사용자가 직접 새로 고칠 때도 막히지 않게 설정으로 끈다
+  // 테스트 중에는 쓰던 글을 버려도 된다. 연결하지 않은 채 사용자가 직접 새로 고칠 때도 막히지 않게 설정으로 끈다
   'dom.disable_beforeunload': true,
 };
 // 오른쪽 모니터. Firefox에는 창 위치 실행 옵션이 없어 창 상태 파일로 정한다
@@ -131,7 +131,7 @@ export async function shutdown(browser) {
   for (let i = 0; i < 25 && (await portOpen()); i++) await sleep(200);
 }
 
-/** 붙어서 fn(browser)를 부르고, 오류가 나도 반드시 끊는다 (profiles.mjs의 makeWithBrowser) */
+/** 붙어서 fn(browser)를 호출하고, 오류가 나도 반드시 끊는다 (profiles.mjs의 makeWithBrowser) */
 export const withBrowser = makeWithBrowser({ name: 'firefox', connect });
 
 async function main() {

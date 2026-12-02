@@ -11,12 +11,12 @@ import { httpGet } from './platform/http.js';
 import { parseVersion, versionText } from 'arca-command-client/protocol';
 
 /**
- * 아카커맨드: 명령어 엔진을 아카라이브에 맞춰 시작한다. 사이트 지식(페이지 종류·테마·입력 칸·에디터·그림 올리기)은 여기만 가지고,
- * 명령어를 등록하는 스크립트(command-client)에는 규약으로 준다:
+ * 아카커맨드: 명령어 엔진을 아카라이브에 맞춰 시작한다. 사이트 지식(페이지 종류·테마·입력 필드·에디터·이미지 업로드)은 여기만 가지고,
+ * 명령어를 등록하는 스크립트(command-client)에는 프로토콜로 준다:
  * - 페이지 종류·테마: ready에 싣고, 테마가 바뀌면 알린다 (client.page·client.isDark())
- * - 화면 호스트 속성: 그 속성이 달린 요소는 여기서 사이트 테마를 따라가게 한다 (client.hostAttribute)
- * - 알림·그림 올리기·본문 넣기·실행 취소 단계: services로 부르게 한다 (client.toast·upload·insertHtml·saveUndo)
- * @param {AbortSignal} signal abort되면(HMR) 엔진과 처리기를 거둔다
+ * - 섀도 호스트 속성: 그 속성이 달린 요소는 여기서 사이트 테마를 따라가게 한다 (client.hostAttribute)
+ * - 토스트·이미지 업로드·본문 넣기·실행 취소 단계: services로 호출하게 한다 (client.toast·upload·insertHtml·saveUndo)
+ * @param {AbortSignal} signal abort되면(HMR) 엔진과 핸들러를 거둔다
  */
 export function startHost(signal) {
   const page = detectPage();
@@ -35,7 +35,7 @@ export function startHost(signal) {
       ],
       checkUpdate,
     },
-    // 입력 칸 명령어는 바로 실행하는 입력 칸이 있는 페이지에서만
+    // 입력 필드 명령어는 바로 실행하는 입력 필드가 있는 페이지에서만
     fields: [PAGE.WRITE, PAGE.EDIT, PAGE.ARTICLE].includes(page.type),
     info: { page },
     services: {
@@ -46,7 +46,7 @@ export function startHost(signal) {
       insertHtml: ({ html }) => insertHtml(html),
       saveUndo: () => saveUndo(),
     },
-    // 규약 버전이 다른 스크립트는 잇지 않고 알린다
+    // 프로토콜 버전이 다른 스크립트는 연결하지 않고 알린다
     onMismatch: ({ name, version }, protocol) =>
       showToast(`${name} ${version}은(는) 이 아카커맨드와 버전이 맞지 않아 동작하지 않습니다 (${protocol < PROTOCOL ? name : '아카커맨드'}를 업데이트하세요)`, 8000),
     signal,

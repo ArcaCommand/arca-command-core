@@ -1,4 +1,4 @@
-/* 옵션 줄 (ui/flag-line.js). 목록과 상태줄 사이에 둔다. 옵션·인자를 한 줄씩, 앞 글자를 한 열로 맞춘다 */
+/* 옵션 바 (ui/flag-line.js). 목록과 상태 표시줄 사이에 둔다. 옵션·인자를 한 줄씩, 앞 글자를 한 열로 맞춘다 */
 .flags {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);

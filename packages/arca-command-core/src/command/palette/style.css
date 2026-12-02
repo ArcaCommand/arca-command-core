@@ -1,4 +1,4 @@
-/* 명령어 입력창. Shadow DOM 안에 들어가므로 사이트 CSS와 섞이지 않는다 */
+/* 명령어 팔레트. Shadow DOM 안에 들어가므로 사이트 CSS와 섞이지 않는다 */
 /* 색 변수·all: initial·color-scheme은 arca-command-client의 THEME_CSS가 앞에 붙는다 */
 .palette {
   position: fixed;

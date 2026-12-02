@@ -1,13 +1,13 @@
-// 아카커맨드의 기능을 실제 페이지에서 모두 시험한다. 다른 저장소 없이 이 저장소의 시험 클라이언트(packages/test-client)로 한다.
+// 아카커맨드의 기능을 실제 페이지에서 모두 테스트한다. 다른 저장소 없이 이 저장소의 테스트 클라이언트(packages/test-client)로 한다.
 //   node tools/browser/command-check.mjs [--firefox] [basic|scenarios|library|all]
-//   basic: 명령어 입력창(/thost·/tlist·/tb·/tpanel)·설정 탭과 공통 설정(동작 버튼), 글쓰기 본문의 후보 목록·옵션·사유·격자·후보 그림·두 번째 단계·
-//          늦은 데이터(refresh)·결과 값(write·remove·open·Promise)·입력 칸 직접 다루기·Ctrl+Enter·그림 올리기, 댓글창
-//   scenarios: 아카커맨드 없음(안내 띠·닫기·다시 보지 않기)·늦게 뜸, 클라이언트가 늦게 뜸·하나뿐, 규약 버전이 다른 스크립트·아카커맨드
-//   library: 라이브러리(provide·use, 시험 A가 제공하고 B의 /tbl이 쓴다). 부르기·JSON·오류·시간 초과·파일·설정 화면(라이브러리 보기·
-//            라이브러리 스크립트 흉내)·남의 이름 막기,
-//            제공 쪽 없음(안내 띠·다시 보지 않기)·늦게 뜸·버전 불일치·옛 아카커맨드 흉내·끄면 사라짐(signal abort)·HMR 다시 등록
+//   basic: 명령어 팔레트(/thost·/tlist·/tb·/tpanel)·설정 탭과 공통 설정(동작 버튼), 글쓰기 본문의 후보 목록·옵션·힌트·그리드·후보 이미지·두 번째 단계·
+//          늦은 데이터(refresh)·결과 값(write·remove·open·Promise)·입력 필드 직접 다루기·Ctrl+Enter·이미지 업로드, 댓글창
+//   scenarios: 아카커맨드 없음(안내 배너·닫기·다시 보지 않기)·지연 로드, 클라이언트가 지연 로드·하나뿐, 프로토콜 버전이 다른 스크립트·아카커맨드
+//   library: 라이브러리(provide·use, 테스트 A가 제공하고 B의 /tbl이 쓴다). 호출·JSON·오류·시간 초과·파일·설정 화면(라이브러리 보기·
+//            라이브러리 스크립트 모킹)·남의 이름 막기,
+//            제공 쪽 없음(안내 배너·다시 보지 않기)·지연 로드·버전 불일치·옛 아카커맨드 모킹·끄면 사라짐(signal abort)·HMR 재등록
 //   (all = basic + scenarios + library)
-// 시험용 개발 서버(`pnpm dev:test`)의 스크립트를 설치(`browser:install`)해 두고 쓴다. 시험 채널은 아카라이브 메인 페이지에서 처음 보이는 채널이다.
+// 테스트용 개발 서버(`pnpm dev:test`)의 스크립트를 설치(`browser:install`)해 두고 쓴다. 테스트 채널은 아카라이브 메인 페이지에서 처음 보이는 채널이다.
 // scenarios는 디버그 빌드의 시작 지연 장치(platform/debug-gate.js, localStorage `arca-command:debug-start:<id>`)로 뜨는 순서를 바꾼다.
 // 사이트에 남는 동작은 하지 않는다 (글·댓글 등록 없음, 쓴 본문·댓글은 비운다. withBrowser가 쓰기 요청도 막는다: /tupload는 "올리지 못함"이 맞다).
 // 브라우저는 닫지 않는다. 닫을지는 턴이 끝날 때 정한다.
@@ -20,14 +20,14 @@ const { mod, rest } = await pickBrowser();
 const { withBrowser } = mod;
 const what = rest[0] ?? 'all';
 
-/** 시험 클라이언트 두 판 (packages/test-client/src/variant.js) */
-const A = { id: 'arca-command-test', name: '아카커맨드 시험' };
-const B = { id: 'arca-command-test-b', name: '아카커맨드 시험 B' };
+/** 테스트 클라이언트 두 판 (packages/test-client/src/variant.js) */
+const A = { id: 'arca-command-test', name: '아카커맨드 테스트' };
+const B = { id: 'arca-command-test-b', name: '아카커맨드 테스트 B' };
 const IDS = ['arca-command', A.id, B.id];
 
 const served = Object.keys(devPorts());
 const lacking = IDS.filter((id) => !served.includes(id));
-if (lacking.length) throw new Error(`시험 서버에 ${lacking.join(', ')}이(가) 없다. \`pnpm dev:test\`를 다시 띄운 뒤 \`pnpm browser:install\``);
+if (lacking.length) throw new Error(`테스트 서버에 ${lacking.join(', ')}이(가) 없다. \`pnpm dev:test\`를 다시 띄운 뒤 \`pnpm browser:install\``);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
@@ -35,10 +35,10 @@ const check = (name, ok, extra = '') => {
   console.log(`${ok ? 'OK ' : 'FAIL'} ${name}${extra ? ` — ${String(extra).slice(0, 300)}` : ''}`);
   if (!ok) fails++;
 };
-/** 시험할 채널의 글 목록 주소 (withBrowser 안에서 정한다) */
+/** 테스트할 채널의 글 목록 주소 (withBrowser 안에서 정한다) */
 let LIST = '';
 
-/** 화면 호스트의 shadow 글자 */
+/** 섀도 호스트의 shadow 글자 */
 const hostText = (page, name) =>
   page.evaluate((n) => {
     const h = [...document.querySelectorAll(`[data-arca-command="${n}"]`)].find((x) => x.shadowRoot);
@@ -46,7 +46,7 @@ const hostText = (page, name) =>
     // <style>의 글자는 빼고 읽는다
     return [...h.shadowRoot.childNodes].filter((c) => c.nodeName !== 'STYLE').map((c) => c.textContent).join(' ').replace(/\s+/g, ' ').trim();
   }, name);
-/** 화면 호스트의 보이는 목록 항목 */
+/** 섀도 호스트의 보이는 목록 항목 */
 const options = (page, name) =>
   page.evaluate((n) => {
     const h = [...document.querySelectorAll(`[data-arca-command="${n}"]`)].find((x) => x.shadowRoot);
@@ -55,7 +55,7 @@ const options = (page, name) =>
     if (panel && panel.hidden) return [];
     return [...h.shadowRoot.querySelectorAll('[role="option"]')].map((o) => o.textContent.replace(/\s+/g, ' ').trim());
   }, name);
-/** 입력 칸 피커(command-list)의 모양: 열렸는지·목록/격자·항목·그림(canvas) 수·글자 */
+/** 입력 필드 피커(command-list)의 모양: 열렸는지·목록/그리드·항목·이미지(canvas) 수·글자 */
 const picker = (page) =>
   page.evaluate(() => {
     const h = document.querySelector('[data-arca-command="command-list"]');
@@ -70,7 +70,7 @@ const picker = (page) =>
     };
   });
 
-/** 명령어 입력창을 열어 명령어 이름 목록 */
+/** 명령어 팔레트를 열어 명령어 이름 목록 */
 async function paletteNames(page) {
   await page.evaluate(() => document.activeElement?.blur());
   await page.keyboard.press('/');
@@ -81,7 +81,7 @@ async function paletteNames(page) {
   return names.map((n) => (n.match(/^\/[a-z]+/) ?? [n])[0]);
 }
 
-/** 명령어 입력창에 글자를 치고 Enter (입력창은 실행 뒤 닫힌다) */
+/** 명령어 팔레트에 글자를 치고 Enter (팔레트는 실행 뒤 닫힌다) */
 async function paletteRun(page, text, wait = 900) {
   await page.evaluate(() => document.activeElement?.blur());
   await page.keyboard.press('/');
@@ -140,7 +140,7 @@ function collectLogs(page) {
   const logs = [];
   page.on('console', (m) => {
     const t = m.text();
-    if (scriptLogPrefix(t) || /\[아카커맨드 시험( B)?\]/.test(t)) logs.push(t);
+    if (scriptLogPrefix(t) || /\[아카커맨드 테스트( B)?\]/.test(t)) logs.push(t);
   });
   return logs;
 }
@@ -180,17 +180,17 @@ async function basic(browser) {
   handleDialogs(page);
   const logs = collectLogs(page);
   try {
-    // --- 글 목록: 명령어 입력창·설정 화면
+    // --- 글 목록: 명령어 팔레트·설정 화면
     await page.goto(LIST, { waitUntil: 'domcontentloaded' });
     await setGates(page, {});
     // 세 스크립트가 모두 이어질 때까지 (개발 서버라 처음에는 늦을 수 있다)
     await sleep(6000);
     const names = await paletteNames(page);
-    check('명령어 입력창: 두 스크립트의 명령어와 /settings', ['/settings', '/tlist', '/thost', '/tpanel', '/tb'].every((n) => names.includes(n)), names.join(' '));
-    check('명령어 입력창: 입력창에서 못 쓰는 명령어는 없음', !names.includes('/tgrid') && !names.includes('/ttarget'), names.join(' '));
+    check('명령어 팔레트: 두 스크립트의 명령어와 /settings', ['/settings', '/tlist', '/thost', '/tpanel', '/tb'].every((n) => names.includes(n)), names.join(' '));
+    check('명령어 팔레트: 팔레트에서 못 쓰는 명령어는 없음', !names.includes('/tgrid') && !names.includes('/ttarget'), names.join(' '));
 
     const s = await settingsTabs(page, A.id);
-    check('설정 탭은 이름순, 시험으로 열면 그 탭', s?.tabs.join(',') === `${A.name}*,${B.name}`, JSON.stringify(s?.tabs));
+    check('설정 탭은 이름순, 테스트로 열면 그 탭', s?.tabs.join(',') === `${A.name}*,${B.name}`, JSON.stringify(s?.tabs));
     check(
       '설정 목록: 맨 위 공통 설정, 구분선 아래 기능 (의존 모듈은 항목이 아님)',
       !!s && s.items[0] === '#common' && s.dividers === 1 && ['list-command', 'grid-command', 'host-command'].every((id) => s.items.includes(id)) && !s.items.includes('test-module'),
@@ -221,13 +221,13 @@ async function basic(browser) {
     await page.keyboard.press('Escape');
     await sleep(300);
 
-    // 공통 설정: 의존 모듈이 묶음으로 보이고, 세부 설정·기본값·동작 버튼이 스크립트의 함수를 부른다
+    // 공통 설정: 의존 모듈이 섹션으로 보이고, 세부 설정·기본값·동작 버튼이 스크립트의 함수를 호출한다
     await page.evaluate((sid) => window.dispatchEvent(new CustomEvent('arca-command:host', { detail: JSON.stringify({ t: 'openSettings', id: sid, c: 'test#1' }) })), A.id);
     await sleep(700);
     await clickSettings(page, '[data-id="#common"]');
     await sleep(400);
     const common = await readSettings(page);
-    check('공통 설정: 의존 모듈의 이름·설명이 묶음으로, 사용 스위치 없음', !!common && common.detail.startsWith('공통 설정') && common.detail.includes('시험 모듈') && !common.detail.includes('사용'), common?.detail);
+    check('공통 설정: 의존 모듈의 이름·설명이 섹션으로, 사용 스위치 없음', !!common && common.detail.startsWith('공통 설정') && common.detail.includes('테스트 모듈') && !common.detail.includes('사용'), common?.detail);
     const resetState = () =>
       page.evaluate(() => /** @type {HTMLButtonElement | null} */ (document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot?.querySelector('[data-reset="#common"]'))?.disabled);
     await clickSettings(page, 'input[data-owner="test-module"][data-option="note"]');
@@ -289,16 +289,16 @@ async function basic(browser) {
     await sleep(300);
 
     await paletteRun(page, 'thost 알림');
-    check('입력창 /thost 알림 → 알림(toast)', (await hostText(page, 'toast'))?.includes('thost: 알림'), await hostText(page, 'toast'));
+    check('팔레트 /thost 알림 → 알림(toast)', (await hostText(page, 'toast'))?.includes('thost: 알림'), await hostText(page, 'toast'));
     await paletteRun(page, 'thost 상태');
     const st = await hostText(page, 'toast');
-    check('입력창 /thost 상태 → 연결·페이지·호스트 기능', !!st && st.includes('ready · list') && st.includes('upload'), st);
+    check('팔레트 /thost 상태 → 연결·페이지·호스트 서비스', !!st && st.includes('ready · list') && st.includes('upload'), st);
     await paletteRun(page, 'tlist 바나');
-    check('입력창 /tlist 바나 → 고른 후보로 run', (await hostText(page, 'toast'))?.includes('tlist: 바나나'), await hostText(page, 'toast'));
-    await paletteRun(page, '시험목록 키');
-    check('별명 /시험목록', (await hostText(page, 'toast'))?.includes('tlist: 키위'), await hostText(page, 'toast'));
+    check('팔레트 /tlist 바나 → 고른 후보로 run', (await hostText(page, 'toast'))?.includes('tlist: 바나나'), await hostText(page, 'toast'));
+    await paletteRun(page, '테스트목록 키');
+    check('별명 /테스트목록', (await hostText(page, 'toast'))?.includes('tlist: 키위'), await hostText(page, 'toast'));
     await paletteRun(page, 'tb');
-    check('입력창 /tb (두 번째 스크립트)', (await hostText(page, 'toast'))?.includes('tb: 실행'), await hostText(page, 'toast'));
+    check('팔레트 /tb (두 번째 스크립트)', (await hostText(page, 'toast'))?.includes('tb: 실행'), await hostText(page, 'toast'));
     await paletteRun(page, 'thost 설정');
     const s2 = await readSettings(page);
     check('/thost 설정 → 이 스크립트의 탭으로 설정 화면', s2?.tabs.includes(`${A.name}*`), JSON.stringify(s2?.tabs));
@@ -310,7 +310,7 @@ async function basic(browser) {
       const dark = document.documentElement.classList.contains('theme-dark');
       return h ? { theme: /** @type {HTMLElement} */ (h).dataset.theme, dark, text: h.shadowRoot?.textContent ?? '' } : null;
     });
-    check('입력창 /tpanel → 기능의 화면 (사이트 테마·호스트 속성)', !!panel && panel.theme === (panel.dark ? 'dark' : 'light') && panel.text.includes('ready'), JSON.stringify(panel));
+    check('팔레트 /tpanel → 기능의 화면 (사이트 테마·호스트 속성)', !!panel && panel.theme === (panel.dark ? 'dark' : 'light') && panel.text.includes('ready'), JSON.stringify(panel));
     // 열린 동안 사이트 테마를 바꾸면 아카커맨드가 호스트의 data-theme을 바꿔 준다
     const flipped = await page.evaluate(async () => {
       const html = document.documentElement;
@@ -357,11 +357,11 @@ async function basic(browser) {
       await sleep(600);
       check('플래그가 pick까지 감 (-u → BANANA)', (await bodyHtml(page)).includes('BANANA'));
 
-      // 잘못 쓴 값 → 후보 대신 사유
+      // 잘못 쓴 값 → 후보 대신 힌트
       await page.keyboard.type(' /tlist -n x 사');
       await sleep(1000);
       const p3 = await picker(page);
-      check('/tlist -n x 사 → 후보 대신 사유(hint)', p3.text.includes('-n에는'), p3.text);
+      check('/tlist -n x 사 → 후보 대신 힌트(hint)', p3.text.includes('-n에는'), p3.text);
       await page.keyboard.press('Escape');
       await sleep(300);
 
@@ -377,14 +377,14 @@ async function basic(browser) {
       await sleep(300);
       await clearBody(page);
 
-      // 격자: 묶음·그림·검색·두 번째 단계
+      // 그리드: 그룹·이미지·검색·두 번째 단계
       await page.keyboard.type('/tgrid');
       await sleep(800);
       await page.keyboard.press('Enter');
       await sleep(1500);
       const g1 = await picker(page);
-      check('/tgrid Enter → 격자와 묶음', g1.layout === 'grid' && g1.items.length === 8 && ['빨강', '노랑'].every((x) => g1.text.includes(x)), `${g1.layout} ${g1.items.length}`);
-      check('후보 그림(picture) → canvas', g1.canvases > 0, g1.canvases);
+      check('/tgrid Enter → 그리드와 그룹', g1.layout === 'grid' && g1.items.length === 8 && ['빨강', '노랑'].every((x) => g1.text.includes(x)), `${g1.layout} ${g1.items.length}`);
+      check('후보 이미지(picture) → canvas', g1.canvases > 0, g1.canvases);
       await page.keyboard.type('사과');
       await sleep(800);
       await page.keyboard.press('Enter');
@@ -395,7 +395,7 @@ async function basic(browser) {
       await sleep(600);
       check('두 번째 단계에서 고른 것이 들어감', (await bodyHtml(page)).includes('사과 풋사과'), (await bodyHtml(page)).slice(0, 200));
 
-      // 늦은 데이터: 사유 → refresh() → 목록
+      // 늦은 데이터: 힌트 → refresh() → 목록
       await page.keyboard.type(' /tasync');
       await sleep(800);
       await page.keyboard.press('Enter');
@@ -430,16 +430,16 @@ async function basic(browser) {
       await page.keyboard.press('Enter');
       await sleep(900);
       check('Promise → 늦게 바꿔 씀', (await bodyHtml(page)).includes('data-test="tresult-later"'));
-      await page.keyboard.type(' /tresult 격자');
+      await page.keyboard.type(' /tresult 그리드');
       await sleep(900);
       await page.keyboard.press('Enter');
       await sleep(700);
-      check('open: grid → 격자로', (await picker(page)).layout === 'grid');
+      check('open: grid → 그리드로', (await picker(page)).layout === 'grid');
       await page.keyboard.press('Escape');
       await sleep(300);
       await clearBody(page);
 
-      // 입력 칸 직접 다루기·두 번째 스크립트
+      // 입력 필드 직접 다루기·두 번째 스크립트
       await page.keyboard.type('/ttarget');
       await sleep(800);
       await page.keyboard.press('Enter');
@@ -452,7 +452,7 @@ async function basic(browser) {
       await sleep(600);
       check('/tb (두 번째 스크립트) → 본문에', (await bodyHtml(page)).includes('data-test="tb"'));
 
-      // 그림 올리기 (시험 브라우저는 아카라이브 쓰기 요청을 막으므로 "올리지 못함"까지 온다)
+      // 이미지 업로드 (테스트 브라우저는 아카라이브 쓰기 요청을 막으므로 "올리지 못함"까지 온다)
       await page.keyboard.type(' /tupload');
       await sleep(800);
       await page.keyboard.press('Enter');
@@ -495,7 +495,7 @@ async function basic(browser) {
         }).catch(() => {});
       } else console.log('(댓글창 없음: 로그인하지 않았거나 댓글을 막은 글)');
     }
-    // /tupload의 "올리지 못함"은 시험 브라우저가 막아서 생기는 기대한 결과다
+    // /tupload의 "올리지 못함"은 테스트 브라우저가 막아서 생기는 기대한 결과다
     const errs = logs.filter((l) => /오류|error/i.test(l) && !l.includes('tupload: 올리지 못함'));
     check('스크립트 오류 로그 없음', errs.length === 0, errs.join(' / '));
   } finally {
@@ -503,14 +503,14 @@ async function basic(browser) {
   }
 }
 
-/** 아카커맨드가 없을 때의 안내 띠 (command-client/src/notice.js): 띠 개수·글자·설치하기 버튼 */
+/** 아카커맨드가 없을 때의 안내 배너 (command-client/src/notice.js): 배너 개수·글자·설치하기 버튼 */
 const notice = (page) =>
   page.evaluate(() => {
     const hosts = document.querySelectorAll('[data-arca-command-notice]');
     const root = hosts[0]?.shadowRoot;
     return { count: hosts.length, text: root?.querySelector('.lines')?.textContent ?? '', install: !!root?.querySelector('.install') };
   });
-/** 안내 띠의 버튼을 누른다 @param {'close' | 'never'} which */
+/** 안내 배너의 버튼을 누른다 @param {'close' | 'never'} which */
 const clickNotice = (page, which) =>
   page.evaluate((w) => /** @type {HTMLElement | null} */ (document.querySelector('[data-arca-command-notice]')?.shadowRoot?.querySelector(`.${w}`))?.click(), which);
 
@@ -531,14 +531,14 @@ async function scenarios(browser) {
     // 1. 아카커맨드 없음
     await run('아카커맨드 없음', { 'arca-command': 'off' }, 3500);
     const p1 = await paletteNames(page);
-    check('아카커맨드가 없으면 / 입력창이 뜨지 않음', p1.length === 0, p1.join(' '));
+    check('아카커맨드가 없으면 / 팔레트가 뜨지 않음', p1.length === 0, p1.join(' '));
     check('클라이언트는 기능을 실행하지 않음', !logs.some((l) => l.includes('기능 실행')), logs.join(' / '));
     const n1 = await notice(page);
-    check('안내 띠 하나에 두 스크립트가 한 줄로', n1.count === 1 && new RegExp(`${names}: 아카커맨드`).test(n1.text), JSON.stringify(n1));
-    check('안내 띠에 설치하기 버튼', n1.install);
+    check('안내 배너 하나에 두 스크립트가 한 줄로', n1.count === 1 && new RegExp(`${names}: 아카커맨드`).test(n1.text), JSON.stringify(n1));
+    check('안내 배너에 설치하기 버튼', n1.install);
     await clickNotice(page, 'close');
     await sleep(300);
-    check('닫기 → 띠가 사라짐', (await notice(page)).count === 0);
+    check('닫기 → 배너가 사라짐', (await notice(page)).count === 0);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await sleep(3500);
     check('닫기는 그 페이지만: 새로 고치면 다시 뜸', (await notice(page)).count === 1);
@@ -548,11 +548,11 @@ async function scenarios(browser) {
     await sleep(3500);
     check('다시 보지 않기 → 새로 고쳐도 뜨지 않음', (await notice(page)).count === 0);
 
-    // 2. 아카커맨드가 늦게 뜸 (클라이언트 먼저)
+    // 2. 아카커맨드가 지연 로드 (클라이언트 먼저)
     await run('아카커맨드 3초 늦게', { 'arca-command': 3000 }, 1500);
     check('아카커맨드가 뜨기 전에는 기능 없음', !logs.some((l) => l.includes('기능 실행')));
     await sleep(3500);
-    check('이어진 뒤 안내 띠 없음', (await notice(page)).count === 0);
+    check('이어진 뒤 안내 배너 없음', (await notice(page)).count === 0);
     const p2 = await paletteNames(page);
     check('늦게 뜬 아카커맨드에 두 스크립트가 이어짐', ['/tlist', '/tb', '/settings'].every((n) => p2.includes(n)), p2.join(' '));
     const s2 = await settingsTabs(page);
@@ -563,10 +563,10 @@ async function scenarios(browser) {
     const s2a = await settingsTabs(page);
     check('스크립트가 없어도 설정 화면은 정보 보기로 열림', s2a?.views?.join(',') === '정보*' && s2a.items.join(',') === '#self', JSON.stringify(s2a));
 
-    // 3. 클라이언트가 늦게 뜸 (아카커맨드 먼저)
+    // 3. 클라이언트가 지연 로드 (아카커맨드 먼저)
     await run('두 클라이언트 3초 늦게', { [A.id]: 3000, [B.id]: 2000 }, 1000);
     const p3a = await paletteNames(page);
-    check('클라이언트가 뜨기 전 입력창에는 /settings만', p3a.join(' ') === '/settings', p3a.join(' '));
+    check('클라이언트가 뜨기 전 팔레트에는 /settings만', p3a.join(' ') === '/settings', p3a.join(' '));
 
     await sleep(3500);
     const p3 = await paletteNames(page);
@@ -575,19 +575,19 @@ async function scenarios(browser) {
     check('늦게 떠도 탭은 이름순·고른 탭', s3?.tabs.join(',') === `${A.name},${B.name}*`, JSON.stringify(s3?.tabs));
 
     // 4. 클라이언트가 하나뿐
-    await run('시험 B만', { [A.id]: 'off' }, 3500);
+    await run('테스트 B만', { [A.id]: 'off' }, 3500);
     const p4 = await paletteNames(page);
-    check('시험 A의 명령어 없음', !p4.includes('/tlist') && p4.includes('/tb') && p4.includes('/settings'), p4.join(' '));
+    check('테스트 A의 명령어 없음', !p4.includes('/tlist') && p4.includes('/tb') && p4.includes('/settings'), p4.join(' '));
     const s4 = await settingsTabs(page);
-    check('설정 탭은 시험 B 하나', s4?.tabs.join(',') === `${B.name}*`, JSON.stringify(s4?.tabs));
+    check('설정 탭은 테스트 B 하나', s4?.tabs.join(',') === `${B.name}*`, JSON.stringify(s4?.tabs));
 
-    // 5. 시험 A만
-    await run('시험 A만', { [B.id]: 'off' }, 3500);
+    // 5. 테스트 A만
+    await run('테스트 A만', { [B.id]: 'off' }, 3500);
     const s5 = await settingsTabs(page);
-    check('설정 탭은 시험 A 하나', s5?.tabs.join(',') === `${A.name}*`, JSON.stringify(s5?.tabs));
+    check('설정 탭은 테스트 A 하나', s5?.tabs.join(',') === `${A.name}*`, JSON.stringify(s5?.tabs));
 
-    // 6. 규약 버전이 다른 스크립트가 아카커맨드에 hello (페이지에서 흉내)
-    await run('규약 버전이 다른 클라이언트', {}, 3500);
+    // 6. 프로토콜 버전이 다른 스크립트가 아카커맨드에 hello (페이지에서 모킹)
+    await run('프로토콜 버전이 다른 클라이언트', {}, 3500);
     await page.evaluate(() =>
       window.dispatchEvent(new CustomEvent('arca-command:host', { detail: JSON.stringify({ t: 'hello', c: 'old#1', p: 99, info: { id: 'old', name: '옛스크립트', version: '9.9' } }) })),
     );
@@ -609,20 +609,20 @@ async function scenarios(browser) {
     );
     await page.keyboard.press('Escape');
     await sleep(300);
-    check('모두 이어지면 안내 띠 없음', (await notice(page)).count === 0);
+    check('모두 이어지면 안내 배너 없음', (await notice(page)).count === 0);
 
     // 6-1. 이어졌다가 다시 아카커맨드가 없음: 다시 보지 않기가 풀려 다시 뜬다
     await run('아카커맨드 다시 없음', { 'arca-command': 'off' }, 3500);
     check('한 번 이어지면 다시 보지 않기가 풀림', (await notice(page)).count === 1);
 
-    // 6-2. 아카커맨드가 늦게 뜨면 띠가 사라짐
+    // 6-2. 아카커맨드가 늦게 뜨면 배너가 사라짐
     await run('아카커맨드 4초 늦게', { 'arca-command': 4000 }, 2800);
-    check('늦게 뜨는 동안은 안내 띠', (await notice(page)).count === 1);
+    check('늦게 뜨는 동안은 안내 배너', (await notice(page)).count === 1);
     await sleep(2500);
-    check('아카커맨드가 뜨면 띠가 사라짐', (await notice(page)).count === 0);
+    check('아카커맨드가 뜨면 배너가 사라짐', (await notice(page)).count === 0);
 
-    // 7. 규약 버전이 다른 아카커맨드 (아카커맨드를 끄고 페이지에서 ready를 흉내)
-    await run('규약 버전이 다른 아카커맨드', { 'arca-command': 'off' }, 2500);
+    // 7. 프로토콜 버전이 다른 아카커맨드 (아카커맨드를 끄고 페이지에서 ready를 모킹)
+    await run('프로토콜 버전이 다른 아카커맨드', { 'arca-command': 'off' }, 2500);
     const sent = [];
     await page.exposeFunction('__sawHello', (d) => sent.push(d)).catch(() => {});
     await page.evaluate(() => {
@@ -630,11 +630,11 @@ async function scenarios(browser) {
       window.dispatchEvent(new CustomEvent('arca-command:client', { detail: JSON.stringify({ t: 'ready', h: 'fake', p: 99, info: {} }) }));
     });
     await sleep(800);
-    check('클라이언트가 버전 불일치를 알림 (콘솔)', logs.filter((l) => l.includes('규약 버전이 맞지 않습니다')).length === 2, logs.join(' / '));
+    check('클라이언트가 버전 불일치를 알림 (콘솔)', logs.filter((l) => l.includes('프로토콜 버전이 맞지 않습니다')).length === 2, logs.join(' / '));
     check('클라이언트가 hello로 자기 버전을 알림', sent.filter((d) => JSON.parse(d).t === 'hello').length === 2, sent.length);
     check('클라이언트는 기능을 실행하지 않음', !logs.some((l) => l.includes('기능 실행')));
     const n7 = await notice(page);
-    check('안내 띠가 버전 불일치로 바뀜 (어느 쪽을 업데이트할지)', n7.count === 1 && n7.text.includes('버전이 맞지 않아') && n7.text.includes('을(를) 업데이트'), n7.text);
+    check('안내 배너가 버전 불일치로 바뀜 (어느 쪽을 업데이트할지)', n7.count === 1 && n7.text.includes('버전이 맞지 않아') && n7.text.includes('을(를) 업데이트'), n7.text);
   } finally {
     await setGates(page, {}).catch(() => {});
     await releasePage(browser, page);
@@ -643,7 +643,7 @@ async function scenarios(browser) {
 
 // ── 라이브러리 ──
 
-/** 아카커맨드가 그리는 라이브러리 안내 띠 (command/library-notice.js) */
+/** 아카커맨드가 그리는 라이브러리 안내 배너 (command/library-notice.js) */
 const libNotice = (page) =>
   page.evaluate(() => {
     const h = document.querySelector('[data-arca-command="library-notice"]');
@@ -654,7 +654,7 @@ const libNotice = (page) =>
 const clickLibNotice = (page, which) =>
   page.evaluate((w) => /** @type {HTMLElement | null} */ (document.querySelector('[data-arca-command="library-notice"]')?.shadowRoot?.querySelector(`.${w}`))?.click(), which);
 
-/** /tbl을 명령어 입력창으로 실행하고 알림 글자 @param {string} args @param {number} [wait] */
+/** /tbl을 명령어 팔레트로 실행하고 알림 글자 @param {string} args @param {number} [wait] */
 async function tbl(page, args, wait = 900) {
   await paletteRun(page, `tbl ${args}`.trim(), wait);
   return (await hostText(page, 'toast')) ?? '';
@@ -678,7 +678,7 @@ async function openLibraries(page, id, lib = id) {
   return { tabs: command.tabs, warnTabs: command.warnTabs, warnRow, views: library.views, items: library.items, detail: library.detail };
 }
 
-/** 시험 A의 `시험 라이브러리 제공` 기능을 설정 화면에서 켜거나 끈다 (그 기능의 run signal이 abort되어 제공을 거둔다) */
+/** 테스트 A의 `테스트 라이브러리 제공` 기능을 설정 화면에서 켜거나 끈다 (그 기능의 run signal이 abort되어 제공을 거둔다) */
 async function setLibraryFeature(page, on) {
   await page.evaluate((sid) => window.dispatchEvent(new CustomEvent('arca-command:host', { detail: JSON.stringify({ t: 'openSettings', id: sid, c: 'test#1' }) })), A.id);
   await sleep(600);
@@ -693,7 +693,7 @@ async function setLibraryFeature(page, on) {
   await sleep(300);
 }
 
-/** 사이트 localStorage의 디버그 값 (아카커맨드: 숨길 기능, 시험 A: 제공할 버전) */
+/** 사이트 localStorage의 디버그 값 (아카커맨드: 숨길 기능, 테스트 A: 제공할 버전) */
 async function setLibraryDebug(page, { hide, version } = {}) {
   await page.evaluate(
     (h, v, id) => {
@@ -737,20 +737,20 @@ async function library(browser) {
   };
   let featureOff = false;
   try {
-    // 1. 기본: 부르기·JSON·오류·시간 초과·파일·상태
+    // 1. 기본: 호출·JSON·오류·시간 초과·파일·상태
     await load('기본', { wait: 6000 });
     check('B가 A의 라이브러리를 받아 봄 (onChange)', logs.some((l) => l.includes('calc 상태: ready v1.2.0')), logs.join(' / '));
-    check('부르기 → 결과', (await tbl(page, '3 4')).includes('tbl: 합 7'), await hostText(page, 'toast'));
-    check('JSON 값이 그대로 오가고 부른 스크립트를 앎', (await tbl(page, 'json')).includes('JSON 같음 (from 아카커맨드 시험 B)'), await hostText(page, 'toast'));
-    check('제공 쪽이 던지면 거절', (await tbl(page, '오류')).includes('오류: calc.fail: 시험'), await hostText(page, 'toast'));
+    check('호출 → 결과', (await tbl(page, '3 4')).includes('tbl: 합 7'), await hostText(page, 'toast'));
+    check('JSON 값이 그대로 오가고 호출한 스크립트를 앎', (await tbl(page, 'json')).includes('JSON 같음 (from 아카커맨드 테스트 B)'), await hostText(page, 'toast'));
+    check('제공 쪽이 던지면 거절', (await tbl(page, '오류')).includes('오류: calc.fail: 테스트'), await hostText(page, 'toast'));
     const t = await tbl(page, '시간', 2400);
     check('응답이 없으면 시간 초과로 거절', t.includes('오류: 시간 초과 (1500ms)') && t.includes('응답이 없습니다'), t);
-    check('시간이 넘으면 제공 쪽 signal도 abort', logs.some((l) => l.includes('calc.hang: 부른 쪽이 거둠')), logs.join(' / '));
+    check('시간이 넘으면 제공 쪽 signal도 abort', logs.some((l) => l.includes('calc.hang: 호출한 쪽이 거둠')), logs.join(' / '));
     check('파일(toWire·fromWire)', (await tbl(page, '파일')).includes('파일 image/png 있음'), await hostText(page, 'toast'));
     check('상태·버전', (await tbl(page, '상태')).includes('상태 ready v1.2.0'), await hostText(page, 'toast'));
-    check('있을 때는 안내 띠 없음', !(await libNotice(page)).shown);
+    check('있을 때는 안내 배너 없음', !(await libNotice(page)).shown);
 
-    // 설정 화면의 라이브러리 보기: B는 필요한 것, A는 제공하는 것과 쓰는 스크립트 (둘 다 명령어 스크립트 묶음)
+    // 설정 화면의 라이브러리 보기: B는 필요한 것, A는 제공하는 것과 쓰는 스크립트 (둘 다 명령어 스크립트 그룹)
     const sb = await openLibraries(page, B.id);
     check(
       '설정 라이브러리 보기: B의 필요한 것, ⚠ 없음',
@@ -767,8 +767,8 @@ async function library(browser) {
     // 라이브러리 스크립트(설정 탭 없이 라이브러리만 제공): 명령어 보기의 탭에 없고, 열면 라이브러리 보기로
     await page.evaluate(() => {
       const send = (m) => window.dispatchEvent(new CustomEvent('arca-command:host', { detail: JSON.stringify(m) }));
-      send({ t: 'hello', c: 'lib#1', p: 1, info: { id: 'fakelib', name: '흉내 라이브러리', version: '0.1.0' } });
-      send({ t: 'provide', c: 'lib#1', k: '1', name: 'fakelib/x', version: '1.0.0', description: '시험용 서비스' });
+      send({ t: 'hello', c: 'lib#1', p: 1, info: { id: 'fakelib', name: '모킹 라이브러리', version: '0.1.0' } });
+      send({ t: 'provide', c: 'lib#1', k: '1', name: 'fakelib/x', version: '1.0.0', description: '테스트용 서비스' });
     });
     await sleep(400);
     const sl = await settingsTabs(page, 'fakelib');
@@ -778,11 +778,11 @@ async function library(browser) {
       JSON.stringify(sl),
     );
     const sc = await settingsTabs(page, A.id);
-    check('설정: 명령어 보기의 탭에는 라이브러리 스크립트가 없음', !!sc && !sc.tabs.some((x) => x.startsWith('흉내')), JSON.stringify(sc?.tabs));
+    check('설정: 명령어 보기의 탭에는 라이브러리 스크립트가 없음', !!sc && !sc.tabs.some((x) => x.startsWith('모킹')), JSON.stringify(sc?.tabs));
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('arca-command:host', { detail: JSON.stringify({ t: 'bye', c: 'lib#1' }) })));
     await sleep(300);
 
-    // 남의 이름 막기: 페이지 스크립트가 흉내 낸 provide는 받지 않는다
+    // 남의 이름 막기: 페이지 스크립트가 모킹한 provide는 받지 않는다
     await page.evaluate(() => {
       const send = (m) => window.dispatchEvent(new CustomEvent('arca-command:host', { detail: JSON.stringify(m) }));
       send({ t: 'hello', c: 'evil#1', p: 1, info: { id: 'evil', name: '가짜', version: '1' } });
@@ -802,9 +802,9 @@ async function library(browser) {
     featureOff = true;
     await setLibraryFeature(page, false);
     check('제공을 거두면 쓰는 쪽은 missing', (await tbl(page, '상태')).includes('상태 missing'), await hostText(page, 'toast'));
-    check('없으면 기다리지 않는 부르기는 바로 거절', (await tbl(page, '바로 1 2')).includes('제공하는 스크립트가 없습니다'), await hostText(page, 'toast'));
+    check('없으면 기다리지 않는 호출은 바로 거절', (await tbl(page, '바로 1 2')).includes('제공하는 스크립트가 없습니다'), await hostText(page, 'toast'));
     const gone = await libNotice(page);
-    check('사라지면 안내 띠 (설치하기·사이트 테마)', gone.shown && gone.text.includes(`${B.name}: ${A.name}이(가) 있어야`) && gone.install === 1 && ['dark', 'light'].includes(gone.theme), JSON.stringify(gone));
+    check('사라지면 안내 배너 (설치하기·사이트 테마)', gone.shown && gone.text.includes(`${B.name}: ${A.name}이(가) 있어야`) && gone.install === 1 && ['dark', 'light'].includes(gone.theme), JSON.stringify(gone));
     const sw = await openLibraries(page, B.id, '#missing');
     check(
       '설정: B 탭·보기 전환에 ⚠, 목록 아래 ⚠ 줄, 없는 라이브러리에 설치하기',
@@ -813,29 +813,29 @@ async function library(browser) {
     );
     await page.keyboard.press('Escape');
     await sleep(300);
-    // 기다리는 부르기는 다시 켜면 답을 받는다
+    // 기다리는 호출은 다시 켜면 답을 받는다
     await paletteRun(page, 'tbl 5 5', 100);
     await setLibraryFeature(page, true);
     featureOff = false;
     await sleep(800);
-    check('다시 제공하면 기다리던 부르기가 답을 받음', ((await hostText(page, 'toast')) ?? '').includes('합 10'), await hostText(page, 'toast'));
-    check('다시 제공하면 안내 띠가 사라짐', !(await libNotice(page)).shown);
+    check('다시 제공하면 기다리던 호출이 답을 받음', ((await hostText(page, 'toast')) ?? '').includes('합 10'), await hostText(page, 'toast'));
+    check('다시 제공하면 안내 배너가 사라짐', !(await libNotice(page)).shown);
 
-    // 3. HMR: 제공 쪽(A)과 아카커맨드가 다시 떠도 다시 등록한다
+    // 3. HMR: 제공 쪽(A)과 아카커맨드가 다시 떠도 재등록한다
     logs.length = 0;
     await touchForHmr('packages/test-client/src/features/test-library/index.js');
     check('A가 HMR로 다시 뜨면 다시 제공', (await tbl(page, '2 2')).includes('합 4'), `${await hostText(page, 'toast')} / ${logs.join(' / ')}`);
     logs.length = 0;
     await touchForHmr('packages/arca-command-core/src/host.js');
-    check('아카커맨드가 HMR로 다시 뜨면 제공·받아 보기를 다시 보냄', logs.some((l) => l.includes('라이브러리 제공: 아카커맨드 시험')) && logs.some((l) => l.includes('calc 상태: ready')), logs.join(' / '));
-    check('아카커맨드 HMR 뒤 부르기', (await tbl(page, '3 3')).includes('합 6'), await hostText(page, 'toast'));
+    check('아카커맨드가 HMR로 다시 뜨면 제공·구독을 다시 보냄', logs.some((l) => l.includes('라이브러리 제공: 아카커맨드 테스트')) && logs.some((l) => l.includes('calc 상태: ready')), logs.join(' / '));
+    check('아카커맨드 HMR 뒤 호출', (await tbl(page, '3 3')).includes('합 6'), await hostText(page, 'toast'));
 
-    // 4. 제공 쪽 없음: 안내 띠·다시 보지 않기
+    // 4. 제공 쪽 없음: 안내 배너·다시 보지 않기
     await load('A 없음', { gates: { [A.id]: 'off' } });
     const n1 = await libNotice(page);
-    check('A가 없으면 3초 뒤 안내 띠', n1.shown && n1.text.includes(`${A.name}이(가) 있어야`), JSON.stringify(n1));
-    // 시작 지연 장치로 막은 A는 자기 안내 띠(아카커맨드 필요)를 띄우지만, B는 아카커맨드와 이어졌으므로 그 띠에 없다
-    check('B는 클라이언트의 안내 띠(아카커맨드 없음)에 없음', !(await notice(page)).text.includes(B.name), (await notice(page)).text);
+    check('A가 없으면 3초 뒤 안내 배너', n1.shown && n1.text.includes(`${A.name}이(가) 있어야`), JSON.stringify(n1));
+    // 시작 지연 장치로 막은 A는 자기 안내 배너(아카커맨드 필요)를 띄우지만, B는 아카커맨드와 이어졌으므로 그 배너에 없다
+    check('B는 클라이언트의 안내 배너(아카커맨드 없음)에 없음', !(await notice(page)).text.includes(B.name), (await notice(page)).text);
     check('A가 없으면 상태 missing', (await tbl(page, '상태')).includes('상태 missing'), await hostText(page, 'toast'));
     await clickLibNotice(page, 'never');
     await sleep(300);
@@ -843,39 +843,39 @@ async function library(browser) {
     await sleep(4500);
     check('다시 보지 않기 → 새로 고쳐도 뜨지 않음', !(await libNotice(page)).shown);
 
-    // 5. 늦게 뜸: 부르기는 기다렸다 답을 받고, 띠는 뜨지 않으며, 다시 보지 않기가 풀린다
+    // 5. 지연 로드: 호출은 기다렸다 답을 받고, 배너는 뜨지 않으며, 다시 보지 않기가 풀린다
     await load('A 2초 늦게', { gates: { [A.id]: 2000 }, wait: 600 });
     const late = await tbl(page, '4 4', 3500);
     check('늦게 뜬 제공 쪽을 기다렸다 답을 받음', late.includes('합 8'), late);
-    check('늦게 떠도 안내 띠 없음', !(await libNotice(page)).shown);
+    check('늦게 떠도 안내 배너 없음', !(await libNotice(page)).shown);
     await load('A 없음 (다시 보지 않기 풀림)', { gates: { [A.id]: 'off' } });
     check('한 번 쓸 수 있게 되면 다시 보지 않기가 풀림', (await libNotice(page)).shown);
 
     // 6. 버전 불일치
     await load('A가 2.0.0을 제공', { version: '2.0.0' });
     check('major가 다르면 version', (await tbl(page, '상태')).includes('상태 version v2.0.0'), await hostText(page, 'toast'));
-    check('버전이 맞지 않으면 부르기는 바로 거절', (await tbl(page, '1 2')).includes('버전이 맞지 않습니다'), await hostText(page, 'toast'));
+    check('버전이 맞지 않으면 호출은 바로 거절', (await tbl(page, '1 2')).includes('버전이 맞지 않습니다'), await hostText(page, 'toast'));
     const v1 = await libNotice(page);
-    check('안내 띠: 쓰는 쪽을 업데이트', v1.shown && v1.text.includes(`${B.name}을(를) 업데이트`), v1.text);
+    check('안내 배너: 쓰는 쪽을 업데이트', v1.shown && v1.text.includes(`${B.name}을(를) 업데이트`), v1.text);
     await load('A가 0.9.0을 제공', { version: '0.9.0' });
     const v2 = await libNotice(page);
-    check('안내 띠: 제공 쪽을 업데이트 (업데이트하기)', v2.shown && v2.text.includes('v1.0.0 이상으로 업데이트') && v2.text.includes('업데이트하기'), v2.text);
+    check('안내 배너: 제공 쪽을 업데이트 (업데이트하기)', v2.shown && v2.text.includes('v1.0.0 이상으로 업데이트') && v2.text.includes('업데이트하기'), v2.text);
 
-    // 7. 옛 아카커맨드 흉내 (ready의 services에 provide가 없음)
+    // 7. 옛 아카커맨드 모킹 (ready의 services에 provide가 없음)
     await load('옛 아카커맨드', { hide: 'provide' });
     check('옛 아카커맨드면 unsupported', (await tbl(page, '상태')).includes('상태 unsupported'), await hostText(page, 'toast'));
-    check('옛 아카커맨드면 부르기는 업데이트 안내로 거절', (await tbl(page, '1 2')).includes('아카커맨드를 업데이트해야'), await hostText(page, 'toast'));
+    check('옛 아카커맨드면 호출은 업데이트 안내로 거절', (await tbl(page, '1 2')).includes('아카커맨드를 업데이트해야'), await hostText(page, 'toast'));
     const warned = logs.filter((l) => l.includes('아카커맨드를 업데이트해야 쓸 수 있는 기능입니다 (provide)'));
     // 페이지가 뜨는 동안의 console.error는 개발 서버의 @vite/client가 한 번 더 찍기도 한다 (같은 호출 자리)
     check('제공 쪽은 아카커맨드 업데이트를 알림 (콘솔)', warned.length >= 1 && warned.length <= 2, warned.join(' / ') || logs.filter((l) => !l.includes('기능 실행')).join(' / '));
     const old = await notice(page);
-    check('클라이언트의 안내 띠: 아카커맨드를 업데이트', old.count === 1 && old.text.includes(`${B.name}: 아카커맨드와 버전이 맞지 않아`) && old.text.includes('아카커맨드을(를) 업데이트'), old.text);
-    check('옛 아카커맨드는 라이브러리 띠를 그리지 않음', !(await libNotice(page)).shown);
+    check('클라이언트의 안내 배너: 아카커맨드를 업데이트', old.count === 1 && old.text.includes(`${B.name}: 아카커맨드와 버전이 맞지 않아`) && old.text.includes('아카커맨드을(를) 업데이트'), old.text);
+    check('옛 아카커맨드는 라이브러리 배너를 그리지 않음', !(await libNotice(page)).shown);
     const p7 = await paletteNames(page);
     check('옛 아카커맨드여도 명령어는 그대로', ['/tlist', '/tb', '/tbl'].every((n) => p7.includes(n)), p7.join(' '));
 
     const errs = logs.filter((l) => /오류|error/i.test(l) && !l.includes('(provide)'));
-    check('라이브러리 시험 중 스크립트 오류 로그 없음', errs.length === 0, errs.join(' / '));
+    check('라이브러리 테스트 중 스크립트 오류 로그 없음', errs.length === 0, errs.join(' / '));
   } finally {
     if (featureOff) await setLibraryFeature(page, true).catch(() => {});
     await setGates(page, {}).catch(() => {});
@@ -887,7 +887,7 @@ async function library(browser) {
 await withBrowser(async (browser) => {
   const finder = await openPage(browser);
   LIST = await findTestChannel(finder);
-  console.log(`시험 채널: ${LIST}`);
+  console.log(`테스트 채널: ${LIST}`);
   await releasePage(browser, finder);
   if (what === 'basic' || what === 'all') await basic(browser);
   if (what === 'scenarios' || what === 'all') await scenarios(browser);

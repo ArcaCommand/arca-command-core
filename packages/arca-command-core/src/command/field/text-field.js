@@ -2,7 +2,7 @@ import { deepActiveElement } from '../../platform/dom.js';
 import { getConfig } from '../config.js';
 
 /**
- * 명령어를 그 자리에서 바로 실행하는 입력 칸을 다룬다. 어느 칸인지는 startCommands()의 richFields·plainFields로 받는다.
+ * 명령어를 그 자리에서 바로 실행하는 입력 필드를 다룬다. 어느 칸인지는 startCommands()의 richFields·plainFields로 받는다.
  *
  * 두 종류는 구조가 다르다.
  * - rich 칸(contenteditable, 예: 글쓰기 본문): 위치는 커서가 있는 텍스트 노드 안의 글자 위치다.
@@ -13,7 +13,7 @@ import { getConfig } from '../config.js';
 const richSelector = () => getConfig().richFields.join(', ');
 const plainSelector = () => getConfig().plainFields.join(', ');
 
-/** 명령어를 바로 실행하는 입력 칸인지 */
+/** 명령어를 바로 실행하는 입력 필드인지 */
 export function isCommandField(el) {
   const selector = [...getConfig().richFields, ...getConfig().plainFields].join(', ');
   return !!selector && el instanceof Element && !!el.closest(selector);
@@ -22,11 +22,11 @@ export function isCommandField(el) {
 /**
  * 커서 위치. 글자를 바꾸면 위치가 어긋날 수 있으므로 쓰기 전에 text()로 그 자리 글자를 다시 확인한다.
  * @typedef {object} Spot
- * @property {HTMLElement} field   입력 칸 (포커스를 돌려줄 요소)
+ * @property {HTMLElement} field   입력 필드 (포커스를 돌려줄 요소)
  * @property {Node} node           글자가 들어 있는 노드 (본문은 텍스트 노드, 댓글창은 textarea)
  * @property {string} before       커서 앞 글자 (본문은 커서가 있는 텍스트 노드 안만)
  * @property {number} caret        커서 위치 (before.length)
- * @property {(other: Spot | null) => boolean} same  같은 텍스트 노드·입력창인지
+ * @property {(other: Spot | null) => boolean} same  같은 텍스트 노드·입력 필드인지
  * @property {(start: number, end: number) => string | null} text  지금 그 범위의 글자. 노드가 사라졌으면 null
  * @property {(start: number, end: number) => DOMRect} rect        그 범위의 화면 위치
  * @property {boolean} rich        HTML을 넣을 수 있는 칸인지 (rich 칸은 true, plain 칸은 false)
@@ -39,7 +39,7 @@ export function isCommandField(el) {
  * @property {(pos: number) => void} setCaret 포커스를 돌려주고 커서를 옮긴다
  */
 
-/** 지금 커서가 있는 명령어 입력 칸의 위치. 선택 영역이 있거나 칸 밖이면 null @returns {Spot | null} */
+/** 지금 커서가 있는 명령어 입력 필드의 위치. 선택 영역이 있거나 칸 밖이면 null @returns {Spot | null} */
 export function readCaret() {
   const active = deepActiveElement();
   const plain = plainSelector();

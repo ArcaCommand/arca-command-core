@@ -154,7 +154,7 @@ button.reset-one {
   display: none;
 }
 
-/* 라이브러리 보기 왼쪽 목록의 묶음 제목 (명령어 스크립트). 누를 수 없는 글자 */
+/* 라이브러리 보기 왼쪽 목록의 그룹 제목 (명령어 스크립트). 누를 수 없는 글자 */
 .group-label {
   flex: none;
   padding: 4px 10px 4px;
@@ -558,14 +558,14 @@ button:disabled {
   font-weight: 600;
 }
 
-/* 공통 설정 묶음 제목 아래 설명 */
+/* 공통 설정 섹션 제목 아래 설명 */
 .section-desc {
   margin: -2px 0 6px;
   color: var(--aha-sub);
   font-size: 12px;
 }
 
-/* 제목 없는 공통 설정 묶음이 이어질 때 상자 사이를 띄운다 */
+/* 제목 없는 공통 설정 섹션이 이어질 때 상자 사이를 띄운다 */
 .options + .options {
   margin-top: 10px;
 }

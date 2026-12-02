@@ -1,5 +1,5 @@
 /**
- * 페이지에 붙인 화면의 호스트에 다는 속성 (공개 규약). 엔진의 화면과, 아카커맨드에 이어진 스크립트의 화면이 단다
+ * 페이지에 붙인 화면의 호스트에 다는 속성 (공개 프로토콜). 엔진의 화면과, 아카커맨드에 이어진 스크립트의 화면이 단다
  * (스크립트는 command-client의 hostAttribute로 받는다). 단 요소는 열려 있는 동안 사이트 테마를 따라간다(followSiteTheme)
  */
 export const HOST_ATTRIBUTE = 'data-arca-command';
@@ -24,7 +24,7 @@ export function isDarkPage() {
   return false;
 }
 
-/** 페이지에 붙은 화면 호스트의 data-theme을 지금 사이트 테마로 맞춘다 @param {string} theme */
+/** 페이지에 붙은 섀도 호스트의 data-theme을 지금 사이트 테마로 맞춘다 @param {string} theme */
 function applyTheme(theme) {
   for (const host of document.querySelectorAll(HOST_SELECTOR)) {
     if (host instanceof HTMLElement && host.dataset.theme !== theme) host.dataset.theme = theme;
@@ -33,7 +33,7 @@ function applyTheme(theme) {
 
 /**
  * 화면이 열려 있는 동안 사이트 테마가 바뀌면(사이트 표시 설정, 자동일 때 OS 설정) 열린 화면의 색도 바로 바꾼다.
- * 화면은 열 때 스스로 data-theme을 정하고, 이 감시는 그 뒤의 변경만 맡는다. 아카커맨드(host.js)가 한 번 부른다.
+ * 화면은 열 때 스스로 data-theme을 정하고, 이 감시는 그 뒤의 변경만 맡는다. 아카커맨드(host.js)가 한 번 호출한다.
  * @param {AbortSignal} signal
  * @param {() => void} [onChange] 테마가 바뀌면 (다른 스크립트에 알린다)
  */

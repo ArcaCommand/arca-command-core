@@ -2,7 +2,7 @@ import { registerCommand } from '../registry.js';
 import { SettingsPanel } from './panel.js';
 
 /**
- * 설정 화면. 명령어 엔진을 쓰는 스크립트마다 registerSettings로 설정 묶음(탭 하나)을 등록하면,
+ * 설정 화면. 명령어 엔진을 쓰는 스크립트마다 registerSettings로 설정 그룹(탭 하나)을 등록하면,
  * 머리의 `명령어 | 라이브러리 | 정보`로 보기를 나눈다.
  * - 명령어 보기: 위에 스크립트 탭, 왼쪽 목록 맨 위에 `공통 설정`(제목 없이 구분선으로 나눔)과 그 아래 명령어·기능, 오른쪽에 켜기/끄기·세부 설정·동작.
  * - 라이브러리 보기: 왼쪽에 없는 라이브러리·라이브러리 스크립트·라이브러리를 주고받는 명령어 스크립트, 오른쪽에 제공하는 것·필요한 것·설정.
@@ -10,18 +10,18 @@ import { SettingsPanel } from './panel.js';
  * - 정보 보기: 왼쪽에 엔진 자신(config의 about)과 이어진 스크립트(bridge.js가 setConnections로 알린다), 오른쪽에 버전·메시지 프로토콜 버전·호환성.
  *   메시지 프로토콜 버전이 달라 이어지지 않은 스크립트도 여기에만 보인다. 등록한 스크립트가 없어도 이 보기는 열린다.
  *
- * 화면은 그리기만 하고 값을 저장하지 않는다. 값 읽기·바꾸기·기본값으로 돌리기·동작 실행은 등록한 스크립트의 함수를 부른다
+ * 화면은 그리기만 하고 값을 저장하지 않는다. 값 읽기·바꾸기·기본값으로 돌리기·동작 실행은 등록한 스크립트의 함수를 호출한다
  * (GM 저장소는 스크립트마다 따로라서, 한 스크립트가 다른 스크립트의 값을 읽거나 쓸 수 없기 때문이다).
- * 그래서 규격(SettingsItem)은 함수가 아닌 값만 담는다.
+ * 그래서 스펙(SettingsItem)은 함수가 아닌 값만 담는다.
  *
  * @typedef {import('../registry.js').Place} Place
  *
- * @typedef {object} SettingsScript  스크립트 하나의 설정 묶음
+ * @typedef {object} SettingsScript  스크립트 하나의 설정 그룹
  * @property {string} id
  * @property {string} name           탭에 보일 이름
  * @property {string} version
  * @property {SettingsItem[]} items  목록에 보일 명령어·기능 (이 순서대로)
- * @property {CommonSection[]} [common]  공통 설정. 모든 묶음을 왼쪽 목록 맨 위의 `공통 설정` 하나에 모아 보인다
+ * @property {CommonSection[]} [common]  공통 설정. 모든 섹션을 왼쪽 목록 맨 위의 `공통 설정` 하나에 모아 보인다
  * @property {Partial<Record<Place, { label: string, title: string }>>} [placeLabels]
  *   쓸 수 있는 곳의 이름과 풀이 (없으면 엔진의 기본 이름)
  * @property {() => SettingsState} read  지금 값
@@ -32,9 +32,9 @@ import { SettingsPanel } from './panel.js';
  * @property {() => LibraryInfo | null} [libraries]
  *   스크립트끼리 주고받는 라이브러리(bridge.js가 채운다). 제공하거나 필요한 것이 있으면 라이브러리 보기에 보인다
  *
- * @typedef {object} CommonSection  공통 설정의 묶음 하나 (예전의 의존 모듈 하나). 켜고 끄지 않는다
+ * @typedef {object} CommonSection  공통 설정의 섹션 하나 (예전의 의존 모듈 하나). 켜고 끄지 않는다
  * @property {string} id             items의 id와 겹치지 않게. 값은 read·setOption·reset·runAction에서 기능 id 자리로 주고받는다
- * @property {string} [title]        묶음 제목 (없으면 제목 없이 상자만)
+ * @property {string} [title]        섹션 제목 (없으면 제목 없이 상자만)
  * @property {string} [description]
  * @property {SettingOption[]} [options]
  * @property {SettingAction[]} [actions]
@@ -71,8 +71,8 @@ import { SettingsPanel } from './panel.js';
  * @property {'toggle' | 'select'} type
  * @property {{ value: string, label: string }[]} [choices]  select의 선택지
  *
- * @typedef {object} Connection  이어진(또는 메시지 프로토콜 버전이 달라 잇지 않은) 스크립트 하나
- * @property {string} id         스크립트 id (설정 묶음의 id와 같다)
+ * @typedef {object} Connection  이어진(또는 메시지 프로토콜 버전이 달라 연결하지 않은) 스크립트 하나
+ * @property {string} id         스크립트 id (설정 그룹의 id와 같다)
  * @property {string} name
  * @property {string} version
  * @property {number} protocol   스크립트의 메시지 프로토콜 버전
@@ -93,7 +93,7 @@ let panel = null;
 let connections = () => [];
 
 /**
- * 정보 보기의 이어진 스크립트 목록을 줄 함수를 정한다. 목록이 바뀌면 refreshSettings를 부른다
+ * 정보 보기의 이어진 스크립트 목록을 줄 함수를 정한다. 목록이 바뀌면 refreshSettings를 호출한다
  * @param {() => Connection[]} fn
  */
 export function setConnections(fn) {
@@ -102,7 +102,7 @@ export function setConnections(fn) {
 }
 
 /**
- * 스크립트의 설정 묶음을 등록한다. 등록한 순서대로 탭이 놓인다
+ * 스크립트의 설정 그룹을 등록한다. 등록한 순서대로 탭이 놓인다
  * @param {SettingsScript} script
  * @param {AbortSignal} signal abort되면 뺀다
  */
@@ -123,7 +123,7 @@ export function registerSettings(script, signal) {
   );
 }
 
-/** 열려 있는 설정 화면을 지금 값으로 다시 그린다 (스크립트의 값이 화면 밖에서 바뀌었을 때) */
+/** 열려 있는 설정 화면을 지금 값으로 리렌더한다 (스크립트의 값이 화면 밖에서 바뀌었을 때) */
 export function refreshSettings() {
   panel?.refresh();
 }
@@ -138,8 +138,8 @@ export function openSettings(scriptId) {
 }
 
 /**
- * 설정 화면과 `/settings`(`/설정`) 명령어를 둔다. startCommands가 부른다.
- * 입력 칸에서는 명령어 글자를 지우고 연다. 글쓰기 화면에서는 포커스가 늘 본문에 있어 명령어 입력창을 열기 어렵기 때문이다.
+ * 설정 화면과 `/settings`(`/설정`) 명령어를 둔다. startCommands가 호출한다.
+ * 입력 필드에서는 명령어 글자를 지우고 연다. 글쓰기 화면에서는 포커스가 늘 본문에 있어 명령어 팔레트를 열기 어렵기 때문이다.
  * 설정 화면을 닫으면 포커스가 연 자리(명령어를 친 자리)로 돌아온다
  * @param {AbortSignal} signal
  */

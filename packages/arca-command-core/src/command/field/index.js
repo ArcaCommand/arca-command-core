@@ -8,25 +8,25 @@ import { Picker } from '../ui/picker/picker.js';
 import { drawPicture } from '../ui/picture.js';
 
 /**
- * 입력 칸(본문·댓글창) 명령어의 실행부. 등록한 명령어(registerCommand, places에 body·comment)를
+ * 입력 필드(본문·댓글창) 명령어의 실행부. 등록한 명령어(registerCommand, places에 body·comment)를
  * 사용자가 직접 친 `/`에서 읽어, 커서 아래 피커 하나로 단계마다 보인다:
  *
  * - names: `/`와 이름 앞부분. 이름이 맞는 명령어. 끝까지 친 명령어는 강조하고, Enter는 그 명령어의 enter
  * - flags: 이름 뒤 `-`를 치는 중. 더 쓸 수 있는 옵션
- * - args: 이름(과 옵션) 뒤 공백. 목록 없이 상태줄·옵션 줄만. Enter는 그 명령어의 enter
- * - live: 인자를 치는 중(한 덩어리, 뒤 공백 없이). suggest 결과
+ * - args: 이름(과 옵션) 뒤 공백. 목록 없이 상태 표시줄·옵션 바만. Enter는 그 명령어의 enter
+ * - live: 인자를 치는 중(토큰 하나, 뒤 공백 없이). suggest 결과
  * - opened: 인자 없이 Enter로 연 목록 (enter: 'list'). 인자 없는 suggest 결과
- * - grid: 검색창과 격자 (enter: 'grid'). 포커스가 검색창으로 가고, 키는 피커가 받는다
- * - options: 두 번째 단계 후보 (Candidate.options). Esc는 앞 단계(목록이나 격자)로
+ * - grid: 검색창과 그리드 (enter: 'grid'). 포커스가 검색창으로 가고, 키는 피커가 받는다
+ * - options: 두 번째 단계 후보 (Candidate.options). Esc는 앞 단계(목록이나 그리드)로
  *
- * 명령어는 무엇을 보일지(suggest)·무엇을 할지(enter·pick)만 정하고, 키·IME·`/` 검사·옵션 줄·글자 바꾸기는 여기서 한다.
+ * 명령어는 무엇을 보일지(suggest)·무엇을 할지(enter·pick)만 정하고, 키·IME·`/` 검사·옵션 바·글자 바꾸기는 여기서 한다.
  * 보이는 모습은 FEATURE.md의 "명령어 목록"을 따른다.
- * @param {AbortSignal} signal abort되면(HMR) 피커와 처리기를 거둔다
+ * @param {AbortSignal} signal abort되면(HMR) 피커와 핸들러를 거둔다
  */
 export function setupFieldCommands(signal) {
   /** @type {View | null} */
   let view = null;
-  /** 마지막으로 부른 suggest의 순번. 늦게 온(앞서 부른) 결과는 버린다 */
+  /** 마지막으로 호출한 suggest의 순번. 늦게 온(앞서 호출한) 결과는 버린다 */
   let suggestSeq = 0;
   /** 지금 처리하는 Enter에 Ctrl(맥은 Cmd)이 눌렸는지 */
   let ctrlHeld = false;
@@ -62,7 +62,7 @@ export function setupFieldCommands(signal) {
   // ── 읽기 ──
 
   /**
-   * 커서 바로 앞의 명령어와 단계. 목록·격자를 연 단계(opened·grid·options)는 읽지 않는다
+   * 커서 바로 앞의 명령어와 단계. 목록·그리드를 연 단계(opened·grid·options)는 읽지 않는다
    * @returns {View | null}
    */
   function read() {
@@ -99,7 +99,7 @@ export function setupFieldCommands(signal) {
       }
       // 이름 뒤에 공백만 쳤다 (rest가 비면 위 PREFIX_RE가 맞는다)
       if (!line.args) return def.noArgs ? null : { kind: 'args', cmd, def };
-      // 인자는 공백 없는 한 덩어리를 치는 동안만 후보를 보인다 (뒤에 공백을 치면 닫는다)
+      // 인자는 공백 없는 토큰 하나를 치는 동안만 후보를 보인다 (뒤에 공백을 치면 닫는다)
       if (!def.suggest || !/^\S+$/.test(line.rawArgs)) return null;
       return { kind: 'live', cmd, def };
     }
@@ -119,7 +119,7 @@ export function setupFieldCommands(signal) {
 
   /**
    * 커서 위치를 보고 목록을 열거나 닫는다
-   * @param {boolean} [force] 글자가 같아도 다시 그린다 (데이터를 새로 받았을 때)
+   * @param {boolean} [force] 글자가 같아도 리렌더한다 (데이터를 새로 받았을 때)
    */
   function refresh(force = false) {
     if (view?.kind === 'grid') return;
@@ -191,7 +191,7 @@ export function setupFieldCommands(signal) {
   /** @param {View} v */
   function renderFlags(v) {
     const { waiting } = v.cmd.line;
-    // 더 칠 플래그가 없으면 목록 대신 상태줄에 칠 것을 보인다 (Picker는 옵션을 복사해 두므로 picker.options를 바꾼다)
+    // 더 칠 플래그가 없으면 목록 대신 상태 표시줄에 칠 것을 보인다 (Picker는 옵션을 복사해 두므로 picker.options를 바꾼다)
     picker.options.emptyText = waiting
       ? `${v.token ? '공백 뒤 ' : ''}${waiting.value} 치기 · Esc 닫기`
       : v.bad
@@ -203,7 +203,7 @@ export function setupFieldCommands(signal) {
     );
   }
 
-  /** 인자 입력 단계: 목록 줄 없이 상태줄에 칠 인자를, 옵션 줄에 옵션을 더 쓸 수 있는지 보인다 @param {View} v */
+  /** 인자 입력 단계: 목록 줄 없이 상태 표시줄에 칠 인자를, 옵션 바에 옵션을 더 쓸 수 있는지 보인다 @param {View} v */
   function renderArgs(v) {
     const { def } = v;
     picker.options.emptyText = v.cmd.line.error ? 'Backspace로 지우기 · Esc 닫기' : argsHint(def);
@@ -218,7 +218,7 @@ export function setupFieldCommands(signal) {
   /** 인자 후보(live)·Enter로 연 목록(opened) @param {View} v */
   function renderCandidates(v) {
     const { line } = v.cmd;
-    // 쓴 옵션·잘못 쓴 사유는 옵션 줄에 보인다. 잘못 썼으면 후보 대신 지우는 키를 보인다
+    // 쓴 옵션·잘못 쓴 힌트는 옵션 바에 보인다. 잘못 썼으면 후보 대신 지우는 키를 보인다
     picker.setFlags(flagLine(v.def.flags, line));
     if (line.error) {
       picker.options.emptyText = 'Backspace로 지우기 · Esc 닫기';
@@ -231,7 +231,7 @@ export function setupFieldCommands(signal) {
     });
   }
 
-  /** 검색창과 격자. 검색어가 없으면 묶음, 있으면 점수순 @param {View} v @param {string} q */
+  /** 검색창과 그리드. 검색어가 없으면 그룹, 있으면 점수순 @param {View} v @param {string} q */
   function showGrid(v, q) {
     return suggest(v, { args: q, flags: v.cmd.line.flags, view: 'grid' }, (r) => {
       picker.options.emptyText = r.hint || v.def.list?.empty || '';
@@ -241,8 +241,8 @@ export function setupFieldCommands(signal) {
   }
 
   /**
-   * 명령어의 suggest를 부르고 결과를 show에 넘긴다. Promise면(다른 스크립트의 명령어) 받은 뒤에, 그 사이 단계가 바뀌었거나
-   * 더 새로 부른 것이 있으면 버린다. 결과를 그린 뒤 끝나는 Promise를 돌려준다
+   * 명령어의 suggest를 호출하고 결과를 show에 넘긴다. Promise면(다른 스크립트의 명령어) 받은 뒤에, 그 사이 단계가 바뀌었거나
+   * 더 새로 호출한 것이 있으면 버린다. 결과를 그린 뒤 끝나는 Promise를 돌려준다
    * @param {View} v @param {import('../registry.js').SuggestContext} ctx @param {(r: ReturnType<typeof readSuggest>) => void} show
    */
   function suggest(v, ctx, show) {
@@ -277,7 +277,7 @@ export function setupFieldCommands(signal) {
   }
 
   /**
-   * 후보를 골랐다. 두 번째 단계 후보가 둘 이상이면 그것을 보이고, 아니면 명령어의 pick을 부른다
+   * 후보를 골랐다. 두 번째 단계 후보가 둘 이상이면 그것을 보이고, 아니면 명령어의 pick을 호출한다
    * @param {View} v @param {Candidate} c
    */
   function choose(v, c) {
@@ -285,7 +285,7 @@ export function setupFieldCommands(signal) {
     if (!ctrlHeld && v.kind !== 'options' && (c.options?.length ?? 0) > 1) {
       const next = { kind: 'options', cmd: v.cmd, def: v.def, parent: c, back: v, fromGrid };
       if (v.kind === 'grid') {
-        // 격자는 이름이 안 보이므로 두 번째 단계는 명령어 아래 목록으로 보인다. 포커스는 입력 칸으로 돌린다
+        // 그리드는 이름이 안 보이므로 두 번째 단계는 명령어 아래 목록으로 보인다. 포커스는 입력 필드로 돌린다
         view = null;
         picker.close();
         restoreCaret(v.cmd);
@@ -336,7 +336,7 @@ export function setupFieldCommands(signal) {
     view = { kind: 'grid', cmd: v.cmd, def: v.def };
     picker.setTitle(v.def.list?.title ?? v.def.description, v.def.list?.placeholder);
     picker.open('full', rectOf(v.cmd), '');
-    // 쓴 옵션(`-g`)을 옵션 줄에 보인다. 안 썼으면 숨긴다
+    // 쓴 옵션(`-g`)을 옵션 바에 보인다. 안 썼으면 숨긴다
     picker.setFlags(flagLine(v.def.flags, v.cmd.line));
     showGrid(view, '');
   }
@@ -571,7 +571,7 @@ export function setupFieldCommands(signal) {
   // 커서가 명령어 밖으로 나가면 닫는다. 댓글창(textarea)의 selectionchange는 textarea에서 올라오므로 capture로 받는다
   document.addEventListener('selectionchange', () => picker.isOpen && refresh(), capture);
   window.addEventListener('scroll', () => picker.isOpen && view?.kind !== 'grid' && refresh(), capture);
-  // 명령어가 데이터를 새로 받으면 그 명령어의 열린 목록·격자를 다시 맞춘다
+  // 명령어가 데이터를 새로 받으면 그 명령어의 열린 목록·그리드를 다시 맞춘다
   onCommandRefresh((def) => {
     if (view?.def !== def) return;
     if (view.kind === 'grid') showGrid(view, picker.input.value);
@@ -606,27 +606,27 @@ const STICKY = new Set(['opened', 'options']);
  * @property {boolean} [bad]    flags: 잘못 썼는지
  * @property {Candidate} [parent]  options: 고른 첫 단계 후보
  * @property {View} [back]      options: 앞 단계
- * @property {boolean} [fromGrid] options: 격자에서 왔는지
+ * @property {boolean} [fromGrid] options: 그리드에서 왔는지
  */
 
 /** @param {Candidate} c @returns {import('../ui/picker/picker.js').PickerResult} */
 const toResult = (c) => ({ item: c, name: c.label, label: c.title ?? c.label, chip: c.chip ?? '', hit: c.hit ?? null });
 
-/** 이름·옵션을 채운 뒤 이어 칠 수 있는 것 (예: '이어서 치기 · Enter 격자 피커') @param {import('../registry.js').CommandDef} def */
+/** 이름·옵션을 채운 뒤 이어 칠 수 있는 것 (예: '이어서 치기 · Enter 그리드 피커') @param {import('../registry.js').CommandDef} def */
 const moreHint = (def) => (def.usage ? `이어서 치기 · ${def.usage}` : '이어서 치기');
 
-/** 인자 입력 단계의 상태줄 (예: '검색어 입력 · Enter 격자 피커') @param {import('../registry.js').CommandDef} def */
+/** 인자 입력 단계의 상태 표시줄 (예: '검색어 입력 · Enter 그리드 피커') @param {import('../registry.js').CommandDef} def */
 const argsHint = (def) => [`${def.args?.label ?? '이어서'} 입력`, def.usage].filter(Boolean).join(' · ');
 
 /**
- * 상태줄의 키 안내 (후보가 있을 때)
+ * 상태 표시줄의 키 안내 (후보가 있을 때)
  * @param {View | null} v @param {boolean} active 강조된 후보가 있는지
  * @param {Candidate | null} current 강조된(없으면 첫) 후보 @param {number} count 후보 수
  */
 function hintFor(v, active, current, count) {
   if (!v) return '';
   if (v.kind === 'names') {
-    // 끝까지 친 명령어가 강조돼 있으면 이어 칠 것(쓰는 법)을 알린다
+    // 끝까지 친 명령어가 강조돼 있으면 이어 칠 것(사용법)을 알린다
     if (v.def && (!active || current?.value === v.def)) return v.def.optionalArgs ? moreHint(v.def) : usageText(v.def);
     if (active) return `Enter ${current?.value?.noArgs ? '실행' : '채우기'} · Tab·↑↓ 이동 · Esc 닫기`;
     return 'Tab·↑↓ 고르기 · 이름을 이어 치면 실행 · Esc 닫기';

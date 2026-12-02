@@ -1,11 +1,11 @@
 // 유저스크립트를 전용 프로필의 Tampermonkey에 설치·업데이트한다 (설치 페이지의 버튼을 대신 누름)
 //   node tools/browser/install-script.mjs [--firefox] [--only=<id>[,<id>]] [url]
-// url이 없으면 시험용 개발 서버(`pnpm dev:test`)가 띄운 스크립트(아카커맨드 먼저)를 차례로 설치한다.
+// url이 없으면 테스트용 개발 서버(`pnpm dev:test`)가 띄운 스크립트(아카커맨드 먼저)를 차례로 설치한다.
 // 사용자가 띄운 `pnpm dev` 서버(3200·3210·3220)는 쓰지 않는다. --only로 일부만 설치한다 (예: --only=arca-command).
 // 개발 서버 방식은 한 번 설치하면
 // 코드를 고칠 때마다 다시 설치할 필요가 없다 (페이지를 새로 고치면 새 코드를 받는다).
 // 브라우저는 닫지 않는다. 닫을지는 턴이 끝날 때 정한다 (turn-end.mjs, pnpm browser:stop).
-// 붙을 때 시험 브라우저 잠금을 잡는다(withBrowser). 다른 작업 폴더가 쓰는 중이면 설치하지 않는다:
+// 붙을 때 테스트 브라우저 락을 잡는다(withBrowser). 다른 작업 폴더가 쓰는 중이면 설치하지 않는다:
 // 설치하면 그 세션의 스크립트를 덮어쓰기 때문이다. 설치에 성공하면 스크립트마다 누구 것인지 적어 둔다(lock.mjs의 recordInstall).
 import { devInstallUrls, devPorts, ignoreBrokenPipe, openPage, pickBrowser, releasePage } from './profiles.mjs';
 import { recordInstall } from './lock.mjs';
@@ -16,7 +16,7 @@ const only = flags.find((f) => f.startsWith('--only='))?.slice('--only='.length)
 if (only && !rest[0]) {
   const ids = Object.keys(devPorts());
   const unknown = only.filter((id) => !ids.includes(id));
-  if (unknown.length) throw new Error(`시험 서버에 없는 스크립트: ${unknown.join(', ')} (${ids.join(' | ')})`);
+  if (unknown.length) throw new Error(`테스트 서버에 없는 스크립트: ${unknown.join(', ')} (${ids.join(' | ')})`);
 }
 /** 설치할 것 @type {{ name: string, url: string }[]} */
 const targets = rest[0] ? [{ name: rest[0], url: rest[0] }] : devInstallUrls().filter((s) => !only || only.includes(s.id));
@@ -94,7 +94,7 @@ await mod.withBrowser(async (browser) => {
     const label = await installOne(browser, t.url);
     console.log(`${t.name}: 누름 ${label}`, firefox ? '(Firefox)' : '(Chrome)');
   }
-  // 시험 서버에서 설치한 스크립트만 적는다 (주소를 따로 준 설치는 누구 것인지 알 수 없다)
+  // 테스트 서버에서 설치한 스크립트만 적는다 (주소를 따로 준 설치는 누구 것인지 알 수 없다)
   if (!rest[0]) {
     const ports = devPorts();
     recordInstall(firefox ? 'firefox' : 'chrome', Object.fromEntries(targets.map((t) => [t.id, ports[t.id]])));

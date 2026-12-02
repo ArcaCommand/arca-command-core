@@ -11,22 +11,22 @@ import { createHost, applyHostTheme } from '../../config.js';
  * @property {string} name          호스트 표시(startCommands의 hostAttribute)·요소 id에 쓸 이름. 예: 'emoji-picker'
  * @property {string} title         대화 상자 이름 (접근성)
  * @property {string} [placeholder] full 모드 검색창 안내
- * @property {string} emptyText     후보가 없을 때 상태줄
- * @property {(active: boolean) => string} listHint  inline 모드 상태줄의 키 안내. active: 강조된 후보가 있는지
+ * @property {string} emptyText     후보가 없을 때 상태 표시줄
+ * @property {(active: boolean) => string} listHint  inline 모드 상태 표시줄의 키 안내. active: 강조된 후보가 있는지
  * @property {(item: any) => string} [glyph]      칸·줄에 그릴 이모지 (기본: item.glyph). 여럿이면 앞의 셋까지 그린다
- * @property {(item: any, emoji: string) => Node | null} [picture]  칸·줄에 glyph 대신 그릴 그림 (예: 멤버 프로필 사진).
+ * @property {(item: any, emoji: string) => Node | null} [picture]  칸·줄에 glyph 대신 그릴 이미지 (예: 멤버 프로필 사진).
  *   emoji는 glyph의 첫 이모지다. null이면 glyph를 그린다
  * @property {(item: any) => string} [detail]     inline 줄의 이름 뒤에 흐리게 붙일 글자 (예: @계정)
- * @property {number} [columns]     full 모드 격자의 열 수 (기본 8)
+ * @property {number} [columns]     full 모드 그리드의 열 수 (기본 8)
  * @property {(path: EventTarget[]) => boolean} [keepOpen]  피커 밖을 눌러도 닫지 않을 곳인지 (누른 곳의 composedPath).
- *   피커를 띄운 쪽의 화면을 누르면서 피커는 그대로 둘 때 쓴다 (예: 대화문 편집기의 멤버 칩)
+ *   피커를 띄운 쪽의 화면을 누르면서 피커는 그대로 둘 때 쓴다 (예: 대화문 에디터의 멤버 칩)
  *
  *
  * 후보 한 칸. 검색 결과를 이 모양으로 넘긴다
  * @typedef {object} PickerResult
  * @property {any} item              고르면 onPick으로 돌려줄 값
  * @property {string} name           칸·줄에 보일 이름
- * @property {string} label          접근성 이름·full 모드 상태줄에 보일 전체 이름
+ * @property {string} label          접근성 이름·full 모드 상태 표시줄에 보일 전체 이름
  * @property {string} [chip]         inline 줄의 이름 뒤에 붙일 맞은 별명 등
  * @property {[number, number] | null} [hit]  강조할 맞은 글자 [시작, 길이] (chip이 있으면 chip 안, 없으면 name 안)
  *
@@ -37,16 +37,16 @@ import { createHost, applyHostTheme } from '../../config.js';
  */
 
 /**
- * 후보 피커. 커서 아래 후보 목록(inline)과 검색창·격자(full)를 그린다. 명령어 목록·멤버 피커·환율 결과 등이 함께 쓴다.
+ * 후보 피커. 커서 아래 후보 목록(inline)과 검색창·그리드(full)를 그린다. 명령어 목록·멤버 피커·환율 결과 등이 함께 쓴다.
  * Shadow DOM 안에 그려 사이트 CSS·단축키의 영향을 받지 않게 한다.
  *
  * - inline 모드(`/e 키워드`): 검색창 없이 후보를 목록(한 줄에 하나)으로 보인다.
  *   실제 포커스는 에디터에 두고 강조(active)만 옮긴다. 키 입력은 command.js가 에디터에서 받아 tab()/arrow()/pick()으로 넘긴다.
- * - full 모드(`/e` + Enter): 검색창과 격자. 검색어가 없으면 기수·유닛 제목으로 묶어 보인다(setGroups).
+ * - full 모드(`/e` + Enter): 검색창과 그리드. 검색어가 없으면 기수·유닛 제목으로 묶어 보인다(setGroups).
  *   포커스가 검색창으로 옮겨 가고, 키 입력을 피커가 직접 처리한다.
  *
  * active가 -1이면 아무 후보도 강조되지 않은 상태(포커스가 에디터·검색창에 있는 상태)다.
- * 묶음 보기에서는 한 멤버가 여러 묶음에 나올 수 있으므로 results·active는 멤버가 아니라 칸의 순서다.
+ * 그룹 뷰에서는 한 멤버가 여러 그룹에 나올 수 있으므로 results·active는 멤버가 아니라 칸의 순서다.
  */
 export class Picker {
   /**
@@ -66,7 +66,7 @@ export class Picker {
     this.results = [];
     /** 칸 요소 (results와 같은 순서) @type {HTMLElement[]} */
     this.cells = [];
-    /** 격자에서 각 칸의 줄·열. 줄은 묶음을 넘어 이어 센다 @type {{ row: number, col: number }[]} */
+    /** 그리드에서 각 칸의 줄·열. 줄은 그룹을 넘어 이어 센다 @type {{ row: number, col: number }[]} */
     this.cellPos = [];
     this.active = -1;
     /** 위아래로 이어 움직일 때 지키는 열. 다른 이동을 하면 비운다 @type {number | null} */
@@ -84,7 +84,7 @@ export class Picker {
     this.input = root.querySelector('.search');
     this.body = root.querySelector('.body');
     this.status = root.querySelector('.status');
-    /** 옵션 줄 (ui/flag-line.js). 목록과 상태줄 사이 */
+    /** 옵션 바 (ui/flag-line.js). 목록과 상태 표시줄 사이 */
     this.flagLine = createFlagLine();
     this.status.before(this.flagLine);
     this.panel.hidden = true;
@@ -98,7 +98,7 @@ export class Picker {
       const cell = e.target.closest('[data-index]');
       if (cell) this.pick(Number(cell.dataset.index));
     });
-    // 격자 칸의 이름은 작게 줄여 보이므로 마우스를 올린 칸의 전체 이름을 상태줄에 보인다
+    // 그리드 칸의 이름은 작게 줄여 보이므로 마우스를 올린 칸의 전체 이름을 상태 표시줄에 보인다
     this.body.addEventListener('mousemove', (e) => {
       const cell = e.target.closest('[data-index]');
       if (cell && this.mode === 'full') this.showLabel(Number(cell.dataset.index));
@@ -149,7 +149,7 @@ export class Picker {
   }
 
   /**
-   * full 모드인데 키가 피커 밖(에디터 등)으로 들어왔을 때 부른다.
+   * full 모드인데 키가 피커 밖(에디터 등)으로 들어왔을 때 호출한다.
    * 피커 키로 처리하고 포커스를 검색창으로 되돌린다. 처리했으면 true
    * @param {KeyboardEvent} e
    */
@@ -168,7 +168,7 @@ export class Picker {
     return this.mode !== null;
   }
 
-  /** 목록(inline)인지 격자(full)인지 */
+  /** 목록(inline)인지 그리드(full)인지 */
   get isList() {
     return this.mode === 'inline';
   }
@@ -266,7 +266,7 @@ export class Picker {
   }
 
   /**
-   * 옵션 줄을 바꾼다. 닫으면 지워지므로 열 때마다 다시 넣는다
+   * 옵션 바를 바꾼다. 닫으면 지워지므로 열 때마다 다시 넣는다
    * @param {import('../flag-line.js').FlagLine | null} line null이면 숨긴다
    */
   setFlags(line) {
@@ -316,7 +316,7 @@ export class Picker {
   }
 
   /**
-   * 격자에서 위(-1)·아래(1) 줄의 col 열 칸. 묶음 제목을 넘어가도 열을 유지하고,
+   * 그리드에서 위(-1)·아래(1) 줄의 col 열 칸. 그룹 제목을 넘어가도 열을 유지하고,
    * 그 줄이 짧으면 줄의 마지막 칸으로 간다. 맨 윗줄에서 위로 가면 -1(강조 해제), 맨 아랫줄에서 아래로는 그대로.
    */
   verticalTarget(dir, col) {
@@ -330,7 +330,7 @@ export class Picker {
     return dir < 0 ? -1 : this.active;
   }
 
-  /** @param {number} index @param {boolean} [reveal] 강조한 칸이 보이게 스크롤할지 (목록을 다시 그린 뒤 강조만 되살릴 때는 false) */
+  /** @param {number} index @param {boolean} [reveal] 강조한 칸이 보이게 스크롤할지 (목록을 리렌더한 뒤 강조만 되살릴 때는 false) */
   setActive(index, reveal = true) {
     this.wantCol = null;
     this.cells[this.active]?.classList.remove('active');
@@ -342,7 +342,7 @@ export class Picker {
       this.body.setAttribute('aria-activedescendant', cell.id);
     } else {
       this.body.removeAttribute('aria-activedescendant');
-      // 강조를 풀면 묶음 보기는 맨 위로 돌아간다
+      // 강조를 풀면 그룹 뷰는 맨 위로 돌아간다
       if (index < 0) this.body.scrollTop = 0;
     }
     this.renderStatus();
@@ -360,7 +360,7 @@ export class Picker {
     if (!this.results.length) {
       this.status.textContent = this.options.emptyText;
     } else if (this.isList) {
-      // 목록은 줄마다 이름이 보이므로 상태줄에는 키 안내만 둔다
+      // 목록은 줄마다 이름이 보이므로 상태 표시줄에는 키 안내만 둔다
       this.status.textContent = this.options.listHint(this.active >= 0);
     } else if (this.active >= 0) {
       this.showLabel(this.active);
@@ -425,10 +425,10 @@ function splitEmoji(text) {
 }
 
 /**
- * 이모지 그림 자리. 개수에 따라 배치가 다르다 (style.css의 .gl).
+ * 이모지 이미지 자리. 개수에 따라 배치가 다르다 (style.css의 .gl).
  * 1개 가운데 · 2개 왼쪽 아래→오른쪽 위 · 3개 같은 대각선 위. 넷 이상은 앞의 셋만 그린다.
- * Windows 글꼴이 못 그리는 이모지가 있어 twemoji 그림으로 그린다 (ui/twemoji.js).
- * picture가 그림을 주면(멤버 프로필 사진 등) 가운데에 그것 하나를 그린다.
+ * Windows 글꼴이 못 그리는 이모지가 있어 twemoji 이미지로 그린다 (ui/twemoji.js).
+ * picture가 이미지를 주면(멤버 프로필 사진 등) 가운데에 그것 하나를 그린다.
  * @param {any} item @param {PickerOptions} options
  */
 function glyph(item, options) {

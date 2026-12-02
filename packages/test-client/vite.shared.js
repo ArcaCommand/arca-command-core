@@ -3,14 +3,14 @@ import monkey from 'vite-plugin-monkey';
 import pkg from './package.json' with { type: 'json' };
 
 /**
- * 시험 클라이언트의 두 판(A·B) 빌드 설정. 코드는 같고 __TEST_VARIANT__만 다르다 (src/variant.js).
- * - A(vite.config.js): 아카커맨드의 기능을 모두 쓰는 시험 스크립트
- * - B(vite.config.b.js): 스크립트가 여럿 이어질 때를 시험하는 작은 스크립트
- * 배포하지 않는다. 시험 서버(`pnpm dev:test`)로 시험 브라우저에만 설치한다.
+ * 테스트 클라이언트의 두 판(A·B) 빌드 설정. 코드는 같고 __TEST_VARIANT__만 다르다 (src/variant.js).
+ * - A(vite.config.js): 아카커맨드의 기능을 모두 쓰는 테스트 스크립트
+ * - B(vite.config.b.js): 스크립트가 여럿 이어질 때를 테스트하는 작은 스크립트
+ * 배포하지 않는다. 테스트 서버(`pnpm dev:test`)로 테스트 브라우저에만 설치한다.
  */
 const VARIANTS = {
-  a: { name: 'ArcaCommandTest', title: '아카커맨드 시험', port: 3230, file: 'ArcaCommandTest' },
-  b: { name: 'ArcaCommandTestB', title: '아카커맨드 시험 B', port: 3231, file: 'ArcaCommandTestB' },
+  a: { name: 'ArcaCommandTest', title: '아카커맨드 테스트', port: 3230, file: 'ArcaCommandTest' },
+  b: { name: 'ArcaCommandTestB', title: '아카커맨드 테스트 B', port: 3231, file: 'ArcaCommandTestB' },
 };
 
 /**
@@ -40,7 +40,7 @@ export function testClientConfig(variant) {
     const debug = command === 'serve' || mode === 'debug';
     return {
       server: { port: v.port },
-      // 두 판이 같은 폴더에서 함께 뜨므로 의존성 캐시를 판마다 나눈다 (시험 서버는 AHA_VITE_CACHE_DIR로 따로)
+      // 두 판이 같은 폴더에서 함께 뜨므로 의존성 캐시를 판마다 나눈다 (테스트 서버는 AHA_VITE_CACHE_DIR로 따로)
       cacheDir: `${process.env.AHA_VITE_CACHE_DIR || 'node_modules/.vite'}-${variant}`,
       build: {
         target: ['chrome117', 'firefox130'],
@@ -62,7 +62,7 @@ export function testClientConfig(variant) {
             author: 'LeKAKiD',
             license: 'MIT',
             version: pkg.version,
-            description: `${v.title}: 아카커맨드의 기능을 시험하는 클라이언트 스크립트 (배포하지 않음)`,
+            description: `${v.title}: 아카커맨드의 기능을 테스트하는 클라이언트 스크립트 (배포하지 않음)`,
             match: ['https://arca.live/b/*'],
             'run-at': 'document-idle',
             grant: [],

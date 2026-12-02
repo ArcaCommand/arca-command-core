@@ -12,15 +12,15 @@ import { client } from './client.js';
 const controller = new AbortController();
 
 /**
- * 시험 클라이언트: 아카커맨드에 이어지는 스크립트가 쓰는 뼈대(기능 목록·설정 탭·메뉴·안내 띠)를 그대로 갖고,
- * 기능(features/)으로 arca-command-client의 기능을 모두 써 본다. 시험 도구(tools/browser/split-check.mjs)가 이것으로 아카커맨드를 시험한다.
+ * 테스트 클라이언트: 아카커맨드에 이어지는 스크립트가 쓰는 구조(기능 목록·설정 탭·메뉴·안내 배너)를 그대로 갖고,
+ * 기능(features/)으로 arca-command-client의 기능을 모두 써 본다. 테스트 도구(tools/browser/split-check.mjs)가 이것으로 아카커맨드를 테스트한다.
  * 아카커맨드와 이어지면 켜진 기능을 실행한다. 아카커맨드가 없으면 client.ready가 끝나지 않아 아무것도 실행하지 않는다.
  * @param {AbortSignal} signal
  */
 async function main(signal) {
   // Tampermonkey 메뉴: 이어지면 `설정`(이 스크립트의 탭), 아카커맨드가 없거나 버전이 맞지 않으면 안내
   setupClientMenu(client, { register: GM_registerMenuCommand, unregister: GM_unregisterMenuCommand, signal });
-  // 화면 아래 안내 띠: 아카커맨드가 없거나 버전이 맞지 않으면 (다시 보지 않기는 이 스크립트의 저장소에)
+  // 화면 아래 안내 배너: 아카커맨드가 없거나 버전이 맞지 않으면 (다시 보지 않기는 이 스크립트의 저장소에)
   const notice = createStore('arca-command-notice');
   setupClientNotice(client, { never: { get: () => notice.get('never', false), set: (v) => notice.set('never', v) }, signal });
   await client.ready;

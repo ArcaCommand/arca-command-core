@@ -1,8 +1,8 @@
-// 시험 브라우저를 닫는다 (턴이 끝날 때, 사용자가 거들 일이 없으면)
+// 테스트 브라우저를 닫는다 (턴이 끝날 때, 사용자가 거들 일이 없으면)
 //   node tools/browser/stop.mjs [--chrome | --firefox]   기본은 둘 다
-//   --force: 다른 작업 폴더(세션)가 잠금을 잡고 있어도 닫는다
+//   --force: 다른 작업 폴더(세션)가 락을 잡고 있어도 닫는다
 // 꺼져 있는 브라우저는 건너뛴다. 사용자의 평소 브라우저는 건드리지 않는다 (전용 프로필·디버그 포트만).
-// 다른 작업 폴더가 잠금(lock.mjs)을 잡고 있는 브라우저는 그 세션이 쓰는 중이므로 닫지 않는다.
+// 다른 작업 폴더가 락(lock.mjs)을 잡고 있는 브라우저는 그 세션이 쓰는 중이므로 닫지 않는다.
 import * as chrome from './chrome.mjs';
 import * as firefox from './firefox.mjs';
 import { afterStop, mayStop } from './lock.mjs';

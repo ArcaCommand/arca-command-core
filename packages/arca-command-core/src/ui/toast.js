@@ -31,7 +31,7 @@ const CSS = `
 let current = null;
 
 /**
- * 화면 아래에 잠깐 알림을 띄운다. 입력 요소가 없어 키 이벤트를 막지 않는다.
+ * 화면 아래에 잠깐 토스트를 띄운다. 입력 요소가 없어 키 이벤트를 막지 않는다.
  * 이미 떠 있으면 글자만 바꾸고 시간을 다시 잰다.
  * @param {string} text
  * @param {number} [ms] 보일 시간. 0이면 다음 showToast·removeToast까지 그대로 둔다 (진행 상황 등)
@@ -58,7 +58,7 @@ export function showToast(text, ms = SHOW_MS) {
   }, ms);
 }
 
-/** 띄운 알림을 지운다 (기능 정리용) */
+/** 띄운 토스트를 지운다 (기능 정리용) */
 export function removeToast() {
   if (!current) return;
   clearTimeout(current.timer);

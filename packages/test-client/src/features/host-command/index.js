@@ -11,14 +11,14 @@ const ACTIONS = [
 ];
 
 /**
- * /thost: 명령어 입력창에서만 쓰는 명령어로, 아카커맨드의 기능을 부른다.
+ * /thost: 명령어 팔레트에서만 쓰는 명령어로, 아카커맨드의 기능을 호출한다.
  * 알림(toast, ms 0이면 계속)·알림 지우기(removeToast)·설정 화면 열기(openSettings: 이 스크립트의 탭)·상태(status·page·isDark·supports)
  * @type {import('../index.js').Feature}
  */
 export default {
   id: 'host-command',
   name: '/thost 아카커맨드 기능',
-  description: '알림·설정 화면 열기·연결 상태 등 아카커맨드의 기능을 명령어 입력창에서 시험한다.',
+  description: '알림·설정 화면 열기·연결 상태 등 아카커맨드의 기능을 명령어 팔레트에서 테스트한다.',
   pages: ['list', 'article', 'write', 'edit', 'other'],
   places: ['palette'],
   defaultEnabled: true,
@@ -27,7 +27,7 @@ export default {
       {
         name: 'thost',
         places: ['palette'],
-        description: '아카커맨드 기능 부르기 (시험)',
+        description: '아카커맨드 기능 호출 (테스트)',
         glyph: '🛠️',
         args: { label: '할 일', type: '알림 | 설정 | 상태' },
         suggest({ args }) {

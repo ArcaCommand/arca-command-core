@@ -31,7 +31,7 @@ const sameUrl = (a, b) => {
 };
 
 await mod.withBrowser(async (browser) => {
-  // 주소를 주지 않았으면 새 탭에서 시험할 채널을 찾는다 (그 탭을 그대로 쓴다)
+  // 주소를 주지 않았으면 새 탭에서 테스트할 채널을 찾는다 (그 탭을 그대로 쓴다)
   const finder = givenUrl ? null : await openPage(browser);
   const url = givenUrl ?? (await findTestChannel(/** @type {import('puppeteer-core').Page} */ (finder)));
   const existing = finder ? null : (await browser.pages()).find((p) => sameUrl(p.url(), url));
@@ -69,7 +69,7 @@ await mod.withBrowser(async (browser) => {
     else otherErrors++;
   });
   try {
-    // 열린 탭은 새로 고쳐야 처음 불러올 때의 로그부터 받을 수 있다
+    // 열린 탭은 새로 고쳐야 처음 호출해올 때의 로그부터 받을 수 있다
     if (existing) console.log('열린 탭을 새로 고침');
     const load = existing ? page.reload({ waitUntil: 'domcontentloaded' }) : page.goto(url, { waitUntil: 'domcontentloaded' });
     await load.catch((e) => console.log(existing ? 'reload' : 'goto', e.message));

@@ -5,14 +5,14 @@ import { LIBRARY_SERVICE } from './protocol.js';
 export const ARCA_COMMAND_INSTALL_URL = 'https://github.com/ArcaCommand/arca-command-core/releases/latest/download/ArcaCommand.user.js';
 
 /**
- * 아카커맨드가 없거나 규약 버전이 맞지 않을 때 화면 아래에 띄우는 안내 띠.
+ * 아카커맨드가 없거나 프로토콜 버전이 맞지 않을 때 화면 아래에 띄우는 안내 배너.
  * Tampermonkey 메뉴(menu.js)는 열어 봐야 보이므로, 왜 아무것도 동작하지 않는지 페이지에서 바로 알린다.
  *
- * - 클라이언트 스크립트가 여럿이어도 띠는 하나다: 먼저 띄운 스크립트가 그리고(주인), 다른 스크립트는 띠의 속성에 자기 줄을 더한다.
+ * - 클라이언트 스크립트가 여럿이어도 배너는 하나다: 먼저 띄운 스크립트가 그리고(주인), 다른 스크립트는 배너의 속성에 자기 줄을 더한다.
  *   페이지 DOM은 스크립트끼리 함께 보므로 속성으로 주고받는다 (data-entries: { 스크립트 이름: { kind, update } } JSON).
  * - [다시 보지 않기]·닫기는 window 이벤트(NOTICE_EVENT)로 모든 스크립트에 알린다. 다시 보지 않기는 스크립트마다 자기 저장소에 남긴다.
  * - 아카커맨드가 없으면 사이트 테마를 알 수 없어(client.isDark()) 어느 테마에서나 눈에 띄게 늘 어두운 테마(THEME_CSS의 data-theme="dark" 값)로 그린다.
- * - 아카커맨드와 이어지면(늦게 떠도) 자기 줄을 빼고, 줄이 없으면 띠를 지운다. 다시 보지 않기도 푼다.
+ * - 아카커맨드와 이어지면(늦게 떠도) 자기 줄을 빼고, 줄이 없으면 배너를 지운다. 다시 보지 않기도 푼다.
  * 이 패키지는 GM API를 쓰지 않으므로 저장은 스크립트가 never로 넘긴다.
  *
  * @param {ReturnType<typeof import('./index.js').createClient>} client
@@ -83,9 +83,9 @@ export function setupClientNotice(client, { never, signal, waitMs = 2000, instal
   );
 }
 
-/** 띠의 버튼을 누르면 보내는 window 이벤트. detail: JSON { t: 'never' | 'close' } */
+/** 배너의 버튼을 누르면 보내는 window 이벤트. detail: JSON { t: 'never' | 'close' } */
 export const NOTICE_EVENT = 'arca-command:notice';
-/** 띠 호스트에 다는 속성 (스크립트 사이에 함께 본다) */
+/** 배너 호스트에 다는 속성 (스크립트 사이에 함께 본다) */
 const HOST_ATTR = 'data-arca-command-notice';
 
 /** @returns {HTMLElement | null} */
@@ -102,7 +102,7 @@ function readEntries(host) {
 }
 
 /**
- * 띠에 이 스크립트의 줄을 넣거나(entry) 뺀다(null). 띠가 없으면 이 스크립트가 주인이 되어 만든다
+ * 배너에 이 스크립트의 줄을 넣거나(entry) 뺀다(null). 배너가 없으면 이 스크립트가 주인이 되어 만든다
  * @param {string} name @param {{ kind: string, update?: string } | null} entry @param {string} [installUrl]
  */
 function setEntry(name, entry, installUrl) {
@@ -118,7 +118,7 @@ function setEntry(name, entry, installUrl) {
   else host.setAttribute('data-entries', JSON.stringify(entries));
 }
 
-/** 띠를 만든다. 속성이 바뀌면(다른 스크립트가 줄을 더하면) 다시 그린다 @param {string} [installUrl] */
+/** 배너를 만든다. 속성이 바뀌면(다른 스크립트가 줄을 더하면) 리렌더한다 @param {string} [installUrl] */
 function createHost(installUrl) {
   const host = document.createElement('div');
   host.setAttribute(HOST_ATTR, '');

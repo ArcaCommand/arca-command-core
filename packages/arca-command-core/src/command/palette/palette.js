@@ -9,7 +9,7 @@ import { FLAG_LINE_CSS, createFlagLine, renderFlagLine } from '../ui/flag-line.j
 import { drawPicture } from '../ui/picture.js';
 
 /**
- * 화면 중앙의 명령어 입력창. Shadow DOM 안에 그려 사이트 CSS·단축키의 영향을 받지 않게 한다.
+ * 화면 중앙의 명령어 팔레트. Shadow DOM 안에 그려 사이트 CSS·단축키의 영향을 받지 않게 한다.
  *
  * `/`로 시작하는 글자를 받아 이름이 맞는 명령어를 아래에 보인다. ↑↓로 고르고 Enter로 실행,
  * Tab은 고른 명령어 이름을 채운다. Esc·바깥 클릭·`/`를 지우면 닫힌다.
@@ -21,8 +21,8 @@ import { drawPicture } from '../ui/picture.js';
  *
  * 플래그(commands/command-line.js)가 있는 명령어는 이름 뒤에 `-`를 치면 목록이 그 플래그로 바뀐다(플래그 모드).
  * ↑↓로 고르고 Tab·Enter로 그 글자를 채운다. 플래그를 잘못 쓰면 실행하지 않는다.
- * 옵션은 목록과 상태줄 사이의 옵션 줄(ui/flag-line.js)에 칩으로 보인다: 이름을 고르는 중이면 강조한 명령어의 옵션,
- * 이름 뒤에서는 쓴 옵션(✓)·값을 기다리는 옵션·없는 옵션과 그 사유. 칩에는 글자만 쓰고 설명은 `-`를 친 뒤의 목록이 보인다.
+ * 옵션은 목록과 상태 표시줄 사이의 옵션 바(ui/flag-line.js)에 칩으로 보인다: 이름을 고르는 중이면 강조한 명령어의 옵션,
+ * 이름 뒤에서는 쓴 옵션(✓)·값을 기다리는 옵션·없는 옵션과 그 힌트. 칩에는 글자만 쓰고 설명은 `-`를 친 뒤의 목록이 보인다.
  */
 export class Palette {
   /** @param {(error: unknown, command: import('../registry.js').CommandDef) => void} onError */
@@ -35,7 +35,7 @@ export class Palette {
     this.suggesting = null;
     /** 후보 모드에서 목록에 보이는 후보 @type {import('../registry.js').Candidate[]} */
     this.suggestions = [];
-    /** 마지막으로 부른 suggest의 순번 */
+    /** 마지막으로 호출한 suggest의 순번 */
     this.suggestSeq = 0;
     /** 후보 대신 보일 안내 (suggest가 { hint }를 돌려줬을 때) */
     this.hint = '';
@@ -52,7 +52,7 @@ export class Palette {
     /** 마지막으로 그린 입력값. 바뀌면 강조를 첫 줄로 돌린다 */
     this.lastText = '';
     this.active = 0;
-    /** 입력창을 열기 전에 포커스가 있던 요소. Esc로 닫으면 돌려준다 @type {Element | null} */
+    /** 팔레트를 열기 전에 포커스가 있던 요소. Esc로 닫으면 돌려준다 @type {Element | null} */
     this.returnFocus = null;
 
     this.host = createHost('command-palette');
@@ -67,7 +67,7 @@ export class Palette {
     this.input = root.querySelector('.input');
     this.list = root.querySelector('.list');
     this.status = root.querySelector('.status');
-    /** 옵션 줄 (ui/flag-line.js). 목록과 상태줄 사이 */
+    /** 옵션 바 (ui/flag-line.js). 목록과 상태 표시줄 사이 */
     this.flagLine = createFlagLine();
     this.status.before(this.flagLine);
     this.panel.hidden = true;
@@ -91,8 +91,8 @@ export class Palette {
       if (!this.input.value.startsWith('/')) this.close(true);
       else this.render();
     });
-    // 입력창의 키 입력이 사이트·다른 확장의 단축키로 새지 않게 window에서 먼저 받는다.
-    // 그래서 입력창의 keydown도 입력창이 아니라 여기서 처리한다 (platform/dom.js 설명 참고)
+    // 팔레트의 키 입력이 사이트·다른 확장의 단축키로 새지 않게 window에서 먼저 받는다.
+    // 그래서 팔레트의 keydown도 입력 요소가 아니라 여기서 처리한다 (platform/dom.js 설명 참고)
     this.releaseKeys = stopKeyLeaks(this.host, (e) => {
       if (e.composedPath()[0] === this.input && !e.ctrlKey && !e.altKey && !e.metaKey) keys.onKeyDown(e);
     });
@@ -102,7 +102,7 @@ export class Palette {
     };
   }
 
-  /** @param {string} [text] 입력창의 처음 글자 */
+  /** @param {string} [text] 팔레트의 처음 글자 */
   open(text = '/') {
     if (!this.host.isConnected) document.body.append(this.host);
     applyHostTheme(this.host);
@@ -192,7 +192,7 @@ export class Palette {
     this.list.replaceChildren(...rows);
     rows[this.active]?.scrollIntoView({ block: 'nearest' });
 
-    // 옵션 줄: 이름 뒤에서는 쓴 옵션, 이름을 고르는 중이면 강조한 명령어의 옵션
+    // 옵션 바: 이름 뒤에서는 쓴 옵션, 이름을 고르는 중이면 강조한 명령어의 옵션
     const lineTarget = this.parsed ? this.matches[0] : this.matches[this.active];
     // 인자는 아직 치기 전(이름을 고르는 중, 옵션을 고르는 중)에만 보인다
     const showArgs = !this.parsed || !!this.flagList;
@@ -206,7 +206,7 @@ export class Palette {
     if (!all.length) msg = '이 화면에서 쓸 수 있는 명령어가 없습니다';
     else if (this.detailOf) msg = `${this.detailOf.parent.label}: ↑↓·Tab 고르기 · Enter 실행 · Esc 뒤로`;
     else if (waiting && !count) msg = `${this.flagToken ? '공백 뒤 ' : ''}${waiting.value} 치기 · Esc 닫기`;
-    // 잘못 쓴 사유는 옵션 줄에 있다
+    // 잘못 쓴 힌트는 옵션 바에 있다
     else if (this.parsed?.error) msg = this.flagList?.length ? 'Backspace로 지우기 · Tab 다른 옵션 채우기 · Esc 닫기' : 'Backspace로 지우기 · Esc 닫기';
     else if (this.flagList) msg = count ? '↑↓ 고르기 · Tab·Enter 옵션 채우기 · Esc 닫기' : `이어서 치기 · ${moreText(this.flagTarget)}`;
     else if (this.suggesting) msg = count ? '↑↓·Tab 고르기 · Enter 실행 · Esc 닫기' : this.hint || `'${this.parsed.args}'에 맞는 후보가 없습니다`;
@@ -268,7 +268,7 @@ export class Palette {
         if (this.flagList) this.fillFlag(this.active);
         else if (this.suggesting) move(shift ? -1 : 1);
         else if (this.matches[this.active]) this.fillName(this.matches[this.active]);
-        return true; // 넘기면 브라우저가 포커스를 입력창 밖으로 옮긴다
+        return true; // 넘기면 브라우저가 포커스를 팔레트 밖으로 옮긴다
       case 'ArrowUp':
       case 'ArrowDown':
         move(key === 'ArrowDown' ? 1 : -1);
@@ -279,8 +279,8 @@ export class Palette {
   }
 
   /**
-   * 후보 모드면 명령어의 suggest를 부른다. Promise면(다른 스크립트의 명령어) 받는 동안 같은 명령어의 앞 후보를 두고,
-   * 받으면 다시 그린다. 그 사이 더 새로 부른 것이 있으면 버린다
+   * 후보 모드면 명령어의 suggest를 호출한다. Promise면(다른 스크립트의 명령어) 받는 동안 같은 명령어의 앞 후보를 두고,
+   * 받으면 리렌더한다. 그 사이 더 새로 호출한 것이 있으면 버린다
    * @param {import('../registry.js').CommandDef | null} before 앞서 후보를 보이던 명령어
    */
   requestSuggestions(before) {
@@ -311,14 +311,14 @@ export class Palette {
       .catch((e) => this.onError(e, c));
   }
 
-  /** 목록의 i번째 명령어(후보 모드면 i번째 후보로 명령어)를 실행한다. 입력창을 먼저 닫는다 */
+  /** 목록의 i번째 명령어(후보 모드면 i번째 후보로 명령어)를 실행한다. 팔레트를 먼저 닫는다 */
   run(i) {
     // 플래그 모드의 Enter는 플래그를 채운다. 인자가 없는 명령어는 플래그를 끝까지 쳤으면(`/foo -g`) 바로 실행한다
     if (this.flagList && (this.flagToken === '-' || takesArgs(this.flagTarget))) {
       this.fillFlag(i);
       return;
     }
-    // 플래그를 잘못 썼으면 실행하지 않는다 (사유는 상태줄에 있다)
+    // 플래그를 잘못 썼으면 실행하지 않는다 (힌트는 상태 표시줄에 있다)
     if (this.parsed?.error) return;
     const line = parseCommandLine(this.input.value);
     // 플래그 모드에서 넘어왔으면 i는 플래그 순서이므로 그 명령어를 쓴다
@@ -357,12 +357,12 @@ export class Palette {
 }
 
 /**
- * 옵션을 다 쓴 뒤 상태줄에 보일 이어 칠 것. 받는 것(검색어 [이름 | 기수 | 별명])은 옵션 줄에 있으므로 다시 쓰지 않는다
+ * 옵션을 다 쓴 뒤 상태 표시줄에 보일 이어 칠 것. 받는 것(검색어 [이름 | 기수 | 별명])은 옵션 바에 있으므로 다시 쓰지 않는다
  * @param {import('../registry.js').CommandDef | null} c
  */
 const moreText = (c) => (c?.args ? `공백 뒤 ${c.args.label} 입력` : 'Enter 실행');
 
-/** 이름 뒤에 인자를 받는 명령어인지 (후보·받는 것이 있으면). usage는 입력 칸에서만 보인다 @param {import('../registry.js').CommandDef} c */
+/** 이름 뒤에 인자를 받는 명령어인지 (후보·받는 것이 있으면). usage는 입력 필드에서만 보인다 @param {import('../registry.js').CommandDef} c */
 const takesArgs = (c) => !!(c.suggest || c.args);
 
 /** 목록의 한 줄 @param {string} nameText @param {string} descText @param {string} extraClass */
@@ -373,7 +373,7 @@ function makeRow(nameText, descText, extraClass, glyphEl) {
   const name = document.createElement('span');
   name.className = 'name';
   name.textContent = nameText;
-  // 프로필 사진 등 그림 요소는 이름 앞에 둔다
+  // 프로필 사진 등 이미지 요소는 이름 앞에 둔다
   if (glyphEl) name.prepend(glyphEl, ' ');
   const desc = document.createElement('span');
   desc.className = 'desc';

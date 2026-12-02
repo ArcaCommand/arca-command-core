@@ -8,8 +8,8 @@ const BUILD_VERSION = pkg.version;
 
 /**
  * 개발 서버: `$`(GM API) 모듈을 브라우저가 오래 캐시하지 않게 한다.
- * 이 모듈에는 GM API를 넘겨받을 창 키(머리글 해시)가 박혀 있는데, Vite는 의존성 모듈을 `?v=` + immutable로 내보내므로
- * 머리글이 바뀌어 키가 바뀌어도 브라우저가 옛 키의 모듈을 계속 써서 GM_* 가 undefined가 된다.
+ * 이 모듈에는 GM API를 넘겨받을 창 키(헤더 해시)가 박혀 있는데, Vite는 의존성 모듈을 `?v=` + immutable로 내보내므로
+ * 헤더가 바뀌어 키가 바뀌어도 브라우저가 옛 키의 모듈을 계속 써서 GM_* 가 undefined가 된다.
  * no-cache로 바꾸면 매번 ETag로 확인해 내용이 바뀌었을 때만 새로 받는다.
  * @returns {import('vite').Plugin}
  */
@@ -36,7 +36,7 @@ export default defineConfig(({ command, mode }) => {
     server: {
       port: 3200,
     },
-    // 자동화 시험용 서버(tools/dev-test.mjs)는 의존성 캐시를 따로 둔다.
+    // 자동화 테스트용 서버(tools/dev-test.mjs)는 의존성 캐시를 따로 둔다.
     // 같은 캐시를 쓰면 포트만 달라도 설정이 바뀐 것으로 보고 사용자 서버(3200)의 캐시까지 다시 만든다
     cacheDir: process.env.AHA_VITE_CACHE_DIR || 'node_modules/.vite',
     build: {
@@ -53,12 +53,12 @@ export default defineConfig(({ command, mode }) => {
       noCacheMonkeyClient(),
       monkey({
         entry: 'src/main.js',
-        // 개발 서버를 켜도 기본 브라우저에 설치 창을 띄우지 않는다. 설치는 `pnpm browser:install`로 시험 브라우저에만 한다
+        // 개발 서버를 켜도 기본 브라우저에 설치 창을 띄우지 않는다. 설치는 `pnpm browser:install`로 테스트 브라우저에만 한다
         server: { open: false },
         userscript: userscriptMeta({ version: BUILD_VERSION, debug }),
         build: {
           fileName: debug ? 'ArcaCommand.debug.user.js' : 'ArcaCommand.user.js',
-          // 배포 빌드는 머리글만 담은 ArcaCommand.meta.js도 만든다 (@updateURL. Tampermonkey가 업데이트 확인 때 이것만 받는다)
+          // 배포 빌드는 헤더만 담은 ArcaCommand.meta.js도 만든다 (@updateURL. Tampermonkey가 업데이트 확인 때 이것만 받는다)
           metaFileName: !debug,
           // 코드에서 쓴 GM_* API를 찾아 @grant에 자동으로 넣는다
           autoGrant: true,

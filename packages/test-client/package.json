@@ -1,7 +1,7 @@
 {
   "name": "arca-command-test",
   "version": "0.1.0",
-  "description": "아카커맨드 시험용 클라이언트 스크립트 (배포하지 않는다)",
+  "description": "아카커맨드 테스트용 클라이언트 스크립트 (배포하지 않는다)",
   "author": "LeKAKiD",
   "license": "MIT",
   "private": true,

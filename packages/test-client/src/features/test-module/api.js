@@ -1,5 +1,5 @@
 /**
- * 시험 모듈의 공개 입구. 시험 명령어가 함께 쓰는 과일 데이터와 그림을 준다 (의존 모듈 `requires`를 시험한다).
+ * 테스트 모듈의 공개 입구. 테스트 명령어가 함께 쓰는 과일 데이터와 이미지를 준다 (의존 모듈 `requires`를 테스트한다).
  */
 
 /** @typedef {{ id: string, ko: string, glyph: string, group: string, color: string }} Fruit */
@@ -38,7 +38,7 @@ export function searchFruits(query) {
 }
 
 /**
- * 글자를 넣은 동그란 그림 (PNG). 후보 그림(picture)·그림 올리기 시험에 쓴다
+ * 글자를 넣은 동그란 이미지 (PNG). 후보 이미지(picture)·이미지 업로드 테스트에 쓴다
  * @param {string} color @param {string} text @param {number} [size]
  * @returns {Promise<Blob>}
  */
@@ -57,7 +57,7 @@ export function drawBadge(color, text, size = 96) {
   return canvas.convertToBlob({ type: 'image/png' });
 }
 
-/** 후보의 picture 키(`fruit:<id>`)로 그림을 준다. 모르는 키면 null @param {string} key */
+/** 후보의 picture 키(`fruit:<id>`)로 이미지를 준다. 모르는 키면 null @param {string} key */
 export async function fruitPicture(key) {
   const f = fruitById(key.replace(/^fruit:/, ''));
   return f ? drawBadge(f.color, f.id[0].toUpperCase()) : null;

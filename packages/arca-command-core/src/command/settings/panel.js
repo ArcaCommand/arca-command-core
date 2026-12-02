@@ -56,7 +56,7 @@ function statusText(r) {
  * - 라이브러리 보기: 왼쪽에 `없는 라이브러리`·라이브러리 스크립트·라이브러리를 주고받는 명령어 스크립트, 오른쪽에 제공하는 것·필요한 것·(라이브러리 스크립트의) 설정.
  * - 정보 보기: 왼쪽에 엔진 자신과 이어진 스크립트, 오른쪽에 버전·메시지 프로토콜 버전·호환성(엔진 자신은 새 버전 확인·바로 가기도). 아래 줄에 `버전 정보 복사`.
  *   메시지 프로토콜 버전이 달라 이어지지 않은 스크립트는 `⚠ 호환성`으로 보이고, 보기 전환의 `정보`에도 ⚠가 붙는다.
- * 값은 스크립트의 read로 읽고, 바꾸면 스크립트의 setEnabled·setOption·reset을 부른 뒤 다시 그린다(저장과 적용은 스크립트가 한다).
+ * 값은 스크립트의 read로 읽고, 바꾸면 스크립트의 setEnabled·setOption·reset을 호출한 뒤 리렌더한다(저장과 적용은 스크립트가 한다).
  * Esc·바깥 클릭·닫기 버튼으로 닫는다(드롭다운이 열려 있으면 드롭다운부터). 보기 전환은 ←→, 왼쪽 목록은 ↑↓로 옮겨 다닌다.
  * 스크립트 드롭다운: ↓↑·Enter·Space로 열고, 열린 동안 ↑↓·Tab으로 옮기며(끝에서 반대쪽 끝으로) Enter·Space·숫자 1~9로 고르고 Esc·바깥 클릭으로 닫는다.
  *
@@ -66,7 +66,7 @@ function statusText(r) {
  */
 export class SettingsPanel {
   /**
-   * @param {Script[]} scripts 등록된 스크립트 (등록부의 배열 그대로. 그릴 때마다 본다)
+   * @param {Script[]} scripts 등록된 스크립트 (레지스트리의 배열 그대로. 그릴 때마다 본다)
    * @param {() => import('./index.js').Connection[]} connections 정보 보기의 스크립트 (그릴 때마다 묻는다)
    */
   constructor(scripts, connections) {
@@ -223,7 +223,7 @@ export class SettingsPanel {
     if (el instanceof HTMLElement && el !== document.body && el.isConnected) el.focus({ preventScroll: true });
   }
 
-  /** 등록한 스크립트가 바뀌었을 때 (열려 있으면 다시 그린다) */
+  /** 등록한 스크립트가 바뀌었을 때 (열려 있으면 리렌더한다) */
   refresh() {
     if (this.isOpen) this.render();
   }
@@ -437,7 +437,7 @@ export class SettingsPanel {
   }
 
   /**
-   * 스크립트에 값을 바꿔 달라고 한 뒤 다시 그린다. 스크립트가 Promise를 돌려주면 끝난 뒤에
+   * 스크립트에 값을 바꿔 달라고 한 뒤 리렌더한다. 스크립트가 Promise를 돌려주면 끝난 뒤에
    * @param {void | Promise<unknown>} result
    */
   after(result) {
@@ -448,7 +448,7 @@ export class SettingsPanel {
     }
   }
 
-  /** 항목 하나(또는 `공통 설정`의 묶음 모두)를 기본값으로 @param {string} id */
+  /** 항목 하나(또는 `공통 설정`의 섹션 모두)를 기본값으로 @param {string} id */
   resetOne(id) {
     const script = this.active;
     if (!script) return;
@@ -461,7 +461,7 @@ export class SettingsPanel {
   }
 
   /**
-   * 동작 버튼(항목·공통 설정 묶음의 actions)을 누르면 실행하고 결과를 아래 안내에 보인다. 실행 중에는 버튼을 막는다
+   * 동작 버튼(항목·공통 설정 섹션의 actions)을 누르면 실행하고 결과를 아래 안내에 보인다. 실행 중에는 버튼을 막는다
    * @param {HTMLButtonElement} button
    */
   async runAction(button) {
@@ -482,7 +482,7 @@ export class SettingsPanel {
       this.note.textContent = `${action.label}: 실패했습니다 (${(e && e.message) || e})`;
     } finally {
       this.busy.delete(busyKey);
-      // 그사이 다시 그렸으면 새 버튼을 푼다
+      // 그사이 리렌더했으면 새 버튼을 푼다
       const current = /** @type {HTMLButtonElement | null} */ (
         this.root.querySelector(`button.action[data-owner="${owner}"][data-action="${action.key}"]`)
       );
@@ -513,7 +513,7 @@ export class SettingsPanel {
       e.preventDefault();
       this.setView(next);
     } else if (this.nav.contains(target) && !target.closest('.nav-warn')) {
-      // 구분선·묶음 제목은 건너뛴다 (순서에는 항목만 있다)
+      // 구분선·그룹 제목은 건너뛴다 (순서에는 항목만 있다)
       if (this.view === 'command') {
         if (!this.script) return;
         const next = cycle(listOrder(this.script), this.selectedId, e.key, 'ArrowDown', 'ArrowUp');
@@ -545,7 +545,7 @@ export class SettingsPanel {
     }
   }
 
-  /** 지금 저장된 값으로 다시 그린다. 포커스는 같은 자리에 둔다 */
+  /** 지금 저장된 값으로 리렌더한다. 포커스는 같은 자리에 둔다 */
   render() {
     const commands = this.commandScripts;
     const views = this.views;
@@ -862,7 +862,7 @@ export class SettingsPanel {
     ];
   }
 
-  /** 공통 설정의 묶음들: 제목·설명과, 세부 설정·동작을 한 상자에 @param {Script} script @returns {HTMLElement[]} */
+  /** 공통 설정의 섹션들: 제목·설명과, 세부 설정·동작을 한 상자에 @param {Script} script @returns {HTMLElement[]} */
   renderSections(script) {
     const out = [];
     for (const s of script.common ?? []) {
@@ -1007,7 +1007,7 @@ export class SettingsPanel {
     return chip;
   }
 
-  /** 동작 한 줄 @param {string} owner 항목·묶음 id @param {import('./index.js').SettingAction} a */
+  /** 동작 한 줄 @param {string} owner 항목·섹션 id @param {import('./index.js').SettingAction} a */
   renderAction(owner, a) {
     const row = el('div', 'action-row');
     const button = el('button', 'action', a.label);
@@ -1033,7 +1033,7 @@ export class SettingsPanel {
 
   /**
    * 세부 설정 한 줄
-   * @param {string} owner 항목·묶음 id @param {import('./index.js').SettingOption} opt @param {any} value @param {boolean} enabled
+   * @param {string} owner 항목·섹션 id @param {import('./index.js').SettingOption} opt @param {any} value @param {boolean} enabled
    */
   renderOption(owner, opt, value, enabled) {
     const row = el('div', 'option');

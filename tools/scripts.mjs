@@ -1,8 +1,8 @@
-// 시험 도구가 다루는 유저스크립트 목록. 저장소마다 이 파일만 다르고 tools/의 나머지는 같다.
+// 테스트 도구가 다루는 유저스크립트 목록. 저장소마다 이 파일만 다르고 tools/의 나머지는 같다.
 //
-// - OWN: 이 저장소의 스크립트. 아카커맨드와 시험 클라이언트 두 판(packages/test-client: A는 모든 기능, B는 여러 스크립트 시험).
+// - OWN: 이 저장소의 스크립트. 아카커맨드와 테스트 클라이언트 두 판(packages/test-client: A는 모든 기능, B는 여러 스크립트 테스트).
 //   dir은 저장소 루트 기준 패키지 폴더(vite.config.js가 있는 곳), config는 그 폴더의 vite 설정 파일(없으면 vite.config.js)
-// - 다른 저장소의 스크립트도 함께 시험하려면 커밋하지 않는 tools/siblings.local.json에 적는다 (상대 경로는 저장소 루트 기준):
+// - 다른 저장소의 스크립트도 함께 테스트하려면 커밋하지 않는 tools/siblings.local.json에 적는다 (상대 경로는 저장소 루트 기준):
 //     { "<스크립트 id>": { "dir": "<패키지 폴더>", "name": "<이름>", "log": "[<로그 접두어>]" } }
 //   폴더가 없으면 띄우지도 설치하지도 않는다.
 //
@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SIBLINGS_FILE = path.join(REPO_ROOT, 'tools', 'siblings.local.json');
 
-/** 사용자가 띄우는 `pnpm dev` 서버 포트 (이 저장소와 아카커맨드를 쓰는 다른 저장소). 시험에 쓰지 않는다 */
+/** 사용자가 띄우는 `pnpm dev` 서버 포트 (이 저장소와 아카커맨드를 쓰는 다른 저장소). 테스트에 쓰지 않는다 */
 export const USER_PORTS = [3200, 3210, 3220, 3230, 3231];
 
 /** @typedef {{ id: string, name: string, log: string, dir: string, config?: string, sibling?: boolean }} ScriptInfo */
@@ -23,8 +23,8 @@ export const USER_PORTS = [3200, 3210, 3220, 3230, 3231];
 /** @type {ScriptInfo[]} */
 const OWN = [
   { id: 'arca-command', name: '아카커맨드', log: '[ArcaCommand]', dir: 'packages/arca-command-core' },
-  { id: 'arca-command-test', name: '아카커맨드 시험', log: '[ArcaCommandTest]', dir: 'packages/test-client' },
-  { id: 'arca-command-test-b', name: '아카커맨드 시험 B', log: '[ArcaCommandTestB]', dir: 'packages/test-client', config: 'vite.config.b.js' },
+  { id: 'arca-command-test', name: '아카커맨드 테스트', log: '[ArcaCommandTest]', dir: 'packages/test-client' },
+  { id: 'arca-command-test-b', name: '아카커맨드 테스트 B', log: '[ArcaCommandTestB]', dir: 'packages/test-client', config: 'vite.config.b.js' },
 ];
 
 /** @returns {ScriptInfo[]} siblings.local.json에 적은 다른 저장소의 스크립트 (폴더가 있는지는 보지 않는다) */

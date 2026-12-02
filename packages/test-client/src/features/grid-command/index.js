@@ -14,24 +14,24 @@ const candidate = (fruit, hit) => ({
   label: fruitLabel(fruit),
   hit,
   glyph: fruit.glyph,
-  // 그림은 정의의 picture(key)가 준다 (받기 전에는 glyph)
+  // 이미지는 정의의 picture(key)가 준다 (받기 전에는 glyph)
   picture: `fruit:${fruit.id}`,
   value: fruit.id,
   options: VARIETIES[/** @type {keyof typeof VARIETIES} */ (fruit.id)],
 });
 
 /**
- * /tgrid: 격자 피커를 시험한다.
- * - 인자 없이 Enter → 검색창과 격자(enter: 'grid'), 검색어가 없으면 묶음(groups), 있으면 후보
+ * /tgrid: 그리드 피커를 테스트한다.
+ * - 인자 없이 Enter → 검색창과 그리드(enter: 'grid'), 검색어가 없으면 그룹(groups), 있으면 후보
  * - 이름만으로도 되는 명령어(optionalArgs)
- * - 후보 그림(picture): 메시지로 PNG를 받아 그린다
+ * - 후보 이미지(picture): 메시지로 PNG를 받아 그린다
  * - 두 번째 단계(options): 사과를 고르면 품종을 한 번 더 고른다
  * @type {import('../index.js').Feature}
  */
 export default {
   id: 'grid-command',
-  name: '/tgrid 격자',
-  description: '격자 피커·묶음·후보 그림·두 번째 단계를 시험한다.',
+  name: '/tgrid 그리드',
+  description: '그리드 피커·그룹·후보 이미지·두 번째 단계를 테스트한다.',
   pages: ['list', 'article', 'write', 'edit', 'other'],
   places: ['body', 'comment'],
   defaultEnabled: true,
@@ -41,13 +41,13 @@ export default {
       {
         name: 'tgrid',
         places: ['body', 'comment'],
-        description: '과일 격자 (시험)',
+        description: '과일 그리드 (테스트)',
         glyph: '🔳',
-        usage: 'Enter 격자 피커',
+        usage: 'Enter 그리드 피커',
         args: { label: '검색어', type: '과일 이름' },
         optionalArgs: true,
         enter: 'grid',
-        list: { title: '과일 격자', placeholder: '과일 검색', empty: '맞는 과일이 없습니다' },
+        list: { title: '과일 그리드', placeholder: '과일 검색', empty: '맞는 과일이 없습니다' },
         suggest({ args, view }) {
           if (view === 'grid' && !args.trim()) {
             const groups = [...new Set(FRUITS.map((f) => f.group))];

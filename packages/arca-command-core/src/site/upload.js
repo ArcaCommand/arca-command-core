@@ -2,9 +2,9 @@ import { unsafeWindow } from '$';
 import { getEditor } from './editor.js';
 
 /**
- * 글쓰기 에디터(Froala)로 그림 올리기. 다른 스크립트(이미지 자르기 /cut·대화문 /d)가 아카커맨드의 upload로 부른다(host.js).
- * 에디터의 이미지 올리기(`editor.image.upload`)는 진행 상태를 함수 밖 변수 하나에 두어 한 번에 한 장만 되므로 직접 보낸다.
- * 올린 그림 주소(link)는 조회 키(expires·key)가 붙어 있고 키는 30분쯤 지나면 만료되므로, 받은 주소는 바로 본문에 넣고 따로 저장하지 않는다.
+ * 글쓰기 에디터(Froala)로 이미지 업로드. 다른 스크립트(이미지 자르기 /cut·대화문 /d)가 아카커맨드의 upload로 호출한다(host.js).
+ * 에디터의 이미지 업로드(`editor.image.upload`)는 진행 상태를 함수 밖 변수 하나에 두어 한 번에 한 장만 되므로 직접 보낸다.
+ * 올린 이미지 주소(link)는 조회 키(expires·key)가 붙어 있고 키는 30분쯤 지나면 만료되므로, 받은 주소는 바로 본문에 넣고 따로 저장하지 않는다.
  */
 
 /** 동시에 보낼 업로드 요청 수 */
@@ -13,7 +13,7 @@ const MAX_PARALLEL = 5;
 
 /**
  * 이미지 여러 장을 동시에 올리고, 끝난 순서가 아니라 files 순서대로 응답을 돌려준다.
- * 주소·필드 이름·토큰·머리글은 에디터 설정(`imageUploadURL`·`imageUploadParam`·`imageUploadParams`·`requestHeaders`)을 그대로 읽어
+ * 주소·필드 이름·토큰·헤더는 에디터 설정(`imageUploadURL`·`imageUploadParam`·`imageUploadParams`·`requestHeaders`)을 그대로 읽어
  * 에디터가 보내는 요청과 같게 만든다. 응답도 에디터처럼 `{ link, … }` JSON으로 본다.
  * 한 장이라도 실패하면 나머지 요청을 멈추고 오류를 낸다.
  *

@@ -3,9 +3,9 @@ import { httpGet } from '../../platform/http.js';
 import { createLocalCache } from '../../platform/local-cache.js';
 
 /**
- * 글자 크기(1em)를 따르는 이모지 그림(twemoji).
+ * 글자 크기(1em)를 따르는 이모지 이미지(twemoji).
  *
- * 이모지는 twemoji 그림으로 그린다. Windows 기본 글꼴(Segoe UI Emoji)은 새 이모지·조합 이모지를 못 그리기 때문이다.
+ * 이모지는 twemoji 이미지로 그린다. Windows 기본 글꼴(Segoe UI Emoji)은 새 이모지·조합 이모지를 못 그리기 때문이다.
  *
  * 사이트의 CSP(예: arca.live의 img-src 'self')가 외부 이미지를 막을 수 있으므로 <img>를 쓰지 않는다.
  * SVG를 GM_xmlhttpRequest로 받아 인라인 <svg>로 넣는다(인라인 SVG는 img-src 검사를 받지 않는다).
@@ -17,7 +17,7 @@ const TWEMOJI_VERSION = '17.0.2';
 const TWEMOJI_BASE = `https://cdn.jsdelivr.net/gh/jdecked/twemoji@${TWEMOJI_VERSION}/assets/svg/`;
 const REQUEST_TIMEOUT_MS = 10000;
 
-/** 키: `<버전>/<코드>`. 키에 버전을 넣어, 버전을 올리면 새 그림(새로 생긴 이모지 포함)을 다시 받게 한다. */
+/** 키: `<버전>/<코드>`. 키에 버전을 넣어, 버전을 올리면 새 이미지(새로 생긴 이모지 포함)를 다시 받게 한다. */
 const local = createLocalCache('twemoji');
 const CURRENT_PREFIX = `${TWEMOJI_VERSION}/`;
 
@@ -33,7 +33,7 @@ let prunedOld = false;
 function save(code, markup) {
   if (!prunedOld) {
     prunedOld = true;
-    // 다른 버전의 그림은 지운다 (버전을 올린 뒤 남은 것)
+    // 다른 버전의 이미지는 지운다 (버전을 올린 뒤 남은 것)
     local.prune((key) => key.startsWith(CURRENT_PREFIX));
   }
   local.set(CURRENT_PREFIX + code, markup);
@@ -115,8 +115,8 @@ function loadSvg(emoji) {
 }
 
 /**
- * 이모지 한 글자(보이는 글자 하나)를 그린 span. 그림을 받기 전·받지 못한 경우에는 글자 그대로 둔다.
- * 그림 크기는 글자 크기(1em)를 따른다 (.twemoji 스타일은 쓰는 쪽 CSS에 둔다).
+ * 이모지 한 글자(보이는 글자 하나)를 그린 span. 이미지를 받기 전·받지 못한 경우에는 글자 그대로 둔다.
+ * 이미지 크기는 글자 크기(1em)를 따른다 (.twemoji 스타일은 쓰는 쪽 CSS에 둔다).
  * @param {string} emoji
  */
 export function twemoji(emoji) {

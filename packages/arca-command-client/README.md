@@ -25,16 +25,16 @@ client.registerCommand({
 
 | 가져오는 곳 | 내용 |
 | --- | --- |
-| `arca-command-client` | `createClient`·`setupClientMenu`·`setupClientNotice`·`THEME_CSS`·`PAGE`, 명령어·설정 규격 타입(JSDoc) |
-| `arca-command-client/protocol` | 메시지 규약(이벤트 이름·규약 버전 등) |
+| `arca-command-client` | `createClient`·`setupClientMenu`·`setupClientNotice`·`THEME_CSS`·`PAGE`, 명령어·설정 스펙 타입(JSDoc) |
+| `arca-command-client/protocol` | 메시지 프로토콜(이벤트 이름·프로토콜 버전 등) |
 | `arca-command-client/theme` | 아카커맨드 화면과 같은 색 변수(`THEME_CSS`) |
 
-규격은 `src/index.js`의 JSDoc에 있다. 사용자의 브라우저에 아카커맨드가 설치되어 있어야 동작한다.
+스펙은 `src/index.js`의 JSDoc에 있다. 사용자의 브라우저에 아카커맨드가 설치되어 있어야 동작한다.
 
 ## 라이브러리: 스크립트끼리 기능 주고받기
 
-한 스크립트가 서비스를 제공(`provide`)하고 다른 스크립트가 그것을 불러 쓴다(`use`). 메시지는 늘 아카커맨드를 거친다.
-아카커맨드가 스크립트가 뜨는 순서(늦게 뜸)·사라짐·다시 뜸·버전 비교·안내를 맡으므로, 스크립트는 아래만 하면 된다.
+한 스크립트가 서비스를 제공(`provide`)하고 다른 스크립트가 그것을 호출해 쓴다(`use`). 메시지는 늘 아카커맨드를 거친다.
+아카커맨드가 스크립트가 뜨는 순서(지연 로드)·사라짐·다시 뜸·버전 비교·안내를 맡으므로, 스크립트는 아래만 하면 된다.
 
 ```js
 // 제공하는 스크립트 (id: 'calc-lib')
@@ -47,7 +47,7 @@ client.provide(
     methods: {
       add: (a, b) => a + b,
       async slow(ms) {
-        // this.signal: 부른 쪽이 취소했거나 시간이 넘으면 abort, this.from: 부른 스크립트 { id, name }
+        // this.signal: 호출한 쪽이 취소했거나 시간이 넘으면 abort, this.from: 호출한 스크립트 { id, name }
         await new Promise((r) => setTimeout(r, ms));
         return 'done';
       },
@@ -56,7 +56,7 @@ client.provide(
   signal, // abort되면 제공을 거두고, 쓰던 쪽은 missing이 된다
 );
 
-// 쓰는 스크립트: 꼭 필요하면 info.requires에 적는다 (없거나 버전이 맞지 않으면 아카커맨드가 안내 띠·설정 화면에 알린다)
+// 쓰는 스크립트: 꼭 필요하면 info.requires에 적는다 (없거나 버전이 맞지 않으면 아카커맨드가 안내 배너·설정 화면에 알린다)
 const client = createClient({
   id: 'my-script',
   name: '내 스크립트',
@@ -71,10 +71,10 @@ calc.onChange((status) => { /* … */ }, signal);
 ```
 
 - 인자와 돌려주는 값은 JSON으로 옮길 수 있는 값만 쓴다(함수·DOM·Map 금지). 파일은 `arca-command-client/protocol`의 `toWire`로 싣고 `fromWire`로 푼다.
-- 제공 쪽에서 던지거나 거절하면 부른 쪽의 Promise가 그 오류 글자로 거절된다.
+- 제공 쪽에서 던지거나 거절하면 호출한 쪽의 Promise가 그 오류 글자로 거절된다.
 - 같은 이름은 **먼저 등록한 스크립트**의 것이고, 이름 앞부분이 그 스크립트의 `id`와 같아야 받는다. 다만 페이지 스크립트도 같은 이벤트를 보낼 수 있으므로, 받은 인자와 `this.from`은 믿지 말고 모양을 확인해 쓴다.
 - 버전은 npm의 caret(`^`) 규칙으로 맞춘다: `'1.2'`를 요구하면 `1.2.0` 이상 `2.0.0` 미만, `0.x`는 minor까지 같아야 한다.
-- 아카커맨드가 라이브러리를 모르는 옛 판이면 `provide`는 처음 한 번 알리고 제공하지 않으며, `use`는 `unsupported`가 된다(`requires`가 있으면 `setupClientNotice`의 띠가 아카커맨드를 업데이트하라고 알린다). `client.supports('provide')`로 미리 볼 수 있다.
+- 아카커맨드가 라이브러리를 모르는 옛 판이면 `provide`는 처음 한 번 알리고 제공하지 않으며, `use`는 `unsupported`가 된다(`requires`가 있으면 `setupClientNotice`의 배너가 아카커맨드를 업데이트하라고 알린다). `client.supports('provide')`로 미리 볼 수 있다.
 - 명령어 없이 라이브러리만 있는 스크립트도 설정 화면에 탭이 생기고 `라이브러리` 항목에 제공하는 것·쓰는 스크립트가 보인다.
 
 ## 라이선스

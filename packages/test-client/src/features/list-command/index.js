@@ -4,18 +4,18 @@ import { fruitById, fruitLabel, searchFruits } from '../test-module/api.js';
 const ALL_PLACES = /** @type {import('../index.js').Place[]} */ (['body', 'comment', 'palette']);
 
 /**
- * /tlist: 후보 목록의 기본을 시험한다.
- * - 검색어(args)·옵션 플래그(-u, 값을 받는 -n)·별명(/시험목록)·맞은 자리(hit)·칩·설명·이모지
+ * /tlist: 후보 목록의 기본을 테스트한다.
+ * - 검색어(args)·옵션 플래그(-u, 값을 받는 -n)·별명(/테스트목록)·맞은 자리(hit)·칩·설명·이모지
  * - 고르면 본문은 HTML, 댓글창은 글자로 바꿔 쓴다 (write)
  * - Ctrl+Enter: 목록을 둔 채 알림만 (list.ctrlEnter)
- * - 명령어 입력창: 실행하면 알림 (run)
+ * - 명령어 팔레트: 실행하면 알림 (run)
  * - 세부 설정: 이모지 보이기(toggle)·넣는 모양(select). 바꾸면 기능이 다시 실행된다
  * @type {import('../index.js').Feature}
  */
 export default {
   id: 'list-command',
   name: '/tlist 목록',
-  description: '후보 목록·옵션·검색어·Ctrl+Enter·명령어 입력창 실행을 시험한다.',
+  description: '후보 목록·옵션·검색어·Ctrl+Enter·명령어 팔레트 실행을 테스트한다.',
   pages: ['list', 'article', 'write', 'edit', 'other'],
   places: ALL_PLACES,
   defaultEnabled: true,
@@ -37,10 +37,10 @@ export default {
     client.registerCommand(
       {
         name: 'tlist',
-        aliases: ['시험목록'],
+        aliases: ['테스트목록'],
         places: ALL_PLACES,
-        description: '과일 후보 목록 (시험)',
-        paletteDescription: '고른 과일을 알림으로 (시험)',
+        description: '과일 후보 목록 (테스트)',
+        paletteDescription: '고른 과일을 알림으로 (테스트)',
         glyph: '🧪',
         args: { label: '검색어', type: '과일 이름 | 영어 이름' },
         flags: [

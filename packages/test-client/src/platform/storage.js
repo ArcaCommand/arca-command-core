@@ -13,7 +13,7 @@ export function createStore(namespace) {
     set: (key, value) => GM_setValue(k(key), value),
     remove: (key) => GM_deleteValue(k(key)),
     /**
-     * 값이 바뀔 때마다 부른다 (이 탭·다른 탭 모두). signal이 abort되면 뗀다
+     * 값이 바뀔 때마다 호출한다 (이 탭·다른 탭 모두). signal이 abort되면 뗀다
      * @param {string} key
      * @param {(value: unknown, remote: boolean) => void} fn
      * @param {AbortSignal} signal

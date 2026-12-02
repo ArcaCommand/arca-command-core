@@ -2,7 +2,7 @@ import { readCaret } from './field/text-field.js';
 import { isTypedSlash } from './field/typed-slash.js';
 
 /**
- * 명령어 이름 뒤의 플래그와 인자를 읽는다. 명령어 입력창(palette)과 입력 칸 명령어(field)가 함께 쓴다.
+ * 명령어 이름 뒤의 플래그와 인자를 읽는다. 명령어 팔레트(palette)와 입력 필드 명령어(field)가 함께 쓴다.
  *
  * 문법: `/<이름> [플래그 묶음]... [인자]`
  * - 플래그는 이름 바로 뒤에만 쓴다. `-` 뒤에 영문 소문자를 하나 이상 쓰고(`-g`), 묶어 쓸 수 있다(`-gs` = `-g -s`).
@@ -10,8 +10,8 @@ import { isTypedSlash } from './field/typed-slash.js';
  * - 값을 받는 플래그(FlagSpec.value)는 공백 뒤의 다음 토큰을 값으로 받는다(`-n 3`). 그 토큰은 `-`로 시작해도 값이다.
  *   묶음에서는 마지막 글자만 값을 받을 수 있다(`-gn 3`은 되고 `-ng 3`은 오류). 붙여 쓰기(`-n3`)는 받지 않는다.
  * - `--`를 쓰면 플래그를 끝낸다. 그 뒤는 `-`로 시작해도 인자다 (`/cc -- -1500`).
- * - 없는 플래그는 무시하고 실행한다(옵션 줄에 경고색 칩으로 알린다). 같은 플래그를 두 번 쓰기, 값이 빠진 플래그는 오류다.
- *   오류면 명령어는 실행하지 않고 사유를 보인다.
+ * - 없는 플래그는 무시하고 실행한다(옵션 바에 경고색 칩으로 알린다). 같은 플래그를 두 번 쓰기, 값이 빠진 플래그는 오류다.
+ *   오류면 명령어는 실행하지 않고 힌트를 보인다.
  * - 플래그를 등록하지 않은 명령어는 이름 뒤 글자를 모두 인자로 본다 (`-`로 시작해도).
  */
 
@@ -19,13 +19,13 @@ import { isTypedSlash } from './field/typed-slash.js';
  * @typedef {object} FlagSpec
  * @property {string} key          `-` 뒤에 치는 영문 소문자 한 글자. 예: 'g'
  * @property {string} description  목록·안내에 보일 짧은 설명
- * @property {string} [value]      값을 받는 플래그면 그 값의 이름. 예: '<개수>' (안내·쓰는 법에 보인다)
+ * @property {string} [value]      값을 받는 플래그면 그 값의 이름. 예: '<개수>' (안내·사용법에 보인다)
  */
 
 /**
  * 받는 인자. 사용자에게 '인자'라는 말 대신 명령어마다 하는 일(label)과 넣을 것(type)으로 보인다
  * @typedef {object} ArgSpec
- * @property {string} label  앞 글자 (예: '검색어', '금액', '장수'). 상태줄에는 `${label} 입력`으로 보인다
+ * @property {string} label  앞 글자 (예: '검색어', '금액', '장수'). 상태 표시줄에는 `${label} 입력`으로 보인다
  * @property {string} type   점선 칩에 쓸 넣을 것 (예: '이름 | 기수 | 별명', '예: 1500원', '숫자'). 여러 가지는 ' | '로 나눈다. 괄호 없이 쓴다
  */
 
@@ -34,7 +34,7 @@ import { isTypedSlash } from './field/typed-slash.js';
  * @property {Record<string, true | string>} flags  친 플래그. 값을 받지 않으면 true, 받으면 그 값
  * @property {string} args          플래그 뒤의 인자 (앞뒤 공백 제거)
  * @property {string} rawArgs       플래그 뒤의 인자 (끝 공백 그대로)
- * @property {string | null} error  오류 사유. 없으면 null
+ * @property {string | null} error  오류 힌트. 없으면 null
  * @property {Typing | null} typing 끝에서 치는 중인 것. 아니면 null
  * @property {FlagSpec | null} waiting 끝에서 값을 기다리는 플래그 (`-n`·`-n `). 아니면 null
  * @property {string[]} unknown     친 글자 중 없는 플래그 (예: ['x']). 오류가 아니라 무시한다
@@ -126,10 +126,10 @@ export function remainingFlags(specs, line) {
 }
 
 /**
- * 옵션 줄(ui/flag-line.js)에 보일 것. 칩에는 글자만 쓴다 (설명은 `-`를 친 뒤의 옵션 목록이 보인다)
+ * 옵션 바(ui/flag-line.js)에 보일 것. 칩에는 글자만 쓴다 (설명은 `-`를 친 뒤의 옵션 목록이 보인다)
  * - 쓴 옵션이 있으면 '쓴 옵션': 쓴 것(✓)·값을 기다리는 것·없는 것
  * - 없으면 all일 때만 '옵션': 쓸 수 있는 옵션 모두. 아니면 null (숨김)
- * 잘못 썼으면 사유를 함께 둔다. 값을 기다리는 중의 "값이 빠졌다"는 오류로 보지 않는다.
+ * 잘못 썼으면 힌트를 함께 둔다. 값을 기다리는 중의 "값이 빠졌다"는 오류로 보지 않는다.
  * 없는 옵션은 무시하고 실행하므로 오류가 아니라 무시한다는 안내를 둔다
  * @param {FlagSpec[] | undefined} specs 그 명령어의 플래그
  * @param {ParsedArgs | null} line 친 것 (없으면 아무것도 안 쓴 것으로 본다)
@@ -162,13 +162,13 @@ function optionChips(specs, line, all, allLabel) {
 }
 
 /**
- * 명령어가 받는 것을 쓰는 법 글자로 (예: '검색어 [이름 | 기수 | 별명]'). 옵션 줄의 받는 것 줄과 같은 내용이다
+ * 명령어가 받는 것을 사용법 글자로 (예: '검색어 [이름 | 기수 | 별명]'). 옵션 바의 받는 것 줄과 같은 내용이다
  * @param {ArgSpec | undefined} args
  */
 export const argsText = (args) => (args ? `${args.label} [${args.type}]` : '');
 
 /**
- * 받는 것(args)과 그 밖의 쓰는 법(usage)을 이은 글자 (예: '검색어 [이름 | 기수 | 별명] · Enter 격자 피커').
+ * 받는 것(args)과 그 밖의 사용법(usage)을 이은 글자 (예: '검색어 [이름 | 기수 | 별명] · Enter 그리드 피커').
  * usage에는 받는 것을 다시 쓰지 않는다
  * @param {{ args?: ArgSpec, usage?: string }} command
  */
@@ -187,7 +187,7 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  */
 
 /**
- * 입력 칸(본문·댓글창) 커서 바로 앞의 `/<이름> [플래그]... [인자]`를 읽는다.
+ * 입력 필드(본문·댓글창) 커서 바로 앞의 `/<이름> [플래그]... [인자]`를 읽는다.
  * 줄 처음이나 공백 뒤의 `/`, 사용자가 직접 친 `/`(field/typed-slash.js)만 인정한다. 없으면 null
  * @param {string[]} names 이름과 별명
  * @param {FlagSpec[]} [flags]

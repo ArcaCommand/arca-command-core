@@ -1,8 +1,8 @@
 import { unsafeWindow } from '$';
 
 /**
- * 글쓰기 에디터(Froala). 사이트가 `window.editorCtx`에 둔다. 그림 올리기(upload.js)와,
- * 다른 스크립트가 부르는 본문 넣기·실행 취소 단계(host.js의 insertHtml·saveUndo)가 쓴다.
+ * 글쓰기 에디터(Froala). 사이트가 `window.editorCtx`에 둔다. 이미지 업로드(upload.js)와,
+ * 다른 스크립트가 호출하는 본문 넣기·실행 취소 단계(host.js의 insertHtml·saveUndo)가 쓴다.
  */
 
 /** @returns {any} */
@@ -14,7 +14,7 @@ export function getEditor() {
 
 /**
  * 지금 선택 영역(커서) 자리에 HTML을 넣고, 앞뒤로 실행 취소 단계를 남긴다.
- * 그림을 고르고 있으면(그림 편집 상태) 먼저 빠져나오되 커서 자리는 그대로 둔다
+ * 이미지를 고르고 있으면(이미지 편집 상태) 먼저 빠져나오되 커서 자리는 그대로 둔다
  * @param {string} html
  */
 export function insertHtml(html) {

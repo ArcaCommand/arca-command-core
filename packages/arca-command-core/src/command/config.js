@@ -5,7 +5,7 @@
  * @property {string[]} richFields   명령어를 바로 실행하는 contenteditable 칸의 선택자 (HTML을 넣을 수 있다)
  * @property {string[]} plainFields  명령어를 바로 실행하는 textarea 칸의 선택자
  * @property {() => boolean} isDark  사이트가 어두운 테마인지. 화면을 열 때마다 묻는다
- * @property {string} hostAttribute  엔진이 페이지에 붙이는 화면 호스트에 달 속성 이름 (값은 화면 이름)
+ * @property {string} hostAttribute  엔진이 페이지에 붙이는 섀도 호스트에 달 속성 이름 (값은 화면 이름)
  * @property {About} about           설정 화면의 정보 보기에 보일 엔진 자신 (이름·버전·링크·새 버전 확인)
  *
  * @typedef {object} About
@@ -36,7 +36,7 @@ export function getConfig() {
   return config;
 }
 
-/** 화면 호스트를 만들고 이름 속성을 단다 @param {string} name */
+/** 섀도 호스트를 만들고 이름 속성을 단다 @param {string} name */
 export function createHost(name) {
   const host = document.createElement('div');
   host.setAttribute(config.hostAttribute, name);

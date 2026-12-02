@@ -37,7 +37,7 @@ export function setupClientMenu(client, { register, unregister, signal, waitMs =
       id = register('⚠ 아카커맨드 버전이 맞지 않음', () => {
         const m = client.mismatch;
         const which = m && m.host < m.client ? '아카커맨드' : name;
-        alert(`${name}과(와) 아카커맨드의 규약 버전이 맞지 않아 ${name}이(가) 동작하지 않습니다` +
+        alert(`${name}과(와) 아카커맨드의 메시지 프로토콜 버전이 맞지 않아 ${name}이(가) 동작하지 않습니다` +
           `${m ? ` (아카커맨드 ${m.host}, ${name} ${m.client})` : ''}.\n${which}을(를) 업데이트한 뒤 페이지를 새로 고치세요.`);
       });
     } else {

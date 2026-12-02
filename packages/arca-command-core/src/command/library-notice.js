@@ -21,8 +21,8 @@ const WAIT_MS = 3000;
  */
 
 /**
- * 필요한 라이브러리가 없거나 버전이 맞지 않을 때 화면 아래에 띄우는 안내 띠.
- * 모든 스크립트의 필요 목록과 제공 상황을 아는 아카커맨드가 띠 하나로 그린다. 그래서 스크립트마다 arca-command-client의 판이 달라도 안내가 하나로 맞는다.
+ * 필요한 라이브러리가 없거나 버전이 맞지 않을 때 화면 아래에 띄우는 안내 배너.
+ * 모든 스크립트의 필요 목록과 제공 상황을 아는 아카커맨드가 배너 하나로 그린다. 그래서 스크립트마다 arca-command-client의 판이 달라도 안내가 하나로 맞는다.
  * (아카커맨드가 없거나 버전이 맞지 않는 것은 arca-command-client의 setupClientNotice가 알린다.)
  *
  * - 줄마다 [설치하기]·[업데이트하기] (스크립트가 installUrl을 적었을 때)
@@ -179,7 +179,7 @@ function lineText(e) {
   return `${e.scriptName}: ${e.name}을(를) v${e.version} 이상으로 업데이트하세요 (지금 v${e.have}).`;
 }
 
-/* 색 변수·all: initial·color-scheme은 arca-command-client의 THEME_CSS가 앞에 붙는다. 모양은 setupClientNotice의 띠와 같다 */
+/* 색 변수·all: initial·color-scheme은 arca-command-client의 THEME_CSS가 앞에 붙는다. 모양은 setupClientNotice의 배너와 같다 */
 const CSS = `
 .bar {
   position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 2147483646;

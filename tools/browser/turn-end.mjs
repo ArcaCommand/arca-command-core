@@ -1,9 +1,9 @@
-// Claude Code Stop 훅 (.claude/settings.json): 턴이 끝날 때 시험 브라우저가 떠 있으면 에이전트에게 알려
-// 닫을지 정하게 한다. 시험 스크립트(withBrowser)는 브라우저를 닫지 않으므로 여기서 한 번 판단한다.
+// Claude Code Stop 훅 (.claude/settings.json): 턴이 끝날 때 테스트 브라우저가 떠 있으면 에이전트에게 알려
+// 닫을지 정하게 한다. 테스트 스크립트(withBrowser)는 브라우저를 닫지 않으므로 여기서 한 번 판단한다.
 // - 떠 있지 않으면 아무것도 하지 않는다
 // - 떠 있으면 한 번 턴 종료를 막고(decision: block) 이유에 탭 목록과 판단 기준을 적는다.
 //   에이전트가 닫거나(pnpm browser:stop) 남겨 둘 이유를 응답에 적고 다시 끝내면 stop_hook_active가 true라 통과시킨다
-// - 다른 작업 폴더(세션)가 잠금(lock.mjs)을 잡고 있는 브라우저는 그 세션의 것이므로 알리지 않는다
+// - 다른 작업 폴더(세션)가 락(lock.mjs)을 잡고 있는 브라우저는 그 세션의 것이므로 알리지 않는다
 // 가볍게 돌도록 puppeteer를 불러오지 않고 디버그 포트만 본다.
 import net from 'node:net';
 import { lockHolder } from './lock.mjs';
@@ -58,7 +58,7 @@ const open = [];
 if (chrome) open.push(`- Chrome (포트 ${CHROME_PORT}) 탭: ${chrome.length ? chrome.join(', ') : '없음'}`);
 if (firefox) open.push(`- Firefox (포트 ${FIREFOX_PORT})`);
 const reason = [
-  '시험 브라우저가 아직 떠 있다.',
+  '테스트 브라우저가 아직 떠 있다.',
   ...open,
   '이번 턴을 끝내기 전에 닫을지 정한다.',
   '- 사용자가 거들어야 하면 그대로 둔다: 로그인·인증을 맡겼을 때, 화면을 직접 보거나 조작해 달라고 했을 때, 사용자가 창을 띄워 두라고 했을 때 등. 남겨 두는 이유를 응답에 한 줄 적는다.',

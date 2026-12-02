@@ -62,7 +62,7 @@ mark {
   font-weight: 700;
 }
 
-/* ---------- 이모지 그림 자리 ----------
+/* ---------- 이모지 이미지 자리 ----------
    1개 가운데 · 2개 왼쪽 아래→오른쪽 위 · 3개 같은 대각선 위. 앞의 이모지일수록 위에 겹친다 */
 .gl {
   position: relative;
@@ -143,7 +143,7 @@ mark {
   vertical-align: -0.25em;
 }
 
-/* twemoji 그림 (ui/twemoji.js). 글자 크기를 따른다. 받기 전에는 글자 그대로 보인다 */
+/* twemoji 이미지 (ui/twemoji.js). 글자 크기를 따른다. 받기 전에는 글자 그대로 보인다 */
 .twemoji svg {
   display: block;
   width: 1em;
@@ -246,9 +246,9 @@ mark {
   font-size: 11px;
 }
 
-/* ---------- 격자 (full 모드) ---------- */
-/* 폭은 격자 + 스크롤바 자리로 정해진다. 스크롤바 폭은 브라우저·OS마다 달라서(Windows 15~17px, 겹침형 0px)
-   고정 폭으로 두면 스크롤바가 격자 자리를 먹어 가로 스크롤이 생긴다 */
+/* ---------- 그리드 (full 모드) ---------- */
+/* 폭은 그리드 + 스크롤바 자리로 정해진다. 스크롤바 폭은 브라우저·OS마다 달라서(Windows 15~17px, 겹침형 0px)
+   고정 폭으로 두면 스크롤바가 그리드 자리를 먹어 가로 스크롤이 생긴다 */
 .picker[data-layout='grid'] {
   width: max-content;
   padding: 8px;
@@ -260,7 +260,7 @@ mark {
   scrollbar-gutter: stable;
 }
 
-/* 후보가 없어도 격자 한 줄만큼의 폭을 지킨다 (스크롤 영역 안에 두어야 스크롤바 자리가 따로 더해진다) */
+/* 후보가 없어도 그리드 한 줄만큼의 폭을 지킨다 (스크롤 영역 안에 두어야 스크롤바 자리가 따로 더해진다) */
 .picker[data-layout='grid'] .body::before {
   content: '';
   display: block;
@@ -309,7 +309,7 @@ mark {
   cursor: pointer;
 }
 
-/* 칸 아래의 작은 이름. 낱말 단위로 두 줄까지, 넘치면 말줄임 (전체 이름은 상태줄·풍선) */
+/* 칸 아래의 작은 이름. 낱말 단위로 두 줄까지, 넘치면 말줄임 (전체 이름은 상태 표시줄·풍선) */
 .cell .label {
   display: -webkit-box;
   max-width: 100%;

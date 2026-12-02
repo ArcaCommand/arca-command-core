@@ -1,7 +1,7 @@
 /**
  * 기능 목록(레지스트리). 새 기능은 import 한 줄과 배열 항목 하나를 추가한다.
  *
- * 기능 규격:
+ * 기능 스펙:
  * @typedef {object} Feature
  * @property {string} id              폴더 이름과 같게 한다. 저장 키로도 쓴다
  * @property {string} name            설정 화면에 보일 이름
@@ -10,7 +10,7 @@
  * @property {boolean} defaultEnabled 설정이 없을 때 켜져 있는지
  * @property {string[]} [requires]    가져다 쓰는 의존 모듈의 id (예: ['members']). 그 기능의 api.js만 import할 수 있다.
  *   적은 기능이 꺼져 있으면 실행하지 않는다 (library 기능은 늘 켜진 것으로 본다)
- * @property {boolean} [library]      의존 모듈인지. 스스로 켜고 끄지 않고, 설정 화면에는 명령어와 따로 `공통 설정`의 묶음으로 넘긴다(settings/index.js)
+ * @property {boolean} [library]      의존 모듈인지. 스스로 켜고 끄지 않고, 설정 화면에는 명령어와 따로 `공통 설정`의 섹션으로 넘긴다(settings/index.js)
  * @property {FeatureAction[]} [actions] 설정 화면에서 누를 수 있는 동작 (값을 저장하지 않는 버튼)
  * @property {Place[]} [places] 명령어를 쓸 수 있는 곳. 설정 화면에 된다·안 된다로 보이고, 있으면 적용 화면(pages) 대신 이것만 보인다(명령어가 아닌 기능은 생략)
  * @property {FeatureOption[]} [options] 설정 화면에서 바꿀 수 있는 세부 설정
@@ -19,10 +19,10 @@
  * @typedef {object} FeatureContext
  * @property {typeof import('../client.js').client.page} page
  * @property {AbortSignal} signal 기능을 정리할 때(HMR, 설정에서 끄거나 세부 설정을 바꿀 때) abort된다.
- *   이벤트 처리기는 `{ signal }`로 붙이고, 만든 화면 요소는 abort 때 지운다
- * @property {Record<string, any>} options 세부 설정 값 (`options`의 key → 값). 값이 바뀌면 기능을 정리하고 새 값으로 run()을 다시 부른다
+ *   이벤트 핸들러는 `{ signal }`로 붙이고, 만든 화면 요소는 abort 때 지운다
+ * @property {Record<string, any>} options 세부 설정 값 (`options`의 key → 값). 값이 바뀌면 기능을 정리하고 새 값으로 run()을 다시 호출한다
  *
- * 명령어를 쓸 수 있는 곳: body = 게시물 작성(글쓰기·글 수정 본문), comment = 댓글 작성(댓글창), palette = 명령어 입력(명령어 입력창)
+ * 명령어를 쓸 수 있는 곳: body = 게시물 작성(글쓰기·글 수정 본문), comment = 댓글 작성(댓글창), palette = 명령어 입력(명령어 팔레트)
  * @typedef {'body' | 'comment' | 'palette'} Place
  *
  * 세부 설정:
@@ -40,7 +40,7 @@
  * @property {string} label         버튼 글자
  * @property {string} [description] 버튼 옆에 흐리게 보일 설명
  * @property {string} [busyText]    실행 중에 아래 안내에 보일 글자
- * @property {() => Promise<string | void>} run 누르면 부른다. 돌려준 글자를 안내에 보이고, 던지면 오류를 보인다
+ * @property {() => Promise<string | void>} run 누르면 호출한다. 돌려준 글자를 안내에 보이고, 던지면 오류를 보인다
  */
 
 import { VARIANT } from '../variant.js';

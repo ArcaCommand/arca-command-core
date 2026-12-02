@@ -115,7 +115,7 @@ export function hasCustomSettings(feature) {
 }
 
 /**
- * 켜기/끄기·세부 설정 값이 바뀔 때마다 부른다. 이 탭에서 바꿨을 때와 다른 탭에서 바꿨을 때 모두 불린다.
+ * 켜기/끄기·세부 설정 값이 바뀔 때마다 호출한다. 이 탭에서 바꿨을 때와 다른 탭에서 바꿨을 때 모두 불린다.
  * @param {() => void} fn
  * @param {AbortSignal} signal
  */

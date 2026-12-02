@@ -34,7 +34,7 @@ export function createKeyRouter({ handle, willHandle, beforeDeferred }) {
   }
 
   return {
-    /** keydown에서 부른다. 이벤트를 처리(소비)했으면 true */
+    /** keydown에서 호출한다. 이벤트를 처리(소비)했으면 true */
     onKeyDown(e) {
       const composing = e.isComposing || e.keyCode === 229;
       let key = composing ? e.code : e.key;
@@ -66,7 +66,7 @@ export function createKeyRouter({ handle, willHandle, beforeDeferred }) {
       }
       return handle(key, e.shiftKey) ? consume() : false;
     },
-    /** compositionend에서 부른다 */
+    /** compositionend에서 호출한다 */
     onCompositionEnd() {
       if (pending) timer = setTimeout(runPending, 0);
     },

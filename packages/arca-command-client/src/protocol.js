@@ -1,10 +1,10 @@
 /**
- * 아카커맨드(호스트)와 명령어를 등록하는 스크립트(클라이언트) 사이의 메시지 규약.
+ * 아카커맨드(호스트)와 명령어를 등록하는 스크립트(클라이언트) 사이의 메시지 프로토콜.
  * 호스트(command/bridge.js)와 클라이언트(command-client/index.js)가 함께 쓴다. 이 폴더 밖은 import하지 않는다.
  *
  * 스크립트는 저마다 샌드박스에서 돌아 함수·객체를 넘길 수 없다. 그래서 window의 CustomEvent로 주고받고,
  * detail에는 JSON 문자열만 싣는다(Firefox는 다른 샌드박스가 만든 객체를 읽지 못한다).
- * dispatchEvent는 동기라서, 받는 쪽 처리기가 동기면 보낸 쪽이 돌아오기 전에 처리가 끝난다.
+ * dispatchEvent는 동기라서, 받는 쪽 핸들러가 동기면 보낸 쪽이 돌아오기 전에 처리가 끝난다.
  *
  * 클라이언트 → 호스트 (TO_HOST), c: 클라이언트 id
  * - hello { info, p }                      처음 뜰 때·새 호스트를 만났을 때
@@ -12,32 +12,32 @@
  * - command { k, def } / uncommand { k } / refresh { k }      명령어 등록 (def는 함수를 뺀 CommandData)
  * - settings { k, script, state } / unsettings { k } / state { k, state }  설정 탭 등록, 값이 바뀌었음
  * - openSettings { id? }                   설정 화면 열기 (id: 열 탭. 이 스크립트가 등록한 설정 탭의 id)
- * - call { n, m, a } / cancel { n }        호스트 기능 부르기 (toast·upload 등). 응답은 reply
- * - reply { n, ok, v?, e? }                호스트가 부른 것(call)의 응답
+ * - call { n, m, a } / cancel { n }        호스트 서비스 호출 (toast·upload 등). 응답은 reply
+ * - reply { n, ok, v?, e? }                호스트가 호출한 것(call)의 응답
  * 라이브러리 (호스트의 services에 'provide'가 있을 때만 보낸다):
  * - provide { k, name, version, description? } / unprovide { k }   서비스 제공 (name: `<스크립트 id>/<서비스>`)
- * - use { k, name, version? } / unuse { k }                       서비스를 쓸 수 있는지 받아 보기 (version: 필요한 버전)
- * - invoke { n, name, method, a }          서비스 부르기 (a: 인자 배열). 응답은 reply, 취소는 cancel { n }
+ * - use { k, name, version? } / unuse { k }                       서비스를 쓸 수 있는지 구독 (version: 필요한 버전)
+ * - invoke { n, name, method, a }          서비스 호출 (a: 인자 배열). 응답은 reply, 취소는 cancel { n }
  *
  * 호스트 → 클라이언트 (TO_CLIENT), h: 호스트 id, to: 받을 클라이언트 (없으면 모두)
  * - ready { p, info }                      뜰 때 모두에게, hello에는 그 클라이언트에게. info: { page, dark, hostAttribute, services }
- *                                          services: 호스트 기능 이름 (없으면 옛 호스트: 모두 있는 것으로 본다)
- *                                          p가 다르면 클라이언트는 잇지 않고, hello를 보내 호스트도 안내하게 한다
+ *                                          services: 호스트 서비스 이름 (없으면 옛 호스트: 모두 있는 것으로 본다)
+ *                                          p가 다르면 클라이언트는 연결하지 않고, hello를 보내 호스트도 안내하게 한다
  * - theme { dark }                         사이트 테마가 바뀌었다
  * - bye                                    호스트가 정리될 때
- * - call { n, m, k, a }                    클라이언트가 등록한 것의 콜백 부르기 (suggest·enter·pick·run·picture·settings.*)
- * - reply { n, ok, v?, e? } / progress { n, v }   클라이언트가 부른 것(call)의 응답·진행 상황
+ * - call { n, m, k, a }                    클라이언트가 등록한 것의 콜백 호출 (suggest·enter·pick·run·picture·settings.*)
+ * - reply { n, ok, v?, e? } / progress { n, v }   클라이언트가 호출한 것(call)의 응답·진행 상황
  * 라이브러리:
  * - service { k, state }                   use로 받아 보는 서비스의 상태 (ServiceState). 바뀔 때마다
  * - unprovided { k, e }                    provide를 받지 않았다 (이름이 스크립트 id와 맞지 않음·다른 스크립트가 먼저 등록함 등)
- * - call { n, m: 'provide', k, a: { method, args, from } }   제공한 서비스를 부른다 (from: 부른 스크립트 { id, name }). 응답은 reply
- * - cancel { n }                           부른 쪽이 취소했거나 시간이 넘었다 (제공 쪽 ctx.signal을 abort)
+ * - call { n, m: 'provide', k, a: { method, args, from } }   제공한 서비스를 호출한다 (from: 호출한 스크립트 { id, name }). 응답은 reply
+ * - cancel { n }                           호출한 쪽이 취소했거나 시간이 넘었다 (제공 쪽 ctx.signal을 abort)
  *
  * 라이브러리 메시지는 호스트를 거친다: 쓰는 쪽 invoke → 호스트가 제공 쪽에 call → 제공 쪽 reply → 호스트가 쓰는 쪽에 reply.
  * 클라이언트끼리 바로 주고받지 않는다(손잡기·소유권·안내를 호스트 한 곳에서 맡는다).
  */
 
-/** 규약 버전. 메시지 모양을 하위 호환되지 않게 바꾸면 올린다 */
+/** 프로토콜 버전. 메시지 모양을 하위 호환되지 않게 바꾸면 올린다 */
 export const PROTOCOL = 1;
 
 export const TO_HOST = 'arca-command:host';
@@ -86,11 +86,11 @@ export function listen(type, fn, signal) {
 /** 오류를 메시지에 실을 글자로 @param {unknown} e */
 export const errorText = (e) => (e instanceof Error ? e.message : String(e));
 
-/** 그림 등 파일을 메시지에 싣는다 @param {Blob} blob @returns {Promise<WireFile>} */
+/** 이미지 등 파일을 메시지에 싣는다 @param {Blob} blob @returns {Promise<WireFile>} */
 export async function toWire(blob) {
   const bytes = new Uint8Array(await blob.arrayBuffer());
   let bin = '';
-  // 한 번에 String.fromCharCode에 넘기면 큰 그림에서 호출 스택이 넘친다
+  // 한 번에 String.fromCharCode에 넘기면 큰 이미지에서 호출 스택이 넘친다
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return { name: blob instanceof File ? blob.name : '', type: blob.type, data: btoa(bin) };
 }
@@ -113,7 +113,7 @@ export function fromWire(w) {
  * @typedef {{ status: 'ready' | 'missing' | 'version', version?: string, provider?: { id: string, name: string, version: string } }} ServiceState
  */
 
-/** 라이브러리 기능의 호스트 기능 이름 (ready의 services에 있으면 provide·use를 쓸 수 있다) */
+/** 라이브러리 기능의 호스트 서비스 이름 (ready의 services에 있으면 provide·use를 쓸 수 있다) */
 export const LIBRARY_SERVICE = 'provide';
 
 /** 서비스 이름 `<스크립트 id>/<서비스>` (글자·숫자·`.`·`_`·`-`) */

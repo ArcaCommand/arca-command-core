@@ -1,7 +1,7 @@
 import { readCaret, isCommandField } from './text-field.js';
 
 /**
- * 입력 칸(본문·댓글창)에서 사용자가 직접 친 `/`를 기억한다. 입력 칸 명령어는 이 `/`로 시작할 때만 동작한다.
+ * 입력 필드(본문·댓글창)에서 사용자가 직접 친 `/`를 기억한다. 입력 필드 명령어는 이 `/`로 시작할 때만 동작한다.
  * 본문에 원래 있던 글자, 붙여넣거나 실행 취소로 되살아난 `/명령어` 뒤에 커서를 두는 것만으로는 명령어가 동작하지 않게 하기 위해서다.
  *
  * - 마지막으로 친 `/` 하나만 기억한다. 다른 곳에서 `/`를 새로 치면 그쪽으로 바뀐다.
@@ -19,8 +19,8 @@ let typed = null;
 const TYPING = new Set(['insertText', 'insertCompositionText']);
 
 /**
- * 입력 칸에서 친 `/`를 지켜본다. startCommands()가 한 번 부른다.
- * 기능의 input 처리기(document capture)보다 먼저 적어 두도록 window capture에서 받는다.
+ * 입력 필드에서 친 `/`를 지켜본다. startCommands()가 한 번 호출한다.
+ * 기능의 input 핸들러(document capture)보다 먼저 적어 두도록 window capture에서 받는다.
  * @param {AbortSignal} signal
  */
 export function watchTypedSlash(signal) {
@@ -46,7 +46,7 @@ export function isTypedSlash(spot, start) {
 }
 
 /**
- * 이 스크립트가 명령어 글자를 고쳐 쓴 뒤(명령어 목록에서 이름 채우기) 그 자리의 `/`를 계속 친 것으로 둔다.
+ * 이 스크립트가 명령어 글자를 고쳐 쓴 뒤(명령어 목록에서 이름 자동 완성) 그 자리의 `/`를 계속 친 것으로 둔다.
  * 고쳐 쓰면 텍스트 노드가 바뀔 수 있기 때문이다
  * @param {number} start `/`의 위치
  */

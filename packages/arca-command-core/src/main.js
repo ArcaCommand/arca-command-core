@@ -5,11 +5,11 @@ import { startHost } from './host.js';
 
 /**
  * 아카커맨드 진입점. 명령어 엔진을 아카라이브에 맞춰 시작한다(host.js). 명령어는 다른 스크립트가 arca-command-client로 등록한다.
- * abort하면(HMR) 엔진과 처리기를 모두 거둔다
+ * abort하면(HMR) 엔진과 핸들러를 모두 거둔다
  */
 const controller = new AbortController();
 
-// 디버그 빌드 시험용: 아카커맨드가 늦게 뜨거나 없는 것을 흉내 낸다 (platform/debug-gate.js)
+// 디버그 빌드 테스트용: 아카커맨드가 늦게 뜨거나 없는 것을 모킹한다 (platform/debug-gate.js)
 debugGate('arca-command').then((open) => {
   if (!open || controller.signal.aborted) return;
   try {

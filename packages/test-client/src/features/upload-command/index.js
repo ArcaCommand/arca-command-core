@@ -3,8 +3,8 @@ import { drawBadge } from '../test-module/api.js';
 import { log } from '../../platform/log.js';
 
 /**
- * 그림 하나를 만들어 올리고 본문 커서 자리에 넣는다. 진행 상황은 계속 보이는 알림(ms 0)으로, 끝나면 지운다
- * (시험 브라우저는 아카라이브로 가는 쓰기 요청을 막으므로 거기서는 "올리지 못함"이 맞다)
+ * 이미지 하나를 만들어 올리고 본문 커서 자리에 넣는다. 진행 상황은 계속 보이는 알림(ms 0)으로, 끝나면 지운다
+ * (테스트 브라우저는 아카라이브로 가는 쓰기 요청을 막으므로 거기서는 "올리지 못함"이 맞다)
  */
 async function uploadBadge() {
   const blob = await drawBadge('#3d5afe', 'T', 240);
@@ -20,13 +20,13 @@ async function uploadBadge() {
 }
 
 /**
- * /tupload: 그림 올리기(upload)·진행 알림(toast ms 0)·본문에 넣기를 시험한다. 글쓰기 본문에서만
+ * /tupload: 이미지 업로드(upload)·진행 토스트(toast ms 0)·본문에 넣기를 테스트한다. 글쓰기 본문에서만
  * @type {import('../index.js').Feature}
  */
 export default {
   id: 'upload-command',
-  name: '/tupload 그림 올리기',
-  description: '그림 올리기·진행 알림·본문에 넣기를 시험한다. 실제로 아카라이브에 그림을 올린다(글을 등록하지는 않는다).',
+  name: '/tupload 이미지 업로드',
+  description: '이미지 업로드·진행 토스트·본문에 넣기를 테스트한다. 실제로 아카라이브에 이미지를 올린다(글을 등록하지는 않는다).',
   pages: ['write', 'edit'],
   places: ['body'],
   defaultEnabled: true,
@@ -35,7 +35,7 @@ export default {
       {
         name: 'tupload',
         places: ['body'],
-        description: '시험 그림 올리기 (시험)',
+        description: '테스트 이미지 업로드 (테스트)',
         glyph: '🖼️',
         noArgs: true,
         enter() {

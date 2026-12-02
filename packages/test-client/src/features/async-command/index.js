@@ -1,19 +1,19 @@
 import { client } from '../../client.js';
 
-/** 처음 부를 때 받기 시작해 이만큼 뒤에 끝나는 데이터 */
+/** 처음 호출할 때 받기 시작해 이만큼 뒤에 끝나는 데이터 */
 const LOAD_MS = 1200;
 const WORDS = ['하나', '둘', '셋'];
 
 /**
- * /tasync: 늦게 오는 데이터를 시험한다.
- * - 처음에는 후보 대신 사유({ hint })를 보이고, 데이터가 오면 refresh()로 열린 목록을 다시 맞춘다
+ * /tasync: 늦게 오는 데이터를 테스트한다.
+ * - 처음에는 후보 대신 힌트({ hint })를 보이고, 데이터가 오면 refresh()로 열린 목록을 다시 맞춘다
  * - suggest가 Promise를 돌려준다
  * @type {import('../index.js').Feature}
  */
 export default {
   id: 'async-command',
   name: '/tasync 늦은 데이터',
-  description: '후보 대신 사유 보이기·Promise 후보·refresh()를 시험한다.',
+  description: '후보 대신 힌트 보이기·Promise 후보·refresh()를 테스트한다.',
   pages: ['list', 'article', 'write', 'edit', 'other'],
   places: ['body', 'comment'],
   defaultEnabled: true,
@@ -25,7 +25,7 @@ export default {
       {
         name: 'tasync',
         places: ['body', 'comment'],
-        description: '늦게 오는 후보 (시험)',
+        description: '늦게 오는 후보 (테스트)',
         glyph: '⏳',
         optionalArgs: true,
         enter: 'list',

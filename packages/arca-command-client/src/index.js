@@ -2,16 +2,16 @@ import { PROTOCOL, TO_HOST, TO_CLIENT, PAGE, LIBRARY_SERVICE, send, listen, erro
 
 /**
  * 아카커맨드 클라이언트. 아카커맨드(명령어 엔진을 가진 스크립트)에 명령어·설정 탭을 등록하고, 아카커맨드가 아는 것
- * (페이지 종류·사이트 테마·그림 올리기·알림)을 받아 쓴다. 다른 스크립트(서드파티 포함)는 이 폴더만 가져다 쓴다.
+ * (페이지 종류·사이트 테마·이미지 업로드·토스트)를 받아 쓴다. 다른 스크립트(서드파티 포함)는 이 폴더만 가져다 쓴다.
  * 이 폴더 밖은 import하지 않는다(따로 패키지로 배포한다).
  *
  * 스크립트 사이에는 함수를 넘길 수 없어서, 등록한 정의의 함수(suggest·enter·pick·run 등)는 이쪽에 두고
- * 아카커맨드가 메시지로 부른다(protocol.js). 그래서 후보(Candidate)·결과(Result)·value는 JSON으로 옮길 수 있는 값이어야 한다.
+ * 아카커맨드가 메시지로 호출한다(protocol.js). 그래서 후보(Candidate)·결과(Result)·value는 JSON으로 옮길 수 있는 값이어야 한다.
  *
  * 아카커맨드가 늦게 떠도, 다시 떠도(개발 중 HMR) 등록한 것을 다시 보낸다. 아카커맨드가 없으면 ready가 끝나지 않는다.
  *
- * 라이브러리: 스크립트끼리 실행 중에 부를 수 있는 서비스를 주고받는다(provide·use). 메시지는 늘 아카커맨드를 거친다.
- * 아카커맨드가 이름의 주인(먼저 등록한 스크립트)·늦게 뜸·사라짐·버전을 맡고, 필요한 라이브러리가 없으면 안내한다.
+ * 라이브러리: 스크립트끼리 실행 중에 호출할 수 있는 서비스를 주고받는다(provide·use). 메시지는 늘 아카커맨드를 거친다.
+ * 아카커맨드가 이름의 주인(먼저 등록한 스크립트)·지연 로드·사라짐·버전을 맡고, 필요한 라이브러리가 없으면 안내한다.
  */
 
 export { PAGE };
@@ -19,10 +19,10 @@ export { PAGE };
 /**
  * @typedef {'body' | 'comment' | 'palette'} Place
  *
- * @typedef {object} CommandDef  명령어 정의. 규격은 아카커맨드의 command/registry.js CommandDef와 같고, 아래만 다르다.
+ * @typedef {object} CommandDef  명령어 정의. 스펙은 아카커맨드의 command/registry.js CommandDef와 같고, 아래만 다르다.
  *   - suggest는 Promise를 돌려줘도 된다
  *   - enter 함수와 pick의 ctx는 FieldContext(아래)다
- *   - 후보의 picture는 그림을 찾을 글자(예: 사진 주소)이고, 그림은 정의의 picture(key)가 준다
+ *   - 후보의 picture는 이미지를 찾을 글자(예: 사진 주소)이고, 이미지는 정의의 picture(key)가 준다
  * @property {string} name
  * @property {string[]} [aliases]
  * @property {Place[]} places
@@ -39,7 +39,7 @@ export { PAGE };
  * @property {'list' | 'grid' | ((ctx: FieldContext) => Result)} [enter]
  * @property {(choice: Candidate, ctx: FieldContext) => Result} [pick]
  * @property {(ctx: { args: string, flags: Record<string, true | string>, choice?: Candidate }) => void | Promise<void>} [run]
- * @property {(key: string) => Promise<Blob | null>} [picture]  후보의 picture 글자로 그림(JPEG·PNG 등)을 준다
+ * @property {(key: string) => Promise<Blob | null>} [picture]  후보의 picture 글자로 이미지(JPEG·PNG 등)를 준다
  *
  * @typedef {Candidate[] | { groups: { name: string, candidates: Candidate[] }[] } | { hint: string }} SuggestResult
  *
@@ -50,7 +50,7 @@ export { PAGE };
  * @property {string} [chip]
  * @property {[number, number] | null} [hit]
  * @property {string} [glyph]
- * @property {string} [picture]  그림을 찾을 글자. 정의의 picture(key)로 받아 glyph 대신 그린다 (받기 전·없으면 glyph)
+ * @property {string} [picture]  이미지를 찾을 글자. 정의의 picture(key)로 받아 glyph 대신 그린다 (받기 전·없으면 glyph)
  * @property {unknown} value     JSON으로 옮길 수 있는 값
  * @property {Candidate[]} [options]
  *
@@ -65,10 +65,10 @@ export { PAGE };
  * @property {boolean} ctrl  Ctrl+Enter로 골랐는지
  * @property {string} text   명령어 글자 (`/`부터 커서까지)
  * @property {() => CommandTarget | null} target
- *   입력 칸을 직접 다룰 때만: 명령어 글자의 자리. 부른 그때(동기)의 커서로 찾는다. 커서가 옮겨졌으면 null
+ *   입력 필드를 직접 다룰 때만: 명령어 글자의 자리. 호출한 그때(동기)의 커서로 찾는다. 커서가 옮겨졌으면 null
  *
  * @typedef {object} CommandTarget  명령어 글자의 자리 (페이지 DOM은 스크립트끼리 함께 본다)
- * @property {HTMLElement} field  입력 칸 (본문 contenteditable 또는 댓글창 textarea)
+ * @property {HTMLElement} field  입력 필드 (본문 contenteditable 또는 댓글창 textarea)
  * @property {Node} node          글자가 든 노드 (본문은 텍스트 노드, 댓글창은 textarea)
  * @property {number} start       `/` 위치
  * @property {number} end         명령어 끝 위치
@@ -76,13 +76,13 @@ export { PAGE };
  * @property {() => boolean} remove  명령어 글자를 지운다 (그대로일 때만, 실행 취소 가능)
  * @property {() => void} caretToEnd 포커스를 돌려주고 커서를 명령어 뒤로 (글자가 바뀌었으면 포커스만)
  *
- * @typedef {object} SettingsScript  설정 탭 하나. 규격은 아카커맨드의 command/settings/index.js SettingsScript와 같다
+ * @typedef {object} SettingsScript  설정 탭 하나. 스펙은 아카커맨드의 command/settings/index.js SettingsScript와 같다
  * @property {string} id
  * @property {string} name
  * @property {string} version
  * @property {object[]} items     명령어·기능 (켜고 끄는 것)
- * @property {object[]} [common]  공통 설정 묶음 ({ id, title?, description?, options?, actions? }). 왼쪽 목록 맨 위의 `공통 설정` 하나에 모아 보인다.
- *   묶음의 id는 items의 id와 겹치지 않게 하고, 값은 read·setOption·reset·runAction에서 기능 id 자리로 주고받는다
+ * @property {object[]} [common]  공통 설정 섹션 ({ id, title?, description?, options?, actions? }). 왼쪽 목록 맨 위의 `공통 설정` 하나에 모아 보인다.
+ *   섹션의 id는 items의 id와 겹치지 않게 하고, 값은 read·setOption·reset·runAction에서 기능 id 자리로 주고받는다
  * @property {Record<string, { label: string, title: string }>} [placeLabels]
  * @property {() => { enabled: Record<string, boolean>, options: Record<string, Record<string, unknown>>, custom: Record<string, boolean> }} read
  * @property {(id: string, enabled: boolean) => void | Promise<void>} setEnabled
@@ -100,7 +100,7 @@ export { PAGE };
  * @property {string} id       스크립트 id. 제공하는 서비스 이름의 앞부분이 된다 (`<id>/<서비스>`)
  * @property {string} name     설정 탭·안내에 보일 이름
  * @property {string} version
- * @property {Requirement[]} [requires]  꼭 있어야 하는 라이브러리. 없거나 버전이 맞지 않으면 아카커맨드가 안내 띠·설정 화면에 알린다
+ * @property {Requirement[]} [requires]  꼭 있어야 하는 라이브러리. 없거나 버전이 맞지 않으면 아카커맨드가 안내 배너·설정 화면에 알린다
  *
  * @typedef {object} Requirement  필요한 라이브러리 하나
  * @property {string} service      서비스 이름 (`<스크립트 id>/<서비스>`)
@@ -113,12 +113,12 @@ export { PAGE };
  * @property {string | number} version  semver (`'1.2.0'`) 또는 정수 (`2` = 2.0.0). 하위 호환되지 않게 바꾸면 major를 올린다
  * @property {string} [description] 설정 화면에 보일 설명
  * @property {Record<string, (this: ServiceContext, ...args: any[]) => unknown>} methods
- *   부를 수 있는 함수. 인자와 돌려주는 값(Promise면 끝난 값)은 JSON으로 옮길 수 있는 값만 (파일은 protocol의 toWire·fromWire).
- *   던지거나 거절하면 부른 쪽이 그 오류 글자로 거절된다. 부른 사정(ServiceContext)은 this로 받는다 (일반 function으로 쓸 때)
+ *   호출할 수 있는 함수. 인자와 돌려주는 값(Promise면 끝난 값)은 JSON으로 옮길 수 있는 값만 (파일은 protocol의 toWire·fromWire).
+ *   던지거나 거절하면 호출한 쪽이 그 오류 글자로 거절된다. 호출한 사정(ServiceContext)은 this로 받는다 (일반 function으로 쓸 때)
  *
  * @typedef {object} ServiceContext
- * @property {AbortSignal} signal  부른 쪽이 취소했거나 시간이 넘으면 abort된다
- * @property {{ id: string, name: string }} from  부른 스크립트 (스스로 알린 것이라 믿지 않는다)
+ * @property {AbortSignal} signal  호출한 쪽이 취소했거나 시간이 넘으면 abort된다
+ * @property {{ id: string, name: string }} from  호출한 스크립트 (스스로 알린 것이라 믿지 않는다)
  *
  * 서비스 상태 (use)
  * - waiting: 아직 모른다 (아카커맨드와 이어지기 전, 다시 이어지는 중)
@@ -136,7 +136,7 @@ export { PAGE };
  * 아카커맨드와 이어진 상태
  * - waiting: 아직 아카커맨드를 만나지 못했다 (없거나 늦게 뜬다, HMR로 다시 뜨는 중)
  * - ready: 이어졌다
- * - mismatch: 아카커맨드는 있지만 규약 버전이 달라 잇지 않았다 (protocol에 두 버전)
+ * - mismatch: 아카커맨드는 있지만 프로토콜 버전이 달라 연결하지 않았다 (protocol에 두 버전)
  * @typedef {'waiting' | 'ready' | 'mismatch'} Status
  */
 export { setupClientMenu } from './menu.js';
@@ -146,7 +146,7 @@ export { THEME_CSS } from './theme.js';
 /**
  * @param {ScriptInfo} info 이 스크립트 (설정 탭과 로그에 보인다. requires: 필요한 라이브러리)
  * @param {{ gate?: Promise<boolean> }} [options]
- *   gate: 이것이 true로 끝난 뒤에 아카커맨드와 잇기 시작한다 (false면 잇지 않는다). 시험에서 스크립트가 늦게 뜨는 것을 흉내 낼 때 쓴다
+ *   gate: 이것이 true로 끝난 뒤에 아카커맨드와 연결하기 시작한다 (false면 연결하지 않는다). 테스트에서 스크립트가 늦게 뜨는 것을 모킹할 때 쓴다
  */
 export function createClient(info, { gate = Promise.resolve(true) } = {}) {
   const me = `${info.id}#${Math.random().toString(36).slice(2, 10)}`;
@@ -157,7 +157,7 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
   let host = null;
   /** @type {Status} */
   let status = 'waiting';
-  /** 규약 버전이 다른 아카커맨드를 만났을 때 두 버전 @type {{ host: number, client: number } | null} */
+  /** 프로토콜 버전이 다른 아카커맨드를 만났을 때 두 버전 @type {{ host: number, client: number } | null} */
   let mismatch = null;
   /** @type {Set<(s: Status) => void>} */
   const statusListeners = new Set();
@@ -187,13 +187,13 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
    */
   const regs = new Map();
   let nextKey = 0;
-  /** 호스트에 부른 것 @type {Map<number, { resolve: (v: any) => void, reject: (e: Error) => void, onProgress?: (v: any) => void }>} */
+  /** 호스트에 호출한 것 @type {Map<number, { resolve: (v: any) => void, reject: (e: Error) => void, onProgress?: (v: any) => void }>} */
   const pending = new Map();
   let nextCall = 0;
 
   const post = (msg) => send(TO_HOST, { ...msg, c: me });
 
-  /** 제공한 서비스를 부른 것 (호스트의 call 번호 → 정리 신호) @type {Map<number, AbortController>} */
+  /** 제공한 서비스를 호출한 것 (호스트의 call 번호 → 정리 신호) @type {Map<number, AbortController>} */
   const serving = new Map();
 
   /** @param {string} k */
@@ -255,8 +255,8 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
       switch (msg.t) {
         case 'ready': {
           if (msg.p !== PROTOCOL) {
-            // 규약이 다르면 메시지 모양을 믿을 수 없어 잇지 않는다. 그 호스트에는 hello로 이 스크립트를 알린다(호스트가 안내한다)
-            if (mismatch?.host !== msg.p) console.error(`[${info.name}] 아카커맨드 규약 버전이 맞지 않습니다 (아카커맨드 ${msg.p}, 이 스크립트 ${PROTOCOL})`);
+            // 프로토콜이 다르면 메시지 모양을 믿을 수 없어 연결하지 않는다. 그 호스트에는 hello로 이 스크립트를 알린다(호스트가 안내한다)
+            if (mismatch?.host !== msg.p) console.error(`[${info.name}] 아카커맨드 프로토콜 버전이 맞지 않습니다 (아카커맨드 ${msg.p}, 이 스크립트 ${PROTOCOL})`);
             mismatch = { host: Number(msg.p), client: PROTOCOL };
             if (!msg.to && !hostId) post({ t: 'hello', info, p: PROTOCOL });
             if (!hostId) setStatus('mismatch');
@@ -284,7 +284,7 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
           if (msg.h === hostId) answer(msg);
           return;
         case 'cancel':
-          if (msg.h === hostId) serving.get(msg.n)?.abort(new Error('부른 쪽이 취소했습니다'));
+          if (msg.h === hostId) serving.get(msg.n)?.abort(new Error('호출한 쪽이 취소했습니다'));
           return;
         case 'service': {
           const r = regs.get(String(msg.k));
@@ -314,7 +314,7 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
     ac.signal,
   );
 
-  /** 호스트가 부른 콜백에 답한다. 동기로 끝나면 동기로 답한다 */
+  /** 호스트가 호출한 콜백에 답한다. 동기로 끝나면 동기로 답한다 */
   function answer({ n, m, k, a }) {
     const reply = (ok, v) => {
       serving.delete(n);
@@ -332,7 +332,7 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
     else reply(true, result);
   }
 
-  /** 제공한 서비스의 함수를 부른다 @param {ServiceDef} def @param {number} n @param {any} a */
+  /** 제공한 서비스의 함수를 호출한다 @param {ServiceDef} def @param {number} n @param {any} a */
   function serve(def, n, a) {
     const method = String(a?.method);
     const fn = Object.hasOwn(def.methods, method) ? def.methods[method] : null;
@@ -365,7 +365,7 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
   }
 
   /**
-   * 호스트 기능을 부른다
+   * 호스트 서비스를 호출한다
    * @param {string} m @param {unknown} [a]
    * @param {{ signal?: AbortSignal, onProgress?: (v: any) => void }} [opts]
    */
@@ -396,13 +396,13 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
     return !host?.services || host.services.includes(m);
   }
 
-  /** 호스트가 없어도 되는 알림 (없거나 그 기능을 모르면 버린다) @param {string} m @param {unknown} [a] */
+  /** 호스트가 없어도 되는 단방향 메시지 (없거나 그 기능을 모르면 버린다) @param {string} m @param {unknown} [a] */
   function fire(m, a) {
     if (hostId && supports(m)) call(m, a).catch(() => {});
   }
 
   /**
-   * 서비스를 부른다. 아직 없으면(wait) 생길 때까지 기다리고, 시간이 넘으면 거절한다
+   * 서비스를 호출한다. 아직 없으면(wait) 생길 때까지 기다리고, 시간이 넘으면 거절한다
    * @param {UseReg} r @param {string} method @param {unknown[]} args @param {CallOptions} [opts]
    * @returns {Promise<any>}
    */
@@ -498,12 +498,12 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
     get status() {
       return status;
     },
-    /** 규약 버전이 달라 잇지 않았을 때 두 버전, 아니면 null */
+    /** 프로토콜 버전이 달라 연결하지 않았을 때 두 버전, 아니면 null */
     get mismatch() {
       return mismatch;
     },
     /**
-     * 이어진 상태가 바뀌면 부른다 (Tampermonkey 메뉴 바꾸기 등)
+     * 이어진 상태가 바뀌면 호출한다 (Tampermonkey 메뉴 바꾸기 등)
      * @param {(s: Status) => void} fn @param {AbortSignal} [signal] abort되면 뗀다
      */
     onStatus(fn, signal) {
@@ -519,7 +519,7 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
     /** 사이트가 어두운 테마인지. 화면을 열 때 호스트의 data-theme을 이것으로 정한다 */
     isDark: () => !!host?.dark,
     /**
-     * 페이지에 붙이는 화면 호스트에 달 속성 이름. 달아 두면 열려 있는 동안 사이트 테마가 바뀔 때
+     * 페이지에 붙이는 섀도 호스트에 달 속성 이름. 달아 두면 열려 있는 동안 사이트 테마가 바뀔 때
      * 아카커맨드가 data-theme을 바꿔 준다
      */
     get hostAttribute() {
@@ -562,7 +562,7 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
     },
 
     /**
-     * 다른 스크립트가 부를 수 있는 서비스(라이브러리)를 제공한다. 같은 이름은 먼저 등록한 스크립트의 것이 된다.
+     * 다른 스크립트가 호출할 수 있는 서비스(라이브러리)를 제공한다. 같은 이름은 먼저 등록한 스크립트의 것이 된다.
      * 아카커맨드가 다시 떠도 다시 보낸다. 옛 아카커맨드(라이브러리를 모름)면 처음 한 번 알리고 제공하지 않는다
      * @param {ServiceDef} def @param {AbortSignal} signal abort되면 거두고, 쓰던 쪽에는 사라졌다고 알린다
      */
@@ -593,7 +593,7 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
         get status() {
           return r.state.status;
         },
-        /** 지금 부를 수 있는지 */
+        /** 지금 호출할 수 있는지 */
         get available() {
           return r.state.status === 'ready' && !!hostId;
         },
@@ -609,7 +609,7 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
         get reason() {
           return stateText(r);
         },
-        /** 상태가 바뀌면 부른다 @param {(status: ServiceStatus) => void} fn @param {AbortSignal} [sig] abort되면 뗀다 */
+        /** 상태가 바뀌면 호출한다 @param {(status: ServiceStatus) => void} fn @param {AbortSignal} [sig] abort되면 뗀다 */
         onChange(fn, sig) {
           const f = () => fn(r.state.status);
           r.listeners.add(f);
@@ -635,9 +635,9 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
             check();
           });
         },
-        /** 함수를 부른다 (아직 없으면 기다리고, 10초가 넘으면 거절) @param {string} method @param {...unknown} args */
+        /** 함수를 호출한다 (아직 없으면 기다리고, 10초가 넘으면 거절) @param {string} method @param {...unknown} args */
         call: (method, ...args) => invoke(r, method, args),
-        /** 옵션을 주고 부른다 @param {string} method @param {unknown[]} args @param {CallOptions} [opts] */
+        /** 옵션을 주고 호출한다 @param {string} method @param {unknown[]} args @param {CallOptions} [opts] */
         callWith: (method, args, opts) => invoke(r, method, args, opts),
         /** 그만 받아 본다 */
         close: () => ac.abort(),
@@ -645,13 +645,13 @@ export function createClient(info, { gate = Promise.resolve(true) } = {}) {
     },
 
     /**
-     * 화면 아래 알림 @param {string} text @param {number} [ms] 보일 시간 (0이면 다음 알림까지)
+     * 화면 아래 토스트 @param {string} text @param {number} [ms] 보일 시간 (0이면 다음 토스트까지)
      */
     toast: (text, ms) => fire('toast', { text, ms }),
     removeToast: () => fire('removeToast'),
 
     /**
-     * 글쓰기 에디터 설정대로 그림을 올린다. 장마다 서버 응답({ link, … })을 files 순서대로 돌려준다
+     * 글쓰기 에디터 설정대로 이미지를 올린다. 장마다 서버 응답({ link, … })을 files 순서대로 돌려준다
      * @param {Blob[]} files
      * @param {{ signal?: AbortSignal, onProgress?: (done: number) => void }} [opts]
      * @returns {Promise<Record<string, string>[]>}
@@ -720,7 +720,7 @@ function settingsData(s) {
 }
 
 /**
- * 호스트가 준 입력 칸 문맥에 명령어 글자의 자리를 찾는 함수를 붙인다
+ * 호스트가 준 입력 필드 문맥에 명령어 글자의 자리를 찾는 함수를 붙인다
  * @param {{ name: string, args: string, flags: Record<string, true | string>, rich: boolean, ctrl: boolean, text: string }} a
  * @returns {FieldContext}
  */
