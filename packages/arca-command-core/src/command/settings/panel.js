@@ -6,13 +6,13 @@ import { createHost, applyHostTheme, getConfig } from '../config.js';
 import { PROTOCOL } from 'arca-command-client/protocol';
 
 /**
- * 명령어를 쓸 수 있는 곳(SettingsItem.places)의 기본 이름과 풀이(마우스를 올리면 보임). 스크립트가 placeLabels로 바꿀 수 있다.
+ * 명령어를 쓸 수 있는 곳(SettingsItem.places)의 이름과 풀이(마우스를 올리면 보임). 스크립트가 바꿀 수 없다.
  * 이 순서대로 모두 보이고, 안 되는 곳은 ✕로 보인다
  */
 const PLACES = {
-  body: { label: '본문', title: 'HTML을 넣을 수 있는 입력 칸' },
-  comment: { label: '댓글', title: '글자만 넣는 입력 칸' },
-  palette: { label: '명령어 입력', title: '입력칸이 아닌 곳에서 / 를 누르면 뜨는 입력창 (모든 화면)' },
+  body: { label: '게시물 작성', title: '글쓰기·글 수정 화면의 본문' },
+  comment: { label: '댓글 작성', title: '글 보기 화면의 댓글창' },
+  palette: { label: '명령어 입력', title: '입력 필드가 아닌 곳에서 / 를 누르면 뜨는 명령어 팔레트 (모든 화면)' },
 };
 
 /** 명령어 보기 왼쪽 목록의 `공통 설정` 항목 id (명령어 항목 id와 겹치지 않게) */
@@ -890,7 +890,7 @@ export class SettingsPanel {
     out.push(head);
 
     if (f.description) out.push(el('p', 'desc', f.description));
-    out.push(renderPlaces(f.places ?? [], this.script?.placeLabels));
+    out.push(renderPlaces(f.places ?? []));
 
     if (f.actions?.length) {
       const list = el('div', 'options');
@@ -1180,12 +1180,11 @@ function shortName(name) {
 
 /**
  * 명령어를 쓸 수 있는 곳 한 줄: 모든 곳을 늘어놓고 되는 곳은 ✓, 안 되는 곳은 흐린 ✕로 보인다
- * @param {import('../registry.js').Place[]} places @param {Script['placeLabels']} [labels] 스크립트가 바꾼 이름
+ * @param {import('../registry.js').Place[]} places
  */
-function renderPlaces(places, labels = {}) {
+function renderPlaces(places) {
   const row = el('p', 'places', '쓸 수 있는 곳:');
-  for (const [key, base] of Object.entries(PLACES)) {
-    const { label, title } = labels[key] ?? base;
+  for (const [key, { label, title }] of Object.entries(PLACES)) {
     const ok = places.includes(/** @type {any} */ (key));
     const chip = el('span', ok ? 'place on' : 'place off', `${ok ? '✓' : '✕'} ${label}`);
     chip.title = `${title}: ${ok ? '쓸 수 있습니다' : '쓸 수 없습니다'}`;

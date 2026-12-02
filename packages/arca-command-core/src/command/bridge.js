@@ -44,7 +44,6 @@ export function startBridge({ info, services, onMismatch, signal }) {
    * @property {Map<string, CommandEntry>} commands  등록한 명령어 (키 → 설정 화면에 보일 것·값·레지스트리 손잡이). 등록한 순서대로
    * @property {import('./settings/index.js').CommonSection[]} common  공통 설정 섹션 (hello)
    * @property {Record<string, { values: Record<string, unknown>, custom: boolean }>} commonState  공통 설정의 지금 값
-   * @property {Record<string, { label: string, title: string }> | undefined} placeLabels
    * @property {Map<number, AbortController>} calls  이 클라이언트가 호출한 호스트 서비스 (취소용)
    * @property {boolean} hello  hello를 받았는지 (info를 안다)
    * @property {number} since   hello를 받은 때 (안내를 띄우기 전에 조금 기다린다)
@@ -124,7 +123,6 @@ export function startBridge({ info, services, onMismatch, signal }) {
         commands: new Map(),
         common: [],
         commonState: {},
-        placeLabels: undefined,
         calls: new Map(),
         hello: false,
         since: 0,
@@ -361,9 +359,6 @@ export function startBridge({ info, services, onMismatch, signal }) {
       get common() {
         return c.common;
       },
-      get placeLabels() {
-        return c.placeLabels;
-      },
       libraries: () => libraryInfo(id),
       read() {
         const list = [...c.commands];
@@ -517,7 +512,6 @@ export function startBridge({ info, services, onMismatch, signal }) {
         const s = msg.settings && typeof msg.settings === 'object' ? msg.settings : {};
         c.common = sectionsOf(s.common);
         c.commonState = commonStateOf(s.commonState, c.common);
-        c.placeLabels = s.placeLabels && typeof s.placeLabels === 'object' ? s.placeLabels : undefined;
         if (!c.hello) c.since = Date.now();
         c.hello = true;
         log(`스크립트 연결: ${c.info.name} ${c.info.version}`);

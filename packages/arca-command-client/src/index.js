@@ -161,13 +161,12 @@ export { THEME_CSS, NOTICE_CSS, NOTICE_ICONS } from './theme.js';
 
 /**
  * @param {ScriptInfo} info 이 스크립트 (설정 화면과 로그에 보인다. requires: 필요한 라이브러리)
- * @param {{ gate?: Promise<boolean>, storage?: SettingStorage, common?: CommonSection[], placeLabels?: Partial<Record<Place, { label: string, title: string }>> }} [options]
+ * @param {{ gate?: Promise<boolean>, storage?: SettingStorage, common?: CommonSection[] }} [options]
  *   gate: 이것이 true로 끝난 뒤에 아카커맨드와 연결하기 시작한다 (false면 연결하지 않는다). 테스트에서 스크립트가 늦게 뜨는 것을 모킹할 때 쓴다
  *   storage: 설정 값을 저장할 함수 ({ get: GM_getValue, set: GM_setValue }). 없으면 메모리에만 둔다
  *   common: 공통 설정 섹션. 설정 화면의 명령어 목록 맨 위 `공통 설정` 하나에 모아 보인다
- *   placeLabels: 설정 화면에 보일 쓸 수 있는 곳의 이름과 풀이 (없으면 아카커맨드의 기본 이름)
  */
-export function createClient(info, { gate = Promise.resolve(true), storage, common = [], placeLabels } = {}) {
+export function createClient(info, { gate = Promise.resolve(true), storage, common = [] } = {}) {
   const store = createSettingStore(storage);
   for (const [i, sec] of common.entries()) {
     if (!sec?.id || common.findIndex((x) => x.id === sec.id) !== i) throw new Error(`공통 설정 섹션 id가 없거나 겹칩니다: ${sec?.id}`);
@@ -220,8 +219,8 @@ export function createClient(info, { gate = Promise.resolve(true), storage, comm
   let nextCall = 0;
 
   const post = (msg) => send(TO_HOST, { ...msg, c: me });
-  /** 이 스크립트를 알린다. 공통 설정·쓸 수 있는 곳 이름과 공통 설정의 지금 값도 싣는다 */
-  const hello = () => post({ t: 'hello', info, settings: { placeLabels, common: common.map(sectionData), commonState: commonState() } });
+  /** 이 스크립트를 알린다. 공통 설정과 그 지금 값도 싣는다 */
+  const hello = () => post({ t: 'hello', info, settings: { common: common.map(sectionData), commonState: commonState() } });
 
   /** 명령어가 켜져 있는지 @param {CommandDef} d */
   const enabledOf = (d) => store.enabled(d.name, d.defaultEnabled !== false);

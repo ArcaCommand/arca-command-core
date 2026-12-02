@@ -145,8 +145,8 @@ describe('명령어 보기', () => {
     click('[data-id="a"]');
     let r = read();
     expect(r?.detail).toContain('과일 목록');
-    expect(r?.detail).toContain('✓ 본문');
-    expect(r?.detail).toContain('✕ 댓글');
+    expect(r?.detail).toContain('✓ 게시물 작성');
+    expect(r?.detail).toContain('✕ 댓글 작성');
     expect(/** @type {HTMLInputElement} */ ($('input[data-role="enabled"]')).checked).toBe(true);
     change('input[data-role="enabled"]', (x) => (x.checked = false));
     expect(s.setEnabled).toHaveBeenCalledWith('a', false);
@@ -167,11 +167,22 @@ describe('명령어 보기', () => {
     expect($('.detail-head code.kind')).toBeNull();
   });
 
+  it('쓸 수 있는 곳의 이름은 엔진이 정하고, 스크립트가 보낸 이름은 쓰지 않는다', () => {
+    script({ placeLabels: { body: { label: '가짜', title: '가짜' }, comment: { label: '가짜', title: '가짜' } } });
+    openSettings('ta');
+    click('[data-id="a"]');
+    const r = read();
+    expect(r?.detail).toContain('✓ 게시물 작성');
+    expect(r?.detail).toContain('✕ 댓글 작성');
+    expect(r?.detail).not.toContain('가짜');
+    expect($('.place.on').title).toBe('글쓰기·글 수정 화면의 본문: 쓸 수 있습니다');
+  });
+
   it('세부 설정이 없는 명령어도 쓸 수 있는 곳을 보인다', () => {
     script();
     openSettings('ta');
     click('[data-id="b"]');
-    expect(read()?.detail).toContain('✕ 본문');
+    expect(read()?.detail).toContain('✕ 게시물 작성');
     expect(read()?.detail).toContain('세부 설정이 없는 명령어입니다');
   });
 

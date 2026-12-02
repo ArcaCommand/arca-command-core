@@ -10,7 +10,7 @@
  *
  * 클라이언트 → 호스트 (TO_HOST), c: 클라이언트 id
  * - hello { info, settings }               버전이 같은 호스트의 announce를 받았을 때 (새 호스트면 다시)
- *                                          settings: { placeLabels?, common: 함수를 뺀 공통 설정 섹션, commonState: { [섹션]: { values, custom } } }
+ *                                          settings: { common: 함수를 뺀 공통 설정 섹션, commonState: { [섹션]: { values, custom } } }
  * - bye                                    정리될 때
  * - command { k, def, state } / uncommand { k } / refresh { k }   명령어 등록
  *                                          def: 함수를 뺀 CommandData (설정의 options·actions 포함), state: { enabled, values, custom }

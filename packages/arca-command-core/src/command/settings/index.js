@@ -22,8 +22,6 @@ import { SettingsPanel } from './panel.js';
  * @property {string} version
  * @property {SettingsItem[]} items  목록에 보일 명령어 (이 순서대로)
  * @property {CommonSection[]} [common]  공통 설정. 모든 섹션을 왼쪽 목록 맨 위의 `공통 설정` 하나에 모아 보인다
- * @property {Partial<Record<Place, { label: string, title: string }>>} [placeLabels]
- *   쓸 수 있는 곳의 이름과 풀이 (없으면 엔진의 기본 이름)
  * @property {() => SettingsState} read  지금 값
  * @property {(id: string, enabled: boolean) => void | Promise<unknown>} setEnabled  명령어(id: 항목 id) 켜기/끄기
  * @property {(id: string, key: string, value: unknown) => void | Promise<unknown>} setOption
