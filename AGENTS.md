@@ -25,7 +25,7 @@
 - **`git push` 금지**: 사용자가 하라고 할 때만 한다(`main` 푸시 시 자동 배포될 수 있음).
 - **사용자 포트 보호**: 사용자가 띄운 `pnpm dev` 포트(`tools/scripts.mjs`의 `USER_PORTS`: `3200`, `3230`, `3231`, `3210`, `3220`)는 끄거나 테스트에 쓰지 않는다.
 - **작업 마무리 3단계**:
-  1. `pnpm test` 통과 확인 후 커밋
+  1. `pnpm test` 통과 확인 후 커밋 (`AGENTS.md`·`docs/`만 고쳤으면 테스트 없이 커밋)
   2. 에이전트가 띄운 테스트 서버 종료 (`pnpm dev:test:stop`)
   3. 사용자가 거들어야 하는 경우가 아니면 테스트 브라우저 종료 (`pnpm browser:stop`)
 
@@ -64,7 +64,7 @@
 
 상세 하네스, 테스트 클라이언트, 디버그 게이트, 배포 절차는 [docs/testing-and-release.md](docs/testing-and-release.md)를 본다.
 
-- **기본 검증**: 수정마다 먼저 `pnpm test`(Vitest)를 돌린다.
+- **기본 검증**: 수정마다 먼저 `pnpm test`(Vitest)를 돌린다. `AGENTS.md`·`docs/`만 고쳤으면 테스트(유닛·브라우저)를 돌리지 않는다.
 - **언제 브라우저 테스트까지 돌리나**:
   - `command/` 판단·프로토콜·브리지·설정 흐름만 고쳤다면 `pnpm test` + `pnpm build`까지.
   - 아래에 닿으면 `pnpm browser:test`(smoke, 해당 묶음이 있으면 `basic`·`scenarios`·`library`)를 돌린다:

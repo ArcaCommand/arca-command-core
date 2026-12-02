@@ -63,6 +63,7 @@
 
 ### 언제 브라우저 테스트까지 돌리나
 
+- `AGENTS.md`·`docs/`만 고쳤으면 테스트를 돌리지 않는다.
 - 명령어 엔진의 판단·프로토콜·브리지·설정 값 흐름만 고쳤으면 `pnpm test`와 `pnpm build`까지만 한다.
 - 다음을 고쳤으면 `pnpm browser:test`(smoke, 10초 남짓)도 돌린다. 고친 곳이 `basic`·`scenarios`·`library`에만 있는 검사에 닿으면 그 묶음도 돌린다.
   - `site/`·`host.js`(아카라이브 페이지·에디터·업로드·테마)
