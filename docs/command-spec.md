@@ -19,17 +19,17 @@
 
 ## 명령어 등록 (`CommandDef`)
 
-다른 스크립트는 명령어를 기능의 `run()`에서 `client.registerCommand(정의, signal)`로 **한 번** 등록한다(엔진 안 명령어 `/settings`는 `command/index.js`의 `registerCommand`). 기능이 실행되는 페이지에서만 등록되므로 그 페이지에서만 보인다. 정의 스펙(`CommandDef`)은 `arca-command-client`(`packages/arca-command-client/src/index.js`)에 있고, 엔진 쪽 스펙(아카커맨드 `command/registry.js`)과 같다.
+다른 스크립트는 명령어를 `client.registerCommand(정의, signal)`로 **한 번** 등록한다(엔진 안 명령어 `/settings`는 `command/index.js`의 `registerCommand`). 한 클라이언트가 같은 `name`을 두 번 등록하면 던진다(설정 값을 이름으로 저장한다). 정의 스펙(`CommandDef`)은 `arca-command-client`(`packages/arca-command-client/src/index.js`)에 있고, 엔진 쪽 스펙(아카커맨드 `command/registry.js`)과 같다(설정 필드만 클라이언트에 더 있다).
 
 - 정의의 함수(`suggest`·`enter`·`pick`·`run`·`picture`)는 기능 쪽에 남고 아카커맨드가 메시지로 호출한다(`command/bridge.js`). 그래서 **후보(`Candidate`)·`value`·결과는 JSON으로 옮길 수 있는 값**만 쓴다(함수·DOM·Map 금지, `value`를 비교할 때도 같은 객체라고 기대하지 않는다). `suggest`는 Promise를 돌려줘도 된다.
 - **기능은 입력 필드의 키를 직접 받지 않는다.** 키·한글 조합·직접 친 `/`·옵션 바·명령어 목록·후보 목록·그리드·두 번째 단계·텍스트 바꾸기는 입력 필드 핸들러(`command/field/index.js`)가 한 피커로 맡는다. 기능은 아래 콜백으로 무엇을 보일지·무엇을 할지만 정한다. 엔진에 없는 동작이 필요하면 기능에서 키를 받지 말고 엔진(스펙)을 넓힌다.
-- `places`: 쓸 곳. `body`(본문 등 HTML을 넣는 필드), `comment`(댓글창 등 텍스트만 넣는 필드), `palette`(명령어 팔레트). 기능 정의의 `places`에도 같게 적는다.
+- `places`: 쓸 곳. `body`(본문 등 HTML을 넣는 필드), `comment`(댓글창 등 텍스트만 넣는 필드), `palette`(명령어 팔레트). 설정 화면에도 이것이 `쓸 수 있는 곳`으로 보인다.
 - `description`은 입력 필드 명령어 목록의 설명, `paletteDescription`은 명령어 팔레트에서만 다르게 보일 설명이다. `glyph`는 명령어 목록의 이모지.
 - `usage`는 입력 필드에서 이름을 끝까지 쳤을 때 상태 표시줄에 보일 사용법이다. 받는 것은 `args`로 앞에 붙여 보이므로(`command-line.js`의 `usageText`) `usage`에는 그 밖의 것(`Enter 그리드 피커` 등)만 쓰고 `<이름>` 같은 표기는 쓰지 않는다. 명령어 팔레트에는 보이지 않는다.
 - 자동 완성: 인자 없이 이름 뒤 Enter로만 실행하는 명령어(`/d`·`/settings`)는 `noArgs: true`(목록에서 고르면 이름을 채우고 바로 `enter`), 인자 없이 `/<이름>`만으로도 되는 명령어(`/e`·`/tw`의 그리드 피커, `/cc`의 기준 환율)는 `optionalArgs: true`(**공백 없이** 이름만 채움), 둘 다 아니면 `/<이름> `까지 채워 인자를 이어 치게 한다. 플래그를 채울 때도 값을 받는 플래그이거나 인자가 꼭 필요한 명령어일 때만 뒤에 공백을 넣는다. 명령어 팔레트의 Tab 자동 완성도 인자가 없는 명령어(`suggest`·`args`가 없는 것)는 공백을 넣지 않는다.
-- `suggest({ args, flags, view })`: 후보. `view`는 `list`(입력 필드에서 인자를 치는 동안·Enter로 연 목록), `grid`(그리드. `args`가 검색어), `palette`(명령어 팔레트). 후보 배열(`Candidate`: `label`·`detail`·`chip`·`hit`·`glyph`·`picture`·`value`·`options`), 그리드에서 검색어가 없을 때 그룹으로 나눈 후보 `{ groups }`, 후보 대신 보일 힌트 `{ hint }` 중 하나를 돌려준다. 입력 필드에서는 인자를 공백 없는 토큰 하나로 치는 동안만 호출한다(뒤에 공백을 치면 닫힌다).
+- `suggest({ args, flags, view, options })`: 후보. `view`는 `list`(입력 필드에서 인자를 치는 동안·Enter로 연 목록), `grid`(그리드. `args`가 검색어), `palette`(명령어 팔레트). 후보 배열(`Candidate`: `label`·`detail`·`chip`·`hit`·`glyph`·`picture`·`value`·`options`), 그리드에서 검색어가 없을 때 그룹으로 나눈 후보 `{ groups }`, 후보 대신 보일 힌트 `{ hint }` 중 하나를 돌려준다. 입력 필드에서는 인자를 공백 없는 토큰 하나로 치는 동안만 호출한다(뒤에 공백을 치면 닫힌다).
 - `enter`: 입력 필드에서 인자 없이 Enter를 쳤을 때(`/tw`, `/tw -g`, `/tw `). `'list'`는 인자 없는 `suggest` 결과를 목록으로(`/cc` 기준 환율, `/cut` 상태), `'grid'`는 검색창과 그리드(`/e`·`/tw`), 함수면 그것을 호출한다(`/d` 에디터, `/settings`). 이름만 친 동안에는 어느 명령어도 자기 목록을 띄우지 않고 명령어 목록이 같은 모양으로 보인다.
-- `pick(choice, ctx)`: 입력 필드에서 후보를 골랐을 때. `run({ args, flags, choice })`: 명령어 팔레트에서 실행했을 때(팔레트를 닫은 뒤).
+- `pick(choice, ctx)`: 입력 필드에서 후보를 골랐을 때. `run({ args, flags, choice, options })`: 명령어 팔레트에서 실행했을 때(팔레트를 닫은 뒤).
 - `enter` 함수와 `pick`은 할 일을 **값으로 돌려준다**: `{ write: 문자열 | { html, text } }`(명령어 텍스트를 바꿔 쓰기. html은 본문, text는 댓글창), `{ remove: true }`(지우기. 본문에서 줄이 비면 이어 쓸 수 있게 `<br>`을 되살린다), `{ open: 'list' | 'grid' }`. Promise여도 된다. 명령어 텍스트가 그 사이 바뀌었으면 엔진은 쓰지 않는다.
 - 입력 필드를 직접 다뤄야 하는 경우(대화문 에디터처럼 그 자리에 표를 넣기)에만 `enter`·`pick`이 **호출된 그때(동기로)** `ctx.target()`을 호출해 명령어 텍스트의 위치(`field`·`node`·`start`·`end`·`intact()`·`remove()`·`caretToEnd()`)를 받는다. 페이지 DOM은 스크립트끼리 함께 보므로 그 뒤로는 DOM을 직접 고친다. 에디터에 넣기·실행 취소 단계는 `client.insertHtml`·`client.saveUndo`로 한다(에디터는 아카커맨드가 안다). 엔진 쪽 `FieldContext`의 `spot`·`write()` 등은 엔진 안 명령어(`/settings`)만 쓴다.
 - 후보를 고른 뒤 한 번 더 골라야 하면(예: 멤버의 서브 계정) 후보에 `options`를 넣는다. 둘 이상이면 고를 때 목록이 그것으로 바뀌고(그리드에서 왔으면 명령어 아래 목록으로), Esc는 앞 단계(목록이나 그리드)로 돌아간다. `pick`·`run`에는 고른 두 번째 단계 후보가 온다.
@@ -37,6 +37,17 @@
 - `list`: 입력 필드 목록·그리드의 문구. `title`(접근성), `placeholder`(그리드 검색창), `empty`(후보가 없을 때), `verb`(상태 표시줄의 `Enter 첫 후보 <verb>`, 기본 `넣기`).
 - 후보가 서버 데이터에 달렸으면(`/cc`의 환율, 멤버 목록) `registerCommand`가 돌려준 `refresh()`를 데이터를 받은 뒤 호출한다. 열려 있는 목록·그리드·팔레트를 다시 맞춘다.
 - 후보에 이모지가 아닌 이미지(멤버 프로필 사진 등)를 그리려면 후보의 `picture`에 이미지를 찾을 문자열(예: 사진 주소)를 넣고, 정의의 `picture(key) → Promise<Blob | null>`가 이미지를 준다(메시지로는 base64로 간다). 엔진이 받아서 그리고(`command/ui/picture.js`, 같은 키는 한 번만 받는다), 받기 전·받지 못하면 `glyph`의 첫 이모지를 둔다.
+
+## 명령어의 설정
+
+명령어 하나가 자기 설정을 들고 등록한다. 설정 화면의 명령어 목록은 그 스크립트가 등록한 명령어(등록한 순서)이고, 따로 등록하는 설정 탭은 없다.
+
+- `defaultEnabled`(기본 `true`): 설정이 없을 때 켜져 있는지. 끈 명령어는 등록한 채로 두고, 엔진이 입력 필드 명령어 목록·명령어 팔레트에서 뺀다(엔진 쪽 `CommandDef.enabled()`). 스크립트가 다시 등록하지 않는다.
+- `options`: 세부 설정(`{ key, label, description?, type: 'toggle' | 'select', default, choices? }`). 값은 콜백(`suggest`·`enter`·`pick`·`run`)의 `ctx.options`로 **부를 때마다** 받는다. 값이 바뀌어도 명령어를 다시 등록하거나 다시 시작하지 않는다.
+- `actions`: 설정 화면의 동작 버튼(`{ key, label, description?, busyText?, run }`). `run`이 돌려준 글자를 화면 아래 안내에 보이고, 던지면 실패로 보인다.
+- 값은 `arca-command-client`가 스크립트의 GM 저장소에 저장한다(`createClient`의 `storage: { get: GM_getValue, set: GM_setValue }`, `store.js`). 키는 명령어 `name` 그대로이고, 기본값과 다르게 바꾼 것만 저장한다. 이름을 바꾸면 그 명령어의 값은 이어지지 않는다. 없어진 명령어의 값은 지우지 않는다(등록된 것만 읽는다).
+- 스크립트 전체에 걸리는 설정은 명령어와 따로 `createClient`의 `common`(공통 설정 섹션: `{ id, title?, description?, options?, actions? }`)으로 넘긴다. 키는 `common:<섹션 id>`이고, 스크립트는 `client.common(id).get()`으로 읽고 `onChange(fn, signal)`로 설정 화면에서 바뀐 것을 받는다. 공통 모듈의 데이터(`api.js` 등)를 명령어가 가져다 쓰는 것은 막지 않는다.
+- 다른 탭에서 바꾼 값은 따라가지 않는다(설정 화면에서 바꾼 값은 클라이언트가 바로 돌려준다).
 
 ## 플래그(옵션)와 받는 것
 

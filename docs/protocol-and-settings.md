@@ -7,7 +7,8 @@
 ```
 packages/
 ├─ arca-command-client/src/ # arca-command-client. 이 패키지 밖은 import하지 않는다 (platform/도 쓰지 않는다)
-│  ├─ index.js          # createClient(info, { gate }) → { ready, status·onStatus·mismatch, supports, page, isDark, hostAttribute, registerCommand, registerSettings, openSettings, toast, upload, insertHtml, saveUndo, provide, use }, 스펙 타입
+│  ├─ index.js          # createClient(info, { gate, storage, common, placeLabels }) → { ready, status·onStatus·mismatch, supports, page, isDark, hostAttribute, registerCommand, common, openSettings, toast, upload, insertHtml, saveUndo, provide, use }, 스펙 타입
+│  ├─ store.js          # 명령어·공통 설정 값 저장 (storage에 명령어 이름·`common:<섹션>` 키로, 기본값과 다른 것만)
 │  ├─ menu.js           # setupClientMenu: Tampermonkey 메뉴를 연결 상태에 따라 `설정`·`⚠ 아카커맨드 필요`·`⚠ 아카커맨드 버전이 맞지 않음`으로
 │  ├─ notice.js         # setupClientNotice: 아카커맨드가 없거나 버전이 맞지 않을 때 화면 아래 안내 배너 (스크립트가 여럿이어도 하나)
 │  ├─ theme.js          # THEME_CSS (arca-command-client/theme): 모든 화면이 함께 쓰는 색 변수와 all: initial·color-scheme
@@ -17,7 +18,7 @@ packages/
 │  ├─ host.js           # 페이지 판별, startCommands(아카라이브 입력 필드·테마·호스트 속성, 다른 스크립트에 줄 info·services), 테마 감시, Tampermonkey 메뉴 `설정`
 │  ├─ command/          # 명령어 엔진. 사이트·홀로라이브·멤버를 모르고 platform/과 arca-command-client/protocol만 import한다. 밖(host.js)에서는 index.js만 쓴다
 │  │  ├─ index.js       # 입구: startCommands(→ themeChanged), registerCommand·registerSettings·openSettings(엔진 안 `/settings`·메뉴용), fromWire, 스펙 타입
-│  │  ├─ bridge.js      # 다른 스크립트와 연결하는 브리지: 받은 명령어·설정 탭을 프록시 정의로 등록하고 콜백은 메시지로 호출한다. 클라이언트가 호출하는 기능은 services로.
+│  │  ├─ bridge.js      # 다른 스크립트와 연결하는 브리지: 받은 명령어를 프록시 정의로 등록하고 콜백은 메시지로 호출한다. 스크립트마다 설정 화면의 스크립트를 만든다. 클라이언트가 호출하는 기능은 services로.
 │  │  │                 #   라이브러리(provide·use) 중개: 이름 주인·상태·버전·호출을 넘기고 돌려준다
 │  │  ├─ library-notice.js # 필요한 라이브러리가 없거나 버전이 맞지 않을 때의 안내 배너 (아카커맨드가 그린다)
 │  │  ├─ config.js      # startCommands로 받은 설정 (richFields·plainFields·isDark·hostAttribute), 섀도 호스트 만들기(createHost·applyHostTheme)
@@ -28,9 +29,9 @@ packages/
 │  │  │  ├─ text-field.js # 명령어를 바로 실행하는 입력 필드: 커서 앞 텍스트 읽기·바꾸기·위치 (readCaret → Spot). 필드의 선택자는 config에서 받는다
 │  │  │  └─ typed-slash.js # 입력 필드에서 사용자가 직접 친 `/` 기억하기 (isTypedSlash·keepTypedSlash·forgetTypedSlash)
 │  │  ├─ palette/       # 명령어 팔레트 (startCommands가 시작)
-│  │  ├─ settings/      # 설정 화면 (startCommands가 시작, `/settings` 명령어도). 스크립트마다 설정 하나를 등록한다(bridge가 받은 registerSettings).
+│  │  ├─ settings/      # 설정 화면 (startCommands가 시작, `/settings` 명령어도). 스크립트마다 하나(bridge가 만들어 registerSettings로 등록한다).
 │  │  │                 #   명령어 뷰(스크립트 드롭다운 › 공통 설정·명령어)·라이브러리 뷰·정보 뷰(엔진과 이어진 스크립트의 버전)로 나뉜다
-│  │  │                 #   화면은 그리기만 하고 값 읽기·바꾸기·동작은 스크립트의 함수(read·setEnabled·setOption·reset·runAction)를 호출한다
+│  │  │                 #   화면은 그리기만 하고 값 읽기·바꾸기·동작은 SettingsScript의 함수(명령어: setEnabled·setOption·reset·runAction, 공통 설정: setCommonOption·resetCommon·runCommonAction, resetAll)를 호출한다
 │  │  └─ ui/
 │  │     ├─ picker/     # 후보 피커: 커서 아래 목록(inline)·검색창과 그리드(full). 후보는 { item, name, label, chip, hit }, 이미지는 glyph(이모지)·picture(그 밖의 이미지) 콜백으로 받는다
 │  │     ├─ flag-line.js # 옵션 바: 목록과 상태 표시줄 사이에 명령어 옵션(플래그)을 칩으로 (내용은 command-line.js의 flagLine)
@@ -44,7 +45,7 @@ packages/
 │  │  ├─ editor.js      # 글쓰기 에디터(Froala): getEditor, 커서 위치에 HTML 넣기(insertHtml), 실행 취소 단계(saveUndo)
 │  │  └─ upload.js      # 글쓰기 에디터 설정대로 이미지 업로드 (uploadAll → 장마다 { link }). 올린 주소는 조회 키가 30분쯤 뒤 만료되므로 글 밖에 저장하지 않는다
 │  └─ ui/toast.js       # 화면 아래 잠깐 뜨는 토스트 (showToast(문자열, 시간), 시간 0이면 진행 상황처럼 계속 둔다). 다른 스크립트는 client.toast로 호출한다
-packages/test-client/   # 테스트 클라이언트. 기능 쪽 스크립트와 같은 구조(main·client·settings·features)
+packages/test-client/   # 테스트 클라이언트. 기능 쪽 스크립트와 같은 구조(main·client·commands·common·library)
 packages/*/test/        # 유닛 테스트. src/와 같은 폴더 구조
 tools/                  # 테스트 도구. scripts.mjs: 테스트하는 스크립트 목록, test/gm.js: 유닛 테스트의 가짜 GM API
 .github/workflows/      # 배포. release.yml: 아카커맨드 Release, publish-client.yml: arca-command-client npm
@@ -58,7 +59,7 @@ tools/                  # 테스트 도구. scripts.mjs: 테스트하는 스크�
 ```
 
 - 오른쪽은 왼쪽을 가져다 쓸 수 있고, 반대로는 쓰지 않는다.
-- **다른 스크립트(기능 쪽)는 아카커맨드를 import하지 않는다**(다른 저장소다). 명령어·설정 탭 등록, 페이지 종류(`client.page`, `PAGE`)·테마(`client.isDark()`)·섀도 호스트 속성(`client.hostAttribute`)·토스트(`client.toast`)·이미지 업로드(`client.upload`)·본문 넣기(`client.insertHtml`)·실행 취소 단계(`client.saveUndo`)·설정 화면 열기(`client.openSettings`)는 모두 `client.js`의 `client`로 쓴다.
+- **다른 스크립트(기능 쪽)는 아카커맨드를 import하지 않는다**(다른 저장소다). 명령어 등록(설정 포함)·공통 설정 읽기(`client.common`), 페이지 종류(`client.page`, `PAGE`)·테마(`client.isDark()`)·섀도 호스트 속성(`client.hostAttribute`)·토스트(`client.toast`)·이미지 업로드(`client.upload`)·본문 넣기(`client.insertHtml`)·실행 취소 단계(`client.saveUndo`)·설정 화면 열기(`client.openSettings`)는 모두 `client.js`의 `client`로 쓴다.
 - 기능에 아카라이브 지식(선택자·에디터 등)이 새로 필요하면 기능에 넣지 말고 아카커맨드의 `site/`에 두고 `host.js`의 `services`와 `arca-command-client`에 기능을 더한다(프로토콜을 넓힐 때는 아래 "스크립트 사이 프로토콜"을 따른다).
 - `arca-command-client`는 자기 패키지 밖을 import하지 않는다(`platform/`도 쓰지 않는다). 서드파티가 이것만 받아 쓸 수 있어야 한다.
 - `command/`는 `platform/`과 `arca-command-client/protocol`·`arca-command-client/theme` 말고는 import하지 않는다. 사이트에 맞출 것(입력 필드 선택자·테마·호스트 속성)과 다른 스크립트에 줄 것(info·services)은 `host.js`가 `startCommands`로 넘긴다. 엔진에 사이트·멤버 지식이 필요해지면 엔진에 넣지 말고 설정이나 콜백(예: 명령어의 `picture`)으로 받게 한다.
@@ -67,17 +68,20 @@ tools/                  # 테스트 도구. scripts.mjs: 테스트하는 스크�
 - 같은 파일 안에 왼쪽 폴더에 둘 부분과 오른쪽 폴더에 둘 부분이 섞이면 나눈다(예: 엔진의 `ui/twemoji.js`는 사이트를 모르는 그리기만 맡는다).
 - `arca-command-client`를 바꾸면 그것을 쓰는 다른 저장소가 새 버전을 받아야 반영된다. npm으로 배포하고, 다른 저장소는 npm의 버전을 받는다.
 
-## 설정 화면과 기능 쪽 스크립트
+## 설정 화면과 명령어 설정
 
-기능 쪽 스크립트의 기능 스펙(`id`·`pages`·`options`·`actions`·`run(ctx)` 등)은 그 저장소의 지침(`AGENT.md` 등)에 있다. 아카커맨드가 알아야 하는 것은 아래뿐이다.
+설정 항목은 명령어다. 명령어가 자기 설정(`defaultEnabled`·`options`·`actions`)을 들고 등록하고(명령어 쪽 스펙은 [command-spec.md](command-spec.md)의 "명령어의 설정"), 스크립트 전체에 걸리는 것은 `createClient`의 `common`(공통 설정)으로 넘긴다. 따로 등록하는 설정 탭은 없다.
 
-- 설정 화면(`command/settings/`)은 스크립트가 `client.registerSettings`로 넘긴 기능 목록(`SettingsItem`)과 `options` 스펙만 보고 그린다. 새 종류의 입력(숫자 등)이 필요하면 `command/settings/index.js`의 `SettingOption`, `command/settings/panel.js`의 `renderOption`을 고치고, 기능 쪽 스크립트의 값 검사(`settings/store.js`의 `isValid`)도 그 저장소에서 맞춘다.
-- 설정 화면은 값을 직접 저장하지 않는다. GM 저장소가 스크립트마다 따로라서, 화면은 스크립트가 등록한 함수(`read`·`setEnabled`·`setOption`·`reset`·`runAction`)를 메시지로 호출해 값을 읽고 바꾼다. 그래서 `SettingsItem`에는 함수를 넣지 않는다. 값이 화면 밖(다른 탭)에서 바뀌면 스크립트가 `registerSettings`가 돌려준 `changed()`를 호출한다.
+- 설정 화면(`command/settings/`)의 스크립트 하나(`SettingsScript`)는 `bridge.js`가 그 스크립트의 명령어(등록한 순서)와 `hello`로 받은 공통 설정·`placeLabels`로 만든다. 명령어 항목(`SettingsItem`)은 **등록 키 `k`**로 가리키고 이름은 `/<name>`으로 보인다. 명령어·공통 설정·라이브러리 중 하나라도 있으면 설정 화면에 보인다.
+- 새 종류의 입력(숫자 등)이 필요하면 `command/settings/index.js`의 `SettingOption`, `command/settings/panel.js`의 `renderOption`, `bridge.js`의 모양 확인(`optionsOf`), `arca-command-client`의 값 검사(`store.js`의 `isValid`)를 함께 고친다.
+- 설정 화면은 값을 직접 저장하지 않는다. GM 저장소가 스크립트마다 따로라서, 값은 `arca-command-client`가 그 스크립트의 저장소에 저장한다(`createClient`의 `storage`). 화면이 값을 바꾸면 `bridge.js`가 클라이언트에 `call`(명령어: `setting.enable`·`setting.option`·`setting.reset`·`setting.action`을 `k`로, 공통 설정: `common.option`·`common.reset`·`common.action`, 스크립트 전체: `script.reset`)로 묻고, 응답의 새 값(`state`)을 둔다. 명령어용과 공통 설정용 호출을 섞지 않는다.
+- 꺼진 명령어는 등록한 채로 둔다. `bridge.js`가 켜짐이 바뀐 것을 받으면 레지스트리에 알려(`refresh`) 입력 필드 명령어 목록·팔레트에서 뺀다(`CommandDef.enabled()`).
+- 다른 탭에서 바꾼 값은 따라가지 않는다(화면 밖 변경을 알리는 메시지가 없다).
 - 설정 화면은 헤더의 `명령어 | 라이브러리 | 정보`로 뷰를 나눈다(라이브러리를 주고받는 스크립트가 없으면 라이브러리를, 명령어 스크립트가 없으면 명령어를 뺀다. 정보는 늘 있어 등록한 스크립트가 없어도 열린다).
-  - 명령어 뷰: 위에 스크립트 선택 줄(`스크립트 [드롭다운]  명령어 n개`), 왼쪽 목록 맨 위에 `공통 설정` 하나, 그 아래 제목 없이 구분선으로 나눠 명령어·기능(`items`).
-  - 라이브러리 뷰: `없는 라이브러리`, 라이브러리 스크립트, 라이브러리를 주고받는 명령어 스크립트. 라이브러리 스크립트(`items` 없이 라이브러리만 주고받는 스크립트)는 명령어 뷰의 드롭다운에 두지 않는다. 라이브러리 스크립트의 공통 설정은 라이브러리 뷰의 상세에 `설정`으로 보인다.
+  - 명령어 뷰: 위에 스크립트 선택 줄(`스크립트 [드롭다운]  명령어 n개`), 왼쪽 목록 맨 위에 `공통 설정` 하나, 그 아래 제목 없이 구분선으로 나눠 명령어(`items`, 등록한 순서). 명령어 상세에는 `사용` 스위치·설명·쓸 수 있는 곳·동작·세부 설정을 보인다. 엔진 자체 명령어(`/settings`)는 목록에 넣지 않는다.
+  - 라이브러리 뷰: `없는 라이브러리`, 라이브러리 스크립트, 라이브러리를 주고받는 명령어 스크립트. 라이브러리 스크립트(명령어·공통 설정 없이 라이브러리만 주고받는 스크립트)는 명령어 뷰의 드롭다운에 두지 않는다.
   - 정보 뷰: 왼쪽 목록 맨 위에 엔진 자신(`startCommands`의 `about`: 이름·버전·빌드·링크·새 버전 확인), 구분선 아래 `로드된 스크립트`(bridge가 `setConnections`로 알린다). 메시지 프로토콜 버전이 달라 연결하지 않은 스크립트도 여기에만 보인다. 화면에는 `⚠ 호환성`으로 안내하고 상세에는 `메시지 프로토콜 버전`이라고 쓴다('규약'이라는 말을 화면에 쓰지 않는다).
-- 공통 설정(예전의 의존 모듈)은 `registerSettings`의 `common`으로 명령어(`items`)와 **따로** 받는다. 섹션(`CommonSection`: `id`·`title`·`description`·`options`·`actions`)을 스크립트마다 `공통 설정` 하나에 모아 보이고, `사용` 스위치는 없다. 섹션 `id`는 `items`의 id와 겹치지 않게 하고, 값은 `read`·`setOption`·`reset`·`runAction`에서 기능 id로 주고받는다. 명령어가 어느 섹션을 쓰는지는 설정 화면에 보이지 않는다(`SettingsItem`에 `library`·`requires`가 없다).
+- 공통 설정은 `createClient`의 `common`으로 명령어와 **따로** 받는다(`hello`의 `settings`). 섹션(`CommonSection`: `id`·`title`·`description`·`options`·`actions`)을 스크립트마다 `공통 설정` 하나에 모아 보이고, `사용` 스위치는 없다. 값은 섹션 id로 주고받고(`read()`의 `common`), 클라이언트는 `common:<섹션 id>` 키로 저장한다. 명령어가 어느 섹션을 쓰는지는 설정 화면에 보이지 않는다.
 - 페이지 종류(`PAGE`, 판별은 `site/page.js`): `list`(글 목록), `article`(글 보기), `write`(글쓰기), `edit`(글 수정), `other`(그 밖). 주소 형태로만 판별한다.
 
 ## 스크립트 사이 프로토콜 (`arca-command-client/protocol`)
