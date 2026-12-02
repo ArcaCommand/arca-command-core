@@ -65,18 +65,29 @@
 
 - `AGENTS.md`·`docs/`만 고쳤으면 테스트를 돌리지 않는다.
 - 명령어 엔진의 판단·프로토콜·브리지·설정 값 흐름만 고쳤으면 `pnpm test`와 `pnpm build`까지만 한다.
+- 화면이 보이는 모양·위치(피커·팔레트·설정 화면·토스트의 CSS, Shadow DOM, `stopKeyLeaks`)만 고쳤으면 `pnpm browser:ui`(페이지 로드 없는 UI 테스트, 몇 초)를 돌린다. 아카라이브 페이지에서만 생기는 모양(사이트 CSS와 겹침 등)이 걱정되면 smoke도 돌린다.
 - 다음을 고쳤으면 `pnpm browser:test`(smoke, 10초 남짓)도 돌린다. 고친 곳이 `basic`·`scenarios`·`library`에만 있는 검사에 닿으면 그 묶음도 돌린다.
   - `site/`·`host.js`(아카라이브 페이지·에디터·업로드·테마)
   - 입력 필드의 커서·텍스트 바꾸기(`field/text-field.js`·`typed-slash.js`)·한글 조합(`platform/ime-keys.js`)
-  - 화면이 보이는 모양·위치(피커·팔레트·설정 화면·토스트의 CSS, Shadow DOM, `stopKeyLeaks`)
   - 유저스크립트 헤더·빌드 설정·Tampermonkey에 따라 달라지는 것(GM API, Firefox 샌드박스)
-- 배포하려고 `main`에서 패키지 버전을 올릴 때는 그 전에 두 브라우저로 `pnpm browser:test all`을 돌린다(1분 남짓). 기능 브랜치를 `main`에 머지할 때는 위 기준대로만 돌린다.
+- 배포하려고 `main`에서 패키지 버전을 올릴 때는 그 전에 두 브라우저로 `pnpm browser:ui`와 `pnpm browser:test all`을 돌린다(1분 남짓). 기능 브랜치를 `main`에 머지할 때는 위 기준대로만 돌린다.
 - 브라우저 테스트에는 유닛 테스트가 확인하는 것(플래그 문법·버전 비교·라이브러리 호출의 오류·시간 초과·사칭 막기, 입력 필드·팔레트·설정 화면의 키와 그리기 등)을 다시 넣지 않는다. 아카라이브 페이지(본문 에디터·업로드·테마), Tampermonkey(샌드박스·실제 HMR), `host.js`가 연결하는 것, 실제 레이아웃만 넣는다.
 - 브라우저 테스트는 고정 시간을 기다리지 않고 `until`·`settled`로 조건(로그·DOM)을 기다린다. 안내 배너가 뜨지 않는 것을 볼 때만 배너의 대기 시간만큼 기다린다.
 
 ## 브라우저 테스트 (`tools/browser/`)
 
 유닛 테스트로 확인할 수 없는 것(위 "언제 브라우저 테스트까지 돌리나")은 실제 아카라이브 페이지에서 확인한다. Tampermonkey를 설치해 둔 **이 프로젝트 전용 프로필**의 Chrome·Firefox를 puppeteer-core로 조작한다.
+
+### 페이지 로드 없는 UI 테스트 (`browser:ui`)
+
+화면의 실제 레이아웃·CSS·Shadow DOM·키 격리만 보는 테스트다(`tools/browser/ui-check.mjs`). 아카라이브에 가지 않으므로 봇 검사·사이트 쓰기 걱정이 없고, `dev:test`·`browser:install` 없이 몇 초면 끝난다.
+
+- 스크립트가 직접 Vite 서버(3250부터 빈 포트, 사용자 포트는 건너뜀)를 띄우고, 빈 하네스 페이지(`tools/browser/ui/index.html`·`main.js`)에 엔진 모듈(팔레트·입력 필드 피커·설정 화면·토스트)을 바로 띄운다. 끝나면 서버를 내린다. 브라우저는 다른 테스트처럼 `withBrowser`로 붙고 닫지 않는다.
+- `$`(GM API)는 `tools/browser/ui/gm.js`로 바뀐다: 값은 유닛 테스트의 가짜 모듈(`tools/test/gm.js`)을 쓰고, `GM_xmlhttpRequest`는 네트워크에 나가지 않고 twemoji에 원 하나짜리 SVG로 답한다.
+- 사이트 대신 하네스가 명령어(`/tlist`·`/tgrid` 등)와 설정 화면의 스크립트를 엔진 레지스트리에 직접 등록한다. 테스트 클라이언트·브리지는 거치지 않는다.
+- 보는 것: 팔레트가 가운데·입력창 포커스, 토스트 위치, 사이트 테마(`<html>`의 `theme-dark`)로 열고 열린 동안 따라가는지, 피커가 커서 아래·공간이 없으면 위로, 그리드가 가로로 놓이고 후보 이미지가 그려지는지, 설정 화면·드롭다운이 화면 안(좁은 창 포함), Shadow DOM 안에서 친 키가 페이지의 document capture 핸들러에 닿지 않는지(`stopKeyLeaks`), 스크립트 오류.
+- 테스트 프로필의 다른 유저스크립트(다른 프로젝트의 개발 스크립트 등)가 하네스 페이지에 주입될 수 있다. 그것이 낸 콘솔 오류는 세지 않는다.
+- 판단·키 흐름은 유닛 테스트, 사이트·Tampermonkey·스크립트 사이 연결은 `browser:test`가 본다. 여기에는 실제 레이아웃에서만 알 수 있는 것만 넣는다.
 
 ### 브라우저와 연결
 
@@ -129,6 +140,7 @@
 | `pnpm browser:chrome start [url...]` | 테스트 Chrome 띄우기 (`status`: 탭·락, `stop`) |
 | `pnpm browser:firefox start [url...]` | 테스트 Firefox 띄우기 (`status`: 탭·락, `stop`, `restart`) |
 | `pnpm browser:install [--firefox] [--only=<id>,…]` | 테스트용 개발 서버(`dev:test`)의 스크립트를 Tampermonkey에 설치·업데이트 (아카커맨드 먼저). 다른 작업 폴더가 락을 잡고 있으면 하지 않는다 |
+| `pnpm browser:ui [--firefox]` | 페이지 로드 없는 UI 테스트. 스스로 띄운 Vite 서버의 빈 페이지에서 엔진 화면의 레이아웃·테마·키 격리를 본다(`dev:test`·설치 필요 없음, 몇 초) |
 | `pnpm browser:test [--firefox] [smoke \| basic \| scenarios \| library \| all]` | 테스트 클라이언트로 아카커맨드를 실제 페이지에서 테스트(`tools/browser/command-check.mjs`, 끝에 묶음마다 걸린 시간). smoke(인자가 없을 때): 두 스크립트가 샌드박스를 넘어 이어지는지(팔레트·라이브러리 호출)·설정 화면·기능의 화면과 테마, 본문의 목록·그리드·후보 이미지·target·insertHtml·업로드, 댓글창, 아카커맨드 없음 안내 배너. basic: smoke에 더해 새 버전 확인(`host.js` → GitHub)·드롭다운이 화면 안에 놓이는지·본문 remove. scenarios: 아카커맨드 없음(안내 배너·닫기·다시 보지 않기)·지연 로드, 프로토콜 버전이 다른 스크립트(`host.js`의 알림)·아카커맨드(안내 배너). library: 끄면 안내 배너, 실제 HMR 재등록(테스트 중에 소스 파일 끝에 빈 줄을 더했다 되돌린다), 제공 쪽 없음·늦게·버전 불일치·옛 아카커맨드의 안내 배너. all: basic·scenarios·library |
 | `pnpm browser:check [--firefox] [url] [초]` | 페이지를 열어 스크립트의 로그(`[ArcaCommand]`·`[HoloAssist]`·`[ArcaEssential]`, 스크립트마다 몇 줄인지도)와 스크립트 오류를 출력 (`--keep`, `--all-errors`). 같은 주소의 탭이 열려 있으면 새 탭 대신 그 탭을 새로 고친다. 브라우저가 꺼져 있으면 띄운다(닫지 않는다). `--keep`이면 연 탭도 닫지 않는다 |
 | `pnpm browser:stop [--chrome \| --firefox] [--force]` | 테스트 브라우저 닫기 (기본은 둘 다, 꺼져 있으면 건너뜀, 다른 작업 폴더가 락을 잡았으면 `--force` 없이는 건너뜀) |
