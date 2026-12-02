@@ -100,7 +100,7 @@ export class SettingsPanel {
     this.root = this.host.attachShadow({ mode: 'open' });
     this.root.innerHTML = `<style>${THEME_CSS}${css}</style>
       <div class="backdrop" hidden>
-        <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="aha-settings-title">
+        <div class="dialog" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="aha-settings-title">
           <header class="head">
             <h2 id="aha-settings-title" class="title">설정</h2>
             <div class="views" role="tablist" aria-label="보기"></div>
@@ -210,7 +210,8 @@ export class SettingsPanel {
     }
     this.render();
     this.backdrop.hidden = false;
-    this.focusSelected();
+    // 마우스로 쓰는 화면이라 열 때 항목에 포커스를 두지 않는다. 대화상자에 두어 Esc·Tab만 받는다
+    this.dialog.focus({ preventScroll: true });
   }
 
   close() {
@@ -1093,7 +1094,7 @@ export class SettingsPanel {
       (x) => !(/** @type {HTMLButtonElement} */ (x).disabled) && /** @type {HTMLElement} */ (x).tabIndex >= 0 && !x.closest('[hidden]'),
     );
     if (!items.length) return;
-    const current = this.root.activeElement;
+    const current = items.includes(/** @type {Element} */ (this.root.activeElement)) ? this.root.activeElement : null;
     const first = /** @type {HTMLElement} */ (items[0]);
     const last = /** @type {HTMLElement} */ (items[items.length - 1]);
     if (e.shiftKey && (current === first || !current)) {

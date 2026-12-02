@@ -299,6 +299,20 @@ describe('키보드', () => {
     expect(key('Tab', /** @type {Element} */ (items[0]), true).defaultPrevented).toBe(true);
     expect(root().activeElement).toBe(items.at(-1));
   });
+
+  it('열 때는 항목이 아니라 대화상자에 포커스를 두고, 거기서 Tab·Shift+Tab은 대화상자 안으로 간다', () => {
+    script();
+    openSettings('ta');
+    expect(root().activeElement).toBe($('.dialog'));
+    const items = [...root().querySelectorAll('.dialog button, .dialog input, .dialog select')].filter(
+      (x) => !(/** @type {HTMLButtonElement} */ (x).disabled) && /** @type {HTMLElement} */ (x).tabIndex >= 0 && !x.closest('[hidden]'),
+    );
+    expect(key('Tab', $('.dialog'), true).defaultPrevented).toBe(true);
+    expect(root().activeElement).toBe(items.at(-1));
+    $('.dialog').focus();
+    key('Escape', $('.dialog'));
+    expect(read()).toBeNull();
+  });
 });
 
 describe('라이브러리 보기', () => {

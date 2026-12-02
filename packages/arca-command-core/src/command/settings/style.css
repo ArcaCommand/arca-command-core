@@ -34,6 +34,10 @@
   font: 14px/1.45 system-ui, sans-serif;
 }
 
+.dialog:focus {
+  outline: none;
+}
+
 /* ── 머리·꼬리 ── */
 
 .head {
