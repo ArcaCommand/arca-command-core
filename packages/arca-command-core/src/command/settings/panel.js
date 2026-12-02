@@ -25,7 +25,7 @@ const libsOf = (s) => {
   return info && (info.provides.length || info.requires.length) ? info : null;
 };
 
-/** 라이브러리 스크립트: 명령어·기능 없이 라이브러리만 주고받는다. 명령어 보기의 탭에는 없고 라이브러리 보기에만 보인다 @param {Script} s */
+/** 라이브러리 스크립트: 명령어·기능 없이 라이브러리만 주고받는다. 명령어 보기의 스크립트 고르기에는 없고 라이브러리 보기에만 보인다 @param {Script} s */
 const isLibraryScript = (s) => !s.items.length && !!libsOf(s);
 
 /** 필요한 라이브러리 중 쓸 수 없는 것 (없어도 되는 것은 빼고) @param {Script} s */
@@ -44,11 +44,12 @@ function statusText(r) {
 /**
  * 설정 화면. 화면 중앙의 대화상자로, Shadow DOM 안에 그린다 (settings/index.js).
  * 머리의 `명령어 | 라이브러리`로 보기를 바꾼다(라이브러리를 주고받는 스크립트가 없으면 전환 없이 명령어 보기만).
- * - 명령어 보기: 위에 스크립트 탭, 왼쪽에 `공통 설정`(있으면 맨 위, 구분선 아래로)과 명령어·기능 목록, 오른쪽에 고른 것의 켜기/끄기·세부 설정·동작.
- *   필요한 라이브러리를 쓸 수 없으면 탭에 ⚠, 목록 아래에 라이브러리 보기로 가는 ⚠ 줄을 둔다.
+ * - 명령어 보기: 위에 스크립트 고르기(드롭다운), 왼쪽에 `공통 설정`(있으면 맨 위, 구분선 아래로)과 명령어·기능 목록, 오른쪽에 고른 것의 켜기/끄기·세부 설정·동작.
+ *   필요한 라이브러리를 쓸 수 없으면 드롭다운의 그 스크립트에 ⚠, 목록 아래에 라이브러리 보기로 가는 ⚠ 줄을 둔다.
  * - 라이브러리 보기: 왼쪽에 `없는 라이브러리`·라이브러리 스크립트·라이브러리를 주고받는 명령어 스크립트, 오른쪽에 제공하는 것·필요한 것·(라이브러리 스크립트의) 설정.
  * 값은 스크립트의 read로 읽고, 바꾸면 스크립트의 setEnabled·setOption·reset을 부른 뒤 다시 그린다(저장과 적용은 스크립트가 한다).
- * Esc·바깥 클릭·닫기 버튼으로 닫는다. 보기 전환·스크립트 탭은 ←→, 왼쪽 목록은 ↑↓로 옮겨 다닌다.
+ * Esc·바깥 클릭·닫기 버튼으로 닫는다(드롭다운이 열려 있으면 드롭다운부터). 보기 전환은 ←→, 왼쪽 목록은 ↑↓로 옮겨 다닌다.
+ * 스크립트 드롭다운: ↓↑·Enter·Space로 열고, 열린 동안 ↑↓·Tab으로 옮기며(끝에서 반대쪽 끝으로) Enter·Space·숫자 1~9로 고르고 Esc·바깥 클릭으로 닫는다.
  *
  * @typedef {import('./index.js').SettingsScript} Script
  * @typedef {import('./index.js').SettingsItem} Item
@@ -61,8 +62,12 @@ export class SettingsPanel {
     this.isOpen = false;
     /** @type {'command' | 'library'} */
     this.view = 'command';
-    /** 명령어 보기의 위 탭에서 고른 스크립트 @type {Script | undefined} */
+    /** 명령어 보기의 드롭다운에서 고른 스크립트 @type {Script | undefined} */
     this.script = scripts[0];
+    /** 스크립트 드롭다운이 열렸는지 */
+    this.menuOpen = false;
+    /** 열린 드롭다운에서 강조한 스크립트 (키로 옮긴다) @type {Script | undefined} */
+    this.menuActive = undefined;
     /** 스크립트마다 오른쪽에 보이는 항목 id. 스크립트를 바꿨다 돌아오면 보던 항목을 되살린다 @type {Map<string, string>} */
     this.selectedBy = new Map();
     /** 라이브러리 보기에서 고른 항목 (스크립트 id 또는 MISSING_ID) */
@@ -84,13 +89,13 @@ export class SettingsPanel {
             <div class="views" role="tablist" aria-label="보기"></div>
             <button type="button" class="close" aria-label="닫기">✕</button>
           </header>
-          <div class="scripts" role="tablist" aria-label="스크립트"></div>
+          <div class="scripts"></div>
           <div class="body">
             <nav class="nav" role="tablist" aria-orientation="vertical"></nav>
             <section class="detail" role="tabpanel"></section>
           </div>
           <footer class="foot">
-            <span class="note" role="status">바꾸면 바로 적용됩니다</span>
+            <span class="note" role="status"></span>
             <button type="button" class="reset-all" title="고른 스크립트의 켜기/끄기·세부 설정을 모두 지웁니다">이 스크립트 모두 기본값으로</button>
           </footer>
         </div>
@@ -115,9 +120,17 @@ export class SettingsPanel {
       if (tab) this.setView(/** @type {'command' | 'library'} */ (tab.dataset.view));
     });
     this.scriptBar.addEventListener('click', (e) => {
-      const tab = /** @type {HTMLElement} */ (e.target).closest('[data-script]');
-      const script = tab && this.scripts.find((x) => x.id === tab.dataset.script);
+      const target = /** @type {HTMLElement} */ (e.target);
+      const option = /** @type {HTMLElement | null} */ (target.closest('[data-script]'));
+      const script = option && this.scripts.find((x) => x.id === option.dataset.script);
       if (script) this.selectScript(script);
+      else if (target.closest('.picker-button')) this.toggleMenu(!this.menuOpen);
+    });
+    // 드롭다운 항목을 눌러도 포커스는 드롭다운 버튼에 둔다. 드롭다운 밖을 누르면 닫는다
+    this.dialog.addEventListener('mousedown', (e) => {
+      const target = /** @type {HTMLElement} */ (e.target);
+      if (target.closest('.script-menu')) e.preventDefault();
+      else if (this.menuOpen && !target.closest('.picker')) this.toggleMenu(false, false);
     });
     this.nav.addEventListener('click', (e) => {
       const target = /** @type {HTMLElement} */ (e.target);
@@ -163,6 +176,8 @@ export class SettingsPanel {
     if (!this.isOpen) {
       this.isOpen = true;
       this.returnFocus = document.activeElement;
+      // 지난번에 연 동안의 동작 버튼 결과는 지운다
+      this.note.textContent = '';
     }
     this.render();
     this.backdrop.hidden = false;
@@ -172,6 +187,7 @@ export class SettingsPanel {
   close() {
     if (!this.isOpen) return;
     this.isOpen = false;
+    this.menuOpen = false;
     this.backdrop.hidden = true;
     const el = this.returnFocus;
     this.returnFocus = null;
@@ -189,7 +205,7 @@ export class SettingsPanel {
     this.host.remove();
   }
 
-  /** 명령어 보기의 스크립트 탭에 보일 스크립트 */
+  /** 명령어 보기의 스크립트 드롭다운에 보일 스크립트 */
   get commandScripts() {
     return this.scripts.filter((s) => !isLibraryScript(s));
   }
@@ -264,11 +280,71 @@ export class SettingsPanel {
     this.focusSelected();
   }
 
-  /** 위 탭에서 스크립트를 고른다. 그 스크립트에서 보던 항목이 다시 보인다 @param {Script} script */
+  /** 드롭다운에서 스크립트를 고른다. 그 스크립트에서 보던 항목이 다시 보인다 @param {Script} script */
   selectScript(script) {
     this.script = script;
+    this.menuOpen = false;
     this.render();
-    /** @type {HTMLElement | null} */ (this.scriptBar.querySelector(`[data-script="${script.id}"]`))?.focus({ preventScroll: true });
+    this.focusPicker();
+  }
+
+  /**
+   * 스크립트 드롭다운을 열거나 닫는다. 열면 지금 스크립트를 강조한다
+   * @param {boolean} open @param {boolean} [focus] 드롭다운 버튼에 포커스 (바깥을 눌러 닫을 때는 누른 곳에 둔다)
+   */
+  toggleMenu(open, focus = true) {
+    this.menuOpen = open;
+    this.menuActive = this.script;
+    this.render();
+    if (focus) this.focusPicker();
+  }
+
+  focusPicker() {
+    /** @type {HTMLElement | null} */ (this.scriptBar.querySelector('.picker-button'))?.focus({ preventScroll: true });
+  }
+
+  /**
+   * 열린 드롭다운의 키. 처리했으면 true
+   * @param {KeyboardEvent} e
+   */
+  onMenuKey(e) {
+    const commands = this.commandScripts;
+    if (!this.menuOpen) {
+      if (!['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) return false;
+      e.preventDefault();
+      this.toggleMenu(true);
+      return true;
+    }
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (this.menuActive) this.selectScript(this.menuActive);
+      return true;
+    }
+    const byNumber = /^[1-9]$/.test(e.key) ? commands[Number(e.key) - 1] : undefined;
+    if (byNumber) {
+      e.preventDefault();
+      this.selectScript(byNumber);
+      return true;
+    }
+    const key = e.key === 'Tab' ? (e.shiftKey ? 'ArrowUp' : 'ArrowDown') : e.key;
+    const next = cycle(commands, this.menuActive, key, 'ArrowDown', 'ArrowUp');
+    if (!next) return false;
+    e.preventDefault();
+    this.menuActive = next;
+    this.render();
+    return true;
+  }
+
+  /** 열린 드롭다운을 버튼 바로 아래(공간이 없으면 위)에, 화면 가장자리를 넘지 않게 둔다 */
+  placeMenu() {
+    const button = this.scriptBar.querySelector('.picker-button');
+    const menu = /** @type {HTMLElement | null} */ (this.scriptBar.querySelector('.script-menu'));
+    if (!button || !menu || menu.hidden) return;
+    const r = button.getBoundingClientRect();
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - menu.offsetWidth - 8));
+    const below = window.innerHeight - r.bottom - 4 >= menu.offsetHeight + 8;
+    menu.style.left = `${left}px`;
+    menu.style.top = `${below ? r.bottom + 4 : Math.max(8, r.top - menu.offsetHeight - 4)}px`;
   }
 
   /** 왼쪽 목록에서 고른 줄에 포커스 */
@@ -334,26 +410,24 @@ export class SettingsPanel {
   onKeyDown(e) {
     if (e.key === 'Escape') {
       e.preventDefault();
-      this.close();
+      // 가장 안쪽에 열린 것부터 닫는다
+      if (this.menuOpen) this.toggleMenu(false);
+      else this.close();
       return;
     }
+    const target = /** @type {Element} */ (e.composedPath()[0]);
+    if (target instanceof Element && target.closest('.picker-button') && this.onMenuKey(e)) return;
     if (e.key === 'Tab') {
       this.trapFocus(e);
       return;
     }
-    const target = /** @type {Element} */ (e.composedPath()[0]);
     if (!(target instanceof Element)) return;
-    // 보기 전환·위 탭은 ←→·Home·End, 왼쪽 목록은 ↑↓·Home·End로 옮긴다. 끝에서 반대쪽 끝으로 돈다
+    // 보기 전환은 ←→·Home·End, 왼쪽 목록은 ↑↓·Home·End로 옮긴다. 끝에서 반대쪽 끝으로 돈다
     if (this.viewBar.contains(target)) {
       const next = cycle(['command', 'library'], this.view, e.key, 'ArrowRight', 'ArrowLeft');
       if (!next) return;
       e.preventDefault();
       this.setView(/** @type {'command' | 'library'} */ (next));
-    } else if (this.scriptBar.contains(target)) {
-      const next = cycle(this.commandScripts, this.script, e.key, 'ArrowRight', 'ArrowLeft');
-      if (!next) return;
-      e.preventDefault();
-      this.selectScript(next);
     } else if (this.nav.contains(target) && !target.closest('.nav-warn')) {
       // 구분선·묶음 제목은 건너뛴다 (순서에는 항목만 있다)
       if (this.view === 'command') {
@@ -395,6 +469,8 @@ export class SettingsPanel {
     if (this.view === 'command' && !commands.length) this.view = 'library';
     // 고른 스크립트가 빠졌으면(다시 실행 등) 첫 스크립트로
     if (!this.script || !commands.includes(this.script)) this.script = commands[0];
+    if (this.view !== 'command' || !this.script) this.menuOpen = false;
+    if (!this.menuActive || !commands.includes(this.menuActive)) this.menuActive = this.script;
     if (this.view === 'library' && !this.libraryOrder.includes(this.libSelected)) this.libSelected = this.libraryOrder[0];
 
     const active = this.active;
@@ -406,7 +482,7 @@ export class SettingsPanel {
     if (hasLibraries) this.viewBar.replaceChildren(this.renderViewTab('command', '명령어'), this.renderViewTab('library', '라이브러리'));
 
     if (this.view === 'command') {
-      this.scriptBar.replaceChildren(...commands.map((x) => this.renderScriptTab(x)));
+      this.scriptBar.replaceChildren(...this.renderScriptPicker(commands));
       this.renderCommandView();
     } else {
       this.scriptBar.replaceChildren(el('span', 'bar-note', '스크립트끼리 주고받는 기능입니다. 아카커맨드가 이어 줍니다.'));
@@ -417,6 +493,7 @@ export class SettingsPanel {
     this.resetAll.disabled = !script || ![...script.items, ...(script.common ?? [])].some((f) => this.state.custom[f.id]);
 
     if (focusKey) /** @type {HTMLElement | null} */ (this.root.querySelector(`[data-focus-key="${focusKey}"]`))?.focus({ preventScroll: true });
+    this.placeMenu();
   }
 
   renderCommandView() {
@@ -497,25 +574,58 @@ export class SettingsPanel {
     return tab;
   }
 
-  /** 위 탭 하나 @param {Script} script */
-  renderScriptTab(script) {
-    const tab = el('button', 'script-tab');
-    tab.type = 'button';
-    tab.dataset.script = script.id;
-    tab.dataset.focusKey = `script:${script.id}`;
-    tab.setAttribute('role', 'tab');
-    const current = script === this.script;
-    tab.setAttribute('aria-selected', String(current));
-    // 탭 줄 안에서는 ←→로 옮기므로 Tab으로는 고른 탭에만 들어간다
-    tab.tabIndex = current ? 0 : -1;
-    tab.append(script.name, el('span', 'script-version', `v${script.version}`));
+  /**
+   * 스크립트 고르기 줄: `스크립트` 글자, 드롭다운(버튼과 목록), 고른 스크립트의 명령어 수
+   * @param {Script[]} commands 명령어 보기에 보일 스크립트
+   */
+  renderScriptPicker(commands) {
+    const script = /** @type {Script} */ (this.script);
+    const label = el('span', 'script-label', '스크립트');
+    label.id = 'aha-script-label';
+
+    const button = el('button', 'picker-button');
+    button.type = 'button';
+    button.dataset.focusKey = 'script-picker';
+    button.setAttribute('aria-haspopup', 'listbox');
+    button.setAttribute('aria-expanded', String(this.menuOpen));
+    button.setAttribute('aria-controls', 'aha-script-menu');
+    button.setAttribute('aria-labelledby', 'aha-script-label aha-script-current');
+    const name = el('span', 'picker-name', script.name);
+    name.id = 'aha-script-current';
+    button.append(name, el('span', 'script-version', `v${script.version}`));
     const unmet = unmetOf(script).length;
-    if (unmet) {
-      const warn = el('span', 'script-warn', '⚠');
-      warn.title = `필요한 라이브러리 ${unmet}개를 쓸 수 없습니다`;
-      tab.append(warn);
-    }
-    return tab;
+    if (unmet) button.append(scriptWarn(unmet));
+    const caret = el('span', 'caret');
+    caret.setAttribute('aria-hidden', 'true');
+    button.append(caret);
+
+    // 목록은 닫혀 있어도 그려 둔다(hidden). 번호·✓는 CSS가 그린다
+    const menu = el('ul', 'script-menu');
+    menu.id = 'aha-script-menu';
+    menu.setAttribute('role', 'listbox');
+    menu.setAttribute('aria-label', '스크립트');
+    menu.hidden = !this.menuOpen;
+    commands.forEach((s, i) => {
+      const option = el('li', 'script-option');
+      option.id = `aha-script-${i}`;
+      option.dataset.script = s.id;
+      option.setAttribute('role', 'option');
+      option.setAttribute('aria-selected', String(s === script));
+      if (s === this.menuActive) {
+        option.classList.add('active');
+        if (this.menuOpen) button.setAttribute('aria-activedescendant', option.id);
+      }
+      if (i >= 9) option.classList.add('no-number');
+      option.append(el('span', 'picker-name', s.name), el('span', 'script-version', `v${s.version}`));
+      const n = unmetOf(s).length;
+      if (n) option.append(scriptWarn(n));
+      menu.append(option);
+    });
+
+    const picker = el('div', 'picker');
+    picker.append(button, menu);
+    const count = el('span', 'script-count', `명령어 ${script.items.length}개${script.common?.length ? ' · 공통 설정' : ''}`);
+    return [label, picker, count];
   }
 
   /**
@@ -801,6 +911,13 @@ function el(tag, className, text) {
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
+}
+
+/** 필요한 라이브러리를 쓸 수 없는 스크립트의 표시 @param {number} unmet */
+function scriptWarn(unmet) {
+  const warn = el('span', 'script-warn', '⚠');
+  warn.title = `필요한 라이브러리 ${unmet}개를 쓸 수 없습니다`;
+  return warn;
 }
 
 /** 왼쪽 목록의 구분선 (누를 수 없다) */

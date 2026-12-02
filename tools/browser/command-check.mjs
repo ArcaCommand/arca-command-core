@@ -198,10 +198,55 @@ async function basic(browser) {
     await clickSettings(page, '[data-reset="#common"]');
     await sleep(500);
     check('공통 설정: 값을 바꾸면 기본값 버튼이 켜지고, 누르면 되돌아감', changed === false && (await resetState()) === true, `${changed} → ${await resetState()}`);
+    const readNote = () => page.evaluate(() => document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot?.querySelector('.note')?.textContent ?? null);
+    const idleNote = await readNote();
+    check('아래 줄 안내는 동작 버튼을 누르기 전에는 비어 있음', idleNote === '', JSON.stringify(idleNote));
     await clickSettings(page, 'button.action[data-owner="test-module"][data-action="ping"]');
     await sleep(1800);
-    const note = await page.evaluate(() => document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot?.querySelector('.note')?.textContent ?? '');
+    const note = (await readNote()) ?? '';
     check('공통 설정 동작 버튼 → 스크립트가 돌려준 안내', note.includes('응답했습니다'), note);
+
+    // 스크립트 드롭다운: 키로 열고 옮기고 고르기, Esc는 드롭다운부터 닫는다
+    const scriptPicker = () =>
+      page.evaluate(() => {
+        const root = document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot;
+        const menu = /** @type {HTMLElement | null} */ (root?.querySelector('.script-menu'));
+        const r = menu && !menu.hidden ? menu.getBoundingClientRect() : null;
+        return {
+          open: !!r,
+          inView: !!r && r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth,
+          active: root?.querySelector('.script-option.active')?.getAttribute('data-script') ?? null,
+          current: root?.querySelector('.script-option[aria-selected="true"]')?.getAttribute('data-script') ?? null,
+          focused: !!root?.activeElement?.classList.contains('picker-button'),
+          dialog: !root?.querySelector('.backdrop')?.hidden,
+        };
+      });
+    await page.evaluate(() => /** @type {HTMLElement | null} */ (document.querySelector('[data-arca-command="settings-panel"]')?.shadowRoot?.querySelector('.picker-button'))?.focus());
+    await page.keyboard.press('ArrowDown');
+    await sleep(200);
+    const p1 = await scriptPicker();
+    check('드롭다운: ↓로 열면 지금 스크립트를 강조하고 화면 안에', p1.open && p1.inView && p1.active === A.id, JSON.stringify(p1));
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await sleep(300);
+    const p2 = await scriptPicker();
+    check('드롭다운: ↓·Enter로 다음 스크립트를 고르면 닫히고 포커스는 버튼', !p2.open && p2.current === B.id && p2.focused, JSON.stringify(p2));
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('1');
+    await sleep(300);
+    const p3 = await scriptPicker();
+    check('드롭다운: Enter로 열고 숫자 1로 첫 스크립트', !p3.open && p3.current === A.id, JSON.stringify(p3));
+    await page.keyboard.press('Space');
+    await page.keyboard.press('Escape');
+    await sleep(300);
+    const p4 = await scriptPicker();
+    check('드롭다운: Esc는 드롭다운만 닫고 설정 화면은 그대로', !p4.open && p4.dialog && p4.focused, JSON.stringify(p4));
+    await page.keyboard.press('Escape');
+    await sleep(300);
+    await page.evaluate((sid) => window.dispatchEvent(new CustomEvent('arca-command:host', { detail: JSON.stringify({ t: 'openSettings', id: sid, c: 'test#1' }) })), A.id);
+    await sleep(700);
+    const reopenedNote = await readNote();
+    check('설정 화면을 닫았다 열면 동작 버튼 결과 안내가 지워짐', reopenedNote === '', JSON.stringify(reopenedNote));
     await page.keyboard.press('Escape');
     await sleep(300);
 

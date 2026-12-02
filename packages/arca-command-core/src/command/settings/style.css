@@ -21,7 +21,7 @@
 .dialog {
   box-sizing: border-box;
   width: min(680px, calc(100vw - 32px));
-  /* 스크립트 탭 줄만큼 높여, 지금 기능 수(명령어 6 + 의존 모듈 1)가 스크롤 없이 보이게 한다 */
+  /* 스크립트 고르기 줄만큼 높여, 지금 기능 수(명령어 6 + 의존 모듈 1)가 스크롤 없이 보이게 한다 */
   height: min(486px, 80vh);
   display: flex;
   flex-direction: column;
@@ -186,7 +186,7 @@ button.reset-one {
   outline: none;
 }
 
-/* 라이브러리 보기에서 스크립트 탭 대신 보이는 글 */
+/* 라이브러리 보기에서 스크립트 드롭다운 대신 보이는 글 */
 .bar-note {
   align-self: center;
   padding: 0 4px;
@@ -251,53 +251,150 @@ button:disabled {
   cursor: default;
 }
 
-/* ── 스크립트 탭: 머리 아래 가로 탭. 고른 탭은 아래 목록 바탕색으로 이어 보인다 ── */
+/* ── 스크립트 고르기 줄: 머리 아래 `스크립트 [드롭다운 ▾]  명령어 n개` ── */
 
 .scripts {
   flex: none;
+  box-sizing: border-box;
   display: flex;
-  gap: 2px;
-  align-items: flex-end;
-  /* 라이브러리 보기(탭 대신 글)에서도 높이가 같게 */
-  min-height: 33px;
-  padding: 0 10px;
-  overflow-x: auto;
-  /* 고른 탭을 아래 테두리에 겹치는 margin-bottom: -1px 때문에 세로 스크롤바가 생기지 않게 */
-  overflow-y: hidden;
+  gap: 10px;
+  align-items: center;
+  /* 라이브러리 보기(드롭다운 대신 글)에서도 높이가 같게 */
+  min-height: 37px;
+  padding: 4px 12px;
   border-bottom: 1px solid var(--aha-border);
+  background: var(--aha-side);
 }
 
-.script-tab {
+.script-label,
+.script-count {
   flex: none;
+  color: var(--aha-sub);
+  font-size: 12px;
+}
+
+.script-count {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.picker {
+  min-width: 0;
+}
+
+.picker-button {
   display: inline-flex;
   gap: 6px;
   align-items: baseline;
-  margin-bottom: -1px;
-  padding: 6px 12px;
-  border: 1px solid transparent;
-  border-bottom: none;
-  border-radius: 6px 6px 0 0;
-  background: transparent;
-  color: var(--aha-sub);
+  max-width: 100%;
+  padding: 2px 8px 2px 10px;
+  border: 1px solid var(--aha-border);
+  border-radius: 6px;
+  background: var(--aha-bg);
+  color: var(--aha-fg);
   font: inherit;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
 }
 
-.script-tab:hover,
-.script-tab:focus-visible {
-  color: var(--aha-fg);
+.picker-button:hover,
+.picker-button:focus-visible,
+.picker-button[aria-expanded='true'] {
+  border-color: var(--aha-active);
+  background: var(--aha-hover);
   outline: none;
 }
 
-.script-tab:focus-visible {
+.picker-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ▾: 테두리 두 변을 돌려 그린다 */
+.caret {
+  flex: none;
+  align-self: center;
+  width: 5px;
+  height: 5px;
+  margin: 0 2px 3px 2px;
+  border-right: 1.5px solid var(--aha-sub);
+  border-bottom: 1.5px solid var(--aha-sub);
+  transform: rotate(45deg);
+}
+
+/* 드롭다운 목록: 대화상자에 잘리지 않게 fixed로, 위치는 열 때 버튼 아래에 정한다 (panel.js의 placeMenu) */
+.script-menu {
+  position: fixed;
+  z-index: 1;
+  box-sizing: border-box;
+  min-width: 240px;
+  max-width: calc(100vw - 16px);
+  max-height: 280px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--aha-border);
+  border-radius: 8px;
+  background: var(--aha-bg);
+  box-shadow: var(--aha-shadow-float);
+  counter-reset: script;
+}
+
+.script-menu[hidden] {
+  display: none;
+}
+
+.script-option {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  counter-increment: script;
+}
+
+/* 숫자 1~9로 바로 고르는 번호 */
+.script-option::before {
+  content: counter(script);
+  flex: none;
+  width: 14px;
+  color: var(--aha-sub);
+  font-size: 11px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.script-option.no-number::before {
+  content: '';
+}
+
+/* 지금 고른 스크립트의 ✓ */
+.script-option::after {
+  content: '✓';
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--aha-active);
+  font-size: 12px;
+  visibility: hidden;
+}
+
+.script-option:hover,
+.script-option.active {
   background: var(--aha-hover);
 }
 
-.script-tab[aria-selected='true'] {
-  border-color: var(--aha-border);
-  background: var(--aha-side);
-  color: var(--aha-fg);
+.script-option[aria-selected='true'] {
+  color: var(--aha-active);
   font-weight: 600;
+}
+
+.script-option[aria-selected='true']::after {
+  visibility: visible;
 }
 
 .script-version {
@@ -630,11 +727,15 @@ button.reset-one {
   .nav-warn {
     margin: 0 0 0 auto;
   }
+
+  .script-count {
+    display: none;
+  }
 }
 
 /* ── 라이브러리 (스크립트끼리 주고받는 서비스) ── */
 
-/* 필요한 라이브러리를 쓸 수 없는 스크립트의 탭 표시 */
+/* 필요한 라이브러리를 쓸 수 없는 스크립트의 표시 (드롭다운 버튼·목록) */
 .script-warn {
   margin-left: 4px;
   color: var(--aha-warn);
