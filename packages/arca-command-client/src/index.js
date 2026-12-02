@@ -14,6 +14,7 @@ import { createSettingStore, commonKey } from './store.js';
  * 설정: 명령어는 자기 설정(defaultEnabled·options·actions)을 들고 등록한다. 설정 화면은 아카커맨드가 그리고,
  * 값은 이 클라이언트가 스크립트의 저장소(createClient의 storage)에 저장한다(store.js). 꺼진 명령어는 등록한 채로 두고
  * 아카커맨드가 목록에서 뺀다. 명령어는 세부 설정 값을 콜백의 ctx.options로 매번 받는다.
+ * 명령어로 켜 두는 기능이 있으면 registerCommand가 돌려준 핸들의 enabled·onEnabled로 명령어가 꺼진 것을 알고 기능도 끈다.
  * 명령어와 따로 스크립트 전체에 걸리는 공통 설정은 createClient의 common으로 넘기고 client.common(id)로 읽는다.
  *
  * 라이브러리: 스크립트끼리 실행 중에 호출할 수 있는 서비스를 주고받는다(provide·use). 메시지는 늘 아카커맨드를 거친다.
@@ -206,7 +207,8 @@ export function createClient(info, { gate = Promise.resolve(true), storage, comm
   /**
    * 등록한 것 (키 → 정의). 새 호스트를 만나면 모두 다시 보낸다
    * @typedef {{ kind: 'use', name: string, version?: string | number, state: { status: ServiceStatus, version?: string, provider?: { id: string, name: string, version: string } }, listeners: Set<() => void> }} UseReg
-   * @type {Map<string, { kind: 'command', def: CommandDef } | { kind: 'provide', def: ServiceDef } | UseReg>}
+   * @typedef {{ kind: 'command', def: CommandDef, listeners: Set<(enabled: boolean) => void> }} CommandReg
+   * @type {Map<string, CommandReg | { kind: 'provide', def: ServiceDef } | UseReg>}
    */
   const regs = new Map();
   let nextKey = 0;
@@ -218,8 +220,10 @@ export function createClient(info, { gate = Promise.resolve(true), storage, comm
   /** 이 스크립트를 알린다. 공통 설정·쓸 수 있는 곳 이름과 공통 설정의 지금 값도 싣는다 */
   const hello = () => post({ t: 'hello', info, p: PROTOCOL, settings: { placeLabels, common: common.map(sectionData), commonState: commonState() } });
 
+  /** 명령어가 켜져 있는지 @param {CommandDef} d */
+  const enabledOf = (d) => store.enabled(d.name, d.defaultEnabled !== false);
   /** 명령어의 설정 값 (설정 화면에 보낸다) @param {CommandDef} d */
-  const commandState = (d) => ({ enabled: store.enabled(d.name, d.defaultEnabled !== false), values: store.values(d.name, d.options), custom: store.custom(d.name, d.options) });
+  const commandState = (d) => ({ enabled: enabledOf(d), values: store.values(d.name, d.options), custom: store.custom(d.name, d.options) });
   /** 공통 설정의 값 (섹션 id → 값) */
   const commonState = () => Object.fromEntries(common.map((s) => [s.id, { values: store.values(commonKey(s.id), s.options), custom: store.custom(commonKey(s.id), s.options) }]));
   /** @param {string} id */
@@ -239,6 +243,26 @@ export function createClient(info, { gate = Promise.resolve(true), storage, comm
         }
       }
     }
+  }
+
+  /**
+   * 명령어 설정을 바꾸고, 켜짐이 바뀌었으면 onEnabled로 알린다
+   * @template T @param {CommandReg} r @param {() => T} change @returns {T}
+   */
+  function changeCommand(r, change) {
+    const was = enabledOf(r.def);
+    const v = change();
+    const now = enabledOf(r.def);
+    if (now !== was) {
+      for (const fn of [...r.listeners]) {
+        try {
+          fn(now);
+        } catch (e) {
+          console.error(`[${info.name}]`, e);
+        }
+      }
+    }
+    return v;
   }
 
   /** 제공한 서비스를 호출한 것 (호스트의 call 번호 → 정리 신호) @type {Map<number, AbortController>} */
@@ -404,9 +428,9 @@ export function createClient(info, { gate = Promise.resolve(true), storage, comm
     if (m === 'picture') return d.picture?.(a).then((blob) => (blob ? toWire(blob) : null));
     // 설정 화면: 값을 바꾸고 새 값을 돌려준다
     const withState = (v) => Promise.resolve(v).then((x) => ({ value: x ?? undefined, state: commandState(d) }));
-    if (m === 'setting.enable') return withState(store.setEnabled(d.name, d.defaultEnabled !== false, !!a?.enabled));
+    if (m === 'setting.enable') return withState(changeCommand(r, () => store.setEnabled(d.name, d.defaultEnabled !== false, !!a?.enabled)));
     if (m === 'setting.option') return withState(store.setOption(d.name, d.options, String(a?.key), a?.value));
-    if (m === 'setting.reset') return withState(store.reset(d.name));
+    if (m === 'setting.reset') return withState(changeCommand(r, () => store.reset(d.name)));
     if (m === 'setting.action') {
       const action = d.actions?.find((x) => x.key === a?.key);
       if (!action) throw new Error(`없는 동작: ${d.name}/${a?.key}`);
@@ -423,7 +447,7 @@ export function createClient(info, { gate = Promise.resolve(true), storage, comm
         return { value: x ?? undefined, state: commonState() };
       });
     if (m === 'script.reset') {
-      for (const r of regs.values()) if (r.kind === 'command') store.reset(r.def.name);
+      for (const r of regs.values()) if (r.kind === 'command') changeCommand(r, () => store.reset(r.def.name));
       for (const s of common) store.reset(commonKey(s.id));
       const commands = Object.fromEntries([...regs].filter(([, r]) => r.kind === 'command').map(([k, r]) => [k, commandState(/** @type {any} */ (r).def)]));
       commonChanged(common.map((s) => s.id));
@@ -612,15 +636,30 @@ export function createClient(info, { gate = Promise.resolve(true), storage, comm
     /**
      * 명령어를 등록한다
      * @param {CommandDef} def @param {AbortSignal} signal abort되면 뺀다
-     * @returns {{ refresh: () => void }} refresh: suggest가 쓰는 데이터가 바뀌었을 때 열린 목록을 다시 맞춘다
+     * @returns {{ refresh: () => void, readonly enabled: boolean, onEnabled: (fn: (enabled: boolean) => void, signal?: AbortSignal) => void }}
+     *   refresh: suggest가 쓰는 데이터가 바뀌었을 때 열린 목록을 다시 맞춘다.
+     *   enabled: 설정 화면의 '사용'이 켜져 있는지 (등록 직후부터 읽힌다). 명령어로 켜 두는 기능은 처음 되살리기 전에 이것을 본다.
+     *   onEnabled: 설정 화면에서 켜짐이 바뀌면(기본값으로 포함) 새 값으로 호출한다. 꺼지면 명령어로 켠 기능도 끈다
+     *   (다른 탭에서 바꾼 것은 모른다)
      */
     registerCommand(def, signal) {
       // 설정 값을 이름으로 저장하므로 같은 이름을 둘 받지 않는다
       if ([...regs.values()].some((r) => r.kind === 'command' && r.def.name === def.name)) throw new Error(`같은 이름의 명령어를 이미 등록했습니다: ${def.name}`);
-      const k = register({ kind: 'command', def }, signal, 'uncommand');
+      /** @type {CommandReg} */
+      const r = { kind: 'command', def, listeners: new Set() };
+      const k = register(r, signal, 'uncommand');
+      signal.addEventListener('abort', () => r.listeners.clear(), { once: true });
       return {
         refresh() {
           if (!signal.aborted && hostId) post({ t: 'refresh', k });
+        },
+        get enabled() {
+          return enabledOf(def);
+        },
+        onEnabled(fn, sig) {
+          if (signal.aborted || sig?.aborted) return;
+          r.listeners.add(fn);
+          sig?.addEventListener('abort', () => r.listeners.delete(fn), { once: true });
         },
       };
     },

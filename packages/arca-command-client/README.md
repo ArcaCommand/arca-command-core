@@ -31,6 +31,19 @@ client.registerCommand({
 
 스펙은 `src/index.js`의 JSDoc에 있다. 사용자의 브라우저에 아카커맨드가 설치되어 있어야 동작한다.
 
+### 명령어로 켜 두는 기능
+
+명령어가 끝난 뒤에도 계속 도는 기능(켜기/끄기 상태)을 가진 명령어는, 설정 화면에서 명령어를 끄면 기능도 끈다.
+꺼진 명령어는 목록에서 빠져 사용자가 기능을 끌 길이 없어지기 때문이다.
+
+```js
+const cmd = client.registerCommand(def, signal);
+// 처음 뜰 때: 명령어가 꺼져 있으면 저장해 둔 기능을 되살리지 않는다
+if (cmd.enabled && saved.on) startFeature();
+// 설정 화면에서 바뀌면(기본값으로 포함) 새 값으로 부른다. 다른 탭에서 바꾼 것은 모른다
+cmd.onEnabled((on) => { if (!on) stopFeature(); }, signal);
+```
+
 ## 라이브러리: 스크립트끼리 기능 주고받기
 
 한 스크립트가 서비스를 제공(`provide`)하고 다른 스크립트가 그것을 호출해 쓴다(`use`). 메시지는 늘 아카커맨드를 거친다.

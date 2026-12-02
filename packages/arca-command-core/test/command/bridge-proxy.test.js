@@ -176,11 +176,11 @@ describe('설정', () => {
     const suggest = vi.fn(() => []);
     const go = vi.fn(() => '했음');
     const sig = new AbortController().signal;
-    client.registerCommand({ name: 'tone', places: ['palette'], description: '하나', options: OPTIONS, actions: [{ key: 'go', label: '실행', run: go }], suggest }, sig);
-    client.registerCommand({ name: 'ttwo', title: '  둘째 명령어 ', places: ['body'], description: '둘', defaultEnabled: false }, sig);
+    const one = client.registerCommand({ name: 'tone', places: ['palette'], description: '하나', options: OPTIONS, actions: [{ key: 'go', label: '실행', run: go }], suggest }, sig);
+    const two = client.registerCommand({ name: 'ttwo', title: '  둘째 명령어 ', places: ['body'], description: '둘', defaultEnabled: false }, sig);
     await client.ready;
     const script = settings.scripts.find((s) => s.id === 'tset');
-    return { client, script, map, suggest, go, ping, close: () => client.close() };
+    return { client, script, map, suggest, go, ping, one, two, close: () => client.close() };
   }
 
   it('스크립트마다 명령어(등록 순서)·공통 설정을 설정 화면에 보인다', async () => {
@@ -217,6 +217,63 @@ describe('설정', () => {
       expect(map.get('tone')).toBeNull();
     } finally {
       close();
+    }
+  });
+
+  it('핸들의 enabled로 켜짐을 읽고, 설정 화면에서 바뀌면 onEnabled로 새 값을 받는다', async () => {
+    const { script, one, two, close } = await connect();
+    try {
+      const [k1, k2] = script.items.map((x) => x.id);
+      expect([one.enabled, two.enabled]).toEqual([true, false]);
+      const onOne = vi.fn();
+      const onTwo = vi.fn();
+      const stop = new AbortController();
+      one.onEnabled(onOne, stop.signal);
+      two.onEnabled(onTwo);
+      await script.setEnabled(k1, false);
+      expect(one.enabled).toBe(false);
+      expect(onOne).toHaveBeenLastCalledWith(false);
+      // 바뀌지 않으면 부르지 않는다
+      await script.setEnabled(k1, false);
+      expect(onOne).toHaveBeenCalledTimes(1);
+      // 기본값으로 되돌려도 켜짐이 바뀌면 알린다
+      await script.reset(k1);
+      expect(onOne).toHaveBeenLastCalledWith(true);
+      await script.setEnabled(k2, true);
+      expect(onTwo).toHaveBeenLastCalledWith(true);
+      // 모두 기본값으로: 바뀐 명령어만 알린다
+      await script.resetAll();
+      expect(onTwo).toHaveBeenLastCalledWith(false);
+      expect(onOne).toHaveBeenCalledTimes(2);
+      // signal을 abort하면 그만 받는다
+      stop.abort();
+      await script.setEnabled(k1, false);
+      expect(onOne).toHaveBeenCalledTimes(2);
+    } finally {
+      close();
+    }
+  });
+
+  it('enabled는 등록 직후(이어지기 전)에도 저장된 값을 읽고, 리스너가 던져도 설정은 바뀐다', async () => {
+    const mem = memory();
+    mem.map.set('tone', { enabled: false });
+    h.host();
+    const client = h.client({ id: 'tearly' }, { storage: mem.storage });
+    const handle = client.registerCommand({ name: 'tone', places: ['palette'], description: '' }, new AbortController().signal);
+    expect(handle.enabled).toBe(false);
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    handle.onEnabled(() => {
+      throw new Error('리스너 오류');
+    });
+    await client.ready;
+    const script = settings.scripts.find((s) => s.id === 'tearly');
+    try {
+      await script.setEnabled(script.items[0].id, true);
+      expect(handle.enabled).toBe(true);
+      expect(spy).toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+      client.close();
     }
   });
 
