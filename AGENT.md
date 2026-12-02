@@ -320,6 +320,8 @@ tools/                  # 테스트 도구 ("브라우저 테스트"). scripts.m
 - DOM이 필요한 파일만 맨 위에 `// @vitest-environment happy-dom`을 쓴다. happy-dom에는 레이아웃(`getBoundingClientRect`)이 없고 contenteditable의 선택 영역이 불완전하다.
 - 메시지 왕복은 `test/command/bridge-harness.js`의 `useBridgeHarness()`로 호스트(`startBridge`)와 클라이언트(`createClient`)를 한 창에 띄워 테스트한다. 레지스트리는 진짜를, 설정 화면·라이브러리 안내 배너는 받은 것만 기록하는 가짜 모듈(`bridge-mocks.js`, `vi.mock`)을 쓴다. 페이지 스크립트가 보낼 날 메시지(사칭·다른 프로토콜 버전·옛 호스트)는 `h.raw`로 보낸다. 옛 아카커맨드는 브라우저 테스트처럼 사이트 localStorage(`arca-command:debug-hide-service`)로 모킹한다.
 - 모듈 안에 상태가 있는 곳(레지스트리·`config.js`)은 테스트마다 `AbortController`로 등록을 거두거나 하네스의 `afterEach`가 정리한다. 테스트끼리 등록이 남지 않게 한다.
+- 입력 필드 명령어는 `test/command/field-harness.js`의 `useFieldHarness()`로 댓글창(textarea)에 키와 `input` 이벤트(`insertText`)를 보내 엔진의 키 처리·직접 친 `/` 검사·피커를 그대로 돌린다. `type`·`press`는 한 틱을 기다린다(엔진은 `suggest` 결과를 Promise로 받아 그린다). happy-dom에 없는 `document.execCommand`는 `false`를 돌려주는 가짜로 두어 엔진의 대체 경로를 탄다. 본문(contenteditable)은 브라우저 테스트가 맡는다.
+- 명령어 팔레트·설정 화면은 실제 모듈(`setupCommandPalette`·`setupSettings`·`registerSettings`)로 띄우고 섀도 루트의 DOM을 읽고 누른다. 키는 안쪽 요소에서 `composed: true`로 보낸다(`stopKeyLeaks`가 window capture에서 받는다).
 - 사이트·DOM을 읽는 함수에서 판단하는 부분은 순수 함수로 나눠 테스트한다(예: `readFieldCommand` → `matchFieldCommand`).
 - 테스트를 더했으면 그 테스트가 지키는 코드를 일부러 틀리게 바꿔 실패하는지 한 번 확인하고 되돌린다.
 
@@ -331,8 +333,8 @@ tools/                  # 테스트 도구 ("브라우저 테스트"). scripts.m
   - 입력 필드의 커서·텍스트 바꾸기(`field/text-field.js`·`typed-slash.js`)·한글 조합(`platform/ime-keys.js`)
   - 화면이 보이는 모양·위치(피커·팔레트·설정 화면·토스트의 CSS, Shadow DOM, `stopKeyLeaks`)
   - 유저스크립트 헤더·빌드 설정·Tampermonkey에 따라 달라지는 것(GM API, Firefox 샌드박스)
-- `main`에 머지하기 전에는 두 브라우저로 `pnpm browser:test all`을 돌린다(1분 30초 남짓).
-- 브라우저 테스트에는 유닛 테스트가 확인하는 판단(플래그 문법·버전 비교·라이브러리 호출의 오류·시간 초과·사칭 막기 등)을 다시 넣지 않는다. 사이트·Tampermonkey·화면에 닿는 것만 넣는다.
+- `main`에 머지하기 전에는 두 브라우저로 `pnpm browser:test all`을 돌린다(1분 남짓).
+- 브라우저 테스트에는 유닛 테스트가 확인하는 것(플래그 문법·버전 비교·라이브러리 호출의 오류·시간 초과·사칭 막기, 입력 필드·팔레트·설정 화면의 키와 그리기 등)을 다시 넣지 않는다. 아카라이브 페이지(본문 에디터·업로드·테마), Tampermonkey(샌드박스·실제 HMR), `host.js`가 연결하는 것, 실제 레이아웃만 넣는다.
 - 브라우저 테스트는 고정 시간을 기다리지 않고 `until`·`settled`로 조건(로그·DOM)을 기다린다. 안내 배너가 뜨지 않는 것을 볼 때만 배너의 대기 시간만큼 기다린다.
 
 ## 브라우저 테스트 (`tools/browser/`)
@@ -383,7 +385,7 @@ tools/                  # 테스트 도구 ("브라우저 테스트"). scripts.m
 | `pnpm browser:chrome start [url...]` | 테스트 Chrome 띄우기 (`status`: 탭·락, `stop`) |
 | `pnpm browser:firefox start [url...]` | 테스트 Firefox 띄우기 (`status`: 탭·락, `stop`, `restart`) |
 | `pnpm browser:install [--firefox] [--only=<id>,…]` | 테스트용 개발 서버(`dev:test`)의 스크립트를 Tampermonkey에 설치·업데이트 (아카커맨드 먼저). 다른 작업 폴더가 락을 잡고 있으면 하지 않는다 |
-| `pnpm browser:test [--firefox] [smoke | basic | scenarios | library | all]` | 테스트 클라이언트로 아카커맨드를 실제 페이지에서 테스트(`tools/browser/command-check.mjs`, 끝에 묶음마다 걸린 시간). smoke(인자가 없을 때): 두 스크립트가 샌드박스를 넘어 이어지는지(팔레트·라이브러리 호출)·설정 화면·기능의 화면과 테마, 본문의 목록·그리드·후보 이미지·target·insertHtml·업로드, 댓글창, 아카커맨드 없음 안내 배너. basic: smoke에 더해 정보 뷰와 새 버전 확인·공통 설정의 값과 동작 버튼·스크립트 드롭다운 키·팔레트 별명, 본문의 옵션·힌트·Ctrl+Enter·두 번째 단계·늦은 데이터·결과 값. scenarios: 아카커맨드 없음(안내 배너·닫기·다시 보지 않기)·지연 로드, 클라이언트 없음(정보 뷰만), 프로토콜 버전이 다른 스크립트(알림·정보 뷰)·아카커맨드(안내 배너). library: 설정 화면의 라이브러리 뷰·라이브러리 스크립트, 끄면 안내 배너와 ⚠, 실제 HMR 재등록(테스트 중에 소스 파일 끝에 빈 줄을 더했다 되돌린다), 제공 쪽 없음·늦게·버전 불일치·옛 아카커맨드의 안내 배너. all: basic·scenarios·library. 언제 돌리는지는 "언제 브라우저 테스트까지 돌리나" |
+| `pnpm browser:test [--firefox] [smoke | basic | scenarios | library | all]` | 테스트 클라이언트로 아카커맨드를 실제 페이지에서 테스트(`tools/browser/command-check.mjs`, 끝에 묶음마다 걸린 시간). smoke(인자가 없을 때): 두 스크립트가 샌드박스를 넘어 이어지는지(팔레트·라이브러리 호출)·설정 화면·기능의 화면과 테마, 본문의 목록·그리드·후보 이미지·target·insertHtml·업로드, 댓글창, 아카커맨드 없음 안내 배너. basic: smoke에 더해 새 버전 확인(`host.js` → GitHub)·드롭다운이 화면 안에 놓이는지·본문 remove. scenarios: 아카커맨드 없음(안내 배너·닫기·다시 보지 않기)·지연 로드, 프로토콜 버전이 다른 스크립트(`host.js`의 알림)·아카커맨드(안내 배너). library: 끄면 안내 배너, 실제 HMR 재등록(테스트 중에 소스 파일 끝에 빈 줄을 더했다 되돌린다), 제공 쪽 없음·늦게·버전 불일치·옛 아카커맨드의 안내 배너. all: basic·scenarios·library. 언제 돌리는지는 "언제 브라우저 테스트까지 돌리나" |
 | `pnpm browser:check [--firefox] [url] [초]` | 페이지를 열어 스크립트의 로그(`[ArcaCommand]`·`[HoloAssist]`·`[ArcaEssential]`, 스크립트마다 몇 줄인지도)와 스크립트 오류를 출력 (`--keep`, `--all-errors`). 같은 주소의 탭이 열려 있으면 새 탭 대신 그 탭을 새로 고친다. 브라우저가 꺼져 있으면 띄운다(닫지 않는다). `--keep`이면 연 탭도 닫지 않는다 |
 | `pnpm browser:stop [--chrome \| --firefox] [--force]` | 테스트 브라우저 닫기 (기본은 둘 다, 꺼져 있으면 건너뜀, 다른 작업 폴더가 락을 잡았으면 `--force` 없이는 건너뜀) |
 
