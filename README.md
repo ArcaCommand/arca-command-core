@@ -14,7 +14,7 @@ Tampermonkey 등 유저스크립트 관리자에서 아래 주소를 연다. 업
 
 ## 프로젝트 구성
 
-pnpm workspace다. 구현 규칙은 [AGENT.md](AGENT.md)에 있다.
+pnpm workspace다. 구현 규칙은 [AGENTS.md](AGENTS.md)에 있다.
 
 | 경로 | 역할 |
 | --- | --- |
@@ -66,7 +66,7 @@ pnpm browser:stop                # 테스트 브라우저 닫기
 }
 ```
 
-테스트 중에는 사이트에 글·댓글·추천 등을 남기는 요청이 막힌다. 테스트 규칙은 [AGENT.md](AGENT.md)의 "브라우저 테스트"을 본다.
+테스트 중에는 사이트에 글·댓글·추천 등을 남기는 요청이 막힌다. 테스트 규칙은 [AGENTS.md](AGENTS.md)와 [docs/testing-and-release.md](docs/testing-and-release.md)를 본다.
 
 ## 라이선스
 
