@@ -67,12 +67,13 @@
 - **기본 검증**: 수정마다 먼저 `pnpm test`(Vitest)를 돌린다. `AGENTS.md`·`docs/`만 고쳤으면 테스트(유닛·브라우저)를 돌리지 않는다.
 - **언제 브라우저 테스트까지 돌리나**:
   - `command/` 판단·프로토콜·브리지·설정 흐름만 고쳤다면 `pnpm test` + `pnpm build`까지.
-  - UI 레이아웃·CSS·Shadow DOM·`stopKeyLeaks`만 고쳤다면 `pnpm browser:ui`(페이지 로드 없는 UI 테스트, 몇 초). 사이트에서만 생기는 모양이 걱정되면 smoke도.
-  - 아래에 닿으면 `pnpm browser:test`(smoke, 해당 묶음이 있으면 `basic`·`scenarios`·`library`)를 돌린다:
+  - UI 레이아웃·CSS·Shadow DOM·`stopKeyLeaks`만 고쳤다면 `pnpm browser:ui`(하네스 페이지, 몇 초). 사이트에서만 생기는 모양이 걱정되면 smoke도.
+  - 브라우저 테스트는 하네스(로컬 빈 페이지에 Tampermonkey가 디버그 빌드를 실제로 주입, `ui`·`basic`·`scenarios`·`library`)와 실제 아카라이브(`smoke`)로 나뉜다. 아래에 닿으면 `pnpm browser:test`(smoke)를 돌린다:
     1. `site/`·`host.js` (아카라이브 페이지·에디터·업로드·테마)
     2. 입력 필드 커서·텍스트 교체(`text-field.js`·`typed-slash.js`)·한글 조합(`ime-keys.js`)
-    3. 유저스크립트 헤더·빌드 설정·Tampermonkey(GM API·Firefox 샌드박스)
-  - 배포용 버전 업 전에는 두 브라우저(Chrome·Firefox)로 `pnpm browser:ui`와 `pnpm browser:test all`을 돌린다.
+    3. 유저스크립트 헤더·빌드 설정·Tampermonkey(GM API·Firefox 샌드박스) — 하네스 묶음(`pnpm browser:test harness`)도
+  - 고친 곳이 하네스 묶음에만 있는 검사(연결·라이브러리·안내 배너·HMR)에 닿으면 그 묶음을 돌린다.
+  - 배포용 버전 업 전에는 두 브라우저(Chrome·Firefox)로 `pnpm browser:test all`(하네스 전부 + smoke)을 돌린다.
 - **새 기능 테스트**: 스펙·서비스 추가 시 유닛 테스트를 먼저 더하고, 사이트·입력 필드·UI에 닿으면 `test-client`와 `tools/browser/command-check.mjs`에도 추가한다.
 - **브라우저 연결·닫기**: 테스트 스크립트는 반드시 `withBrowser`로 연결한다(`connect()` 직접 호출 금지). 테스트 스크립트 안에서 브라우저를 닫지 않고, 턴 종료 시 `.claude/settings.json` Stop 훅 확인과 함께 에이전트가 `pnpm browser:stop` 여부를 결정한다.
 - **사이트 보호**: 아카라이브에 글·댓글·추천 등 남는 동작을 절대 하지 않는다(`guardSiteWrites`가 비-GET 요청을 차단). 글보기는 공지 글을 제외하고(`articleLinkSelector`), 채널은 `findTestChannel(page)`로 고른다.

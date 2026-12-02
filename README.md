@@ -45,15 +45,15 @@ pnpm build:debug  # 디버그 빌드 → packages/arca-command-core/dist/ArcaCom
 
 ## 브라우저 테스트
 
-Tampermonkey를 설치해 둔 전용 프로필의 Chrome·Firefox로 실제 아카라이브 페이지에서 확인한다. 프로필은 저장소 밖 `~/.browser-test-profiles/arcaholoassistant/`에 있고, 아카커맨드를 쓰는 다른 스크립트의 저장소와 함께 쓴다. 테스트하는 채널은 도구가 아카라이브 메인 페이지에서 가장 처음 보이는 채널로 정한다.
+Tampermonkey를 설치해 둔 전용 프로필의 Chrome·Firefox로 확인한다. 대부분은 로컬 하네스 페이지(디버그 빌드만 주입됨)에서 돌고, 사이트가 바뀌면 깨지는 것만 실제 아카라이브 페이지(smoke)에서 본다. 프로필은 저장소 밖 `~/.browser-test-profiles/arcaholoassistant/`에 있고, 아카커맨드를 쓰는 다른 스크립트의 저장소와 함께 쓴다. 테스트하는 채널은 도구가 아카라이브 메인 페이지에서 가장 처음 보이는 채널로 정한다.
 
 ```bash
 pnpm dev:test                    # 테스트용 개발 서버 (3201부터 빈 포트, 백그라운드로 띄워 둔다)
 pnpm browser:chrome start        # 테스트 Chrome 띄우기 (Firefox는 browser:firefox)
 pnpm browser:install             # 테스트 서버의 스크립트를 Tampermonkey에 설치 (--firefox, --only=<id>)
 pnpm browser:check               # 채널을 열어 스크립트 로그·오류 출력
-pnpm browser:ui                  # 페이지 로드 없이 화면(팔레트·피커·설정 화면·토스트)만 테스트 (dev:test·설치 필요 없음)
-pnpm browser:test                # 테스트 클라이언트로 아카커맨드의 기능을 모두 테스트 (basic | scenarios | library)
+pnpm browser:ui                  # 하네스 페이지에서 화면(팔레트·피커·설정 화면·토스트)의 레이아웃·테마·키 격리 (browser:test ui와 같다)
+pnpm browser:test                # 실제 아카라이브 smoke (ui | basic | scenarios | library | harness | all)
 pnpm browser:stop                # 테스트 브라우저 닫기
 ```
 
