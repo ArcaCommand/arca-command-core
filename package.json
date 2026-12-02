@@ -7,6 +7,8 @@
   "type": "module",
   "packageManager": "pnpm@12.23.0",
   "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
     "dev": "pnpm --filter arca-command-core dev",
     "dev:test": "node tools/dev-test.mjs",
     "dev:test:stop": "node tools/dev-test.mjs stop",
@@ -20,6 +22,8 @@
     "browser:stop": "node tools/browser/stop.mjs"
   },
   "devDependencies": {
-    "puppeteer-core": "^25.19.0"
+    "happy-dom": "^21.0.4",
+    "puppeteer-core": "^25.19.0",
+    "vitest": "^5.1.2"
   }
 }

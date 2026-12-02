@@ -196,11 +196,22 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export function readFieldCommand(names, flags = []) {
   const spot = readCaret();
   if (!spot) return null;
-  const m = spot.before.match(fieldCommandRe(names));
+  const found = matchFieldCommand(spot.before, names, flags);
+  if (!found || !isTypedSlash(spot, found.start)) return null;
+  return { spot, end: spot.caret, ...found };
+}
+
+/**
+ * 커서 앞 글자 끝의 `/<이름> [플래그]... [인자]`를 읽는다. 직접 친 `/`인지는 보지 않는다 (readFieldCommand가 본다)
+ * @param {string} before 커서 앞 글자
+ * @param {string[]} names 이름과 별명
+ * @param {FlagSpec[]} [flags]
+ * @returns {{ start: number, name: string, rest: string, line: ParsedArgs } | null}
+ */
+export function matchFieldCommand(before, names, flags = []) {
+  const m = before.match(fieldCommandRe(names));
   if (!m) return null;
-  const start = m.index + m[1].length;
-  if (!isTypedSlash(spot, start)) return null;
-  return { spot, start, end: spot.caret, name: m[2], rest: m[3], line: parseArgs(m[3], flags) };
+  return { start: m.index + m[1].length, name: m[2], rest: m[3], line: parseArgs(m[3], flags) };
 }
 
 /** @type {Map<string, RegExp>} */
