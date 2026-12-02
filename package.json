@@ -19,11 +19,13 @@
     "browser:install": "node tools/browser/install-script.mjs",
     "browser:check": "node tools/browser/check-site.mjs",
     "browser:test": "node tools/browser/command-check.mjs",
-    "browser:stop": "node tools/browser/stop.mjs"
+    "browser:stop": "node tools/browser/stop.mjs",
+    "browser:ui": "node tools/browser/ui-check.mjs"
   },
   "devDependencies": {
     "happy-dom": "^21.0.4",
     "puppeteer-core": "^25.19.0",
+    "vite": "^8.4.0",
     "vitest": "^5.1.2"
   }
 }

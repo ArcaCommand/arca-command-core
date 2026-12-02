@@ -54,6 +54,7 @@ pnpm dev:test                    # 테스트용 개발 서버 (3201부터 빈 �
 pnpm browser:chrome start        # 테스트 Chrome 띄우기 (Firefox는 browser:firefox)
 pnpm browser:install             # 테스트 서버의 스크립트를 Tampermonkey에 설치 (--firefox, --only=<id>)
 pnpm browser:check               # 채널을 열어 스크립트 로그·오류 출력
+pnpm browser:ui                  # 페이지 로드 없이 화면(팔레트·피커·설정 화면·토스트)만 테스트 (dev:test·설치 필요 없음)
 pnpm browser:test                # 테스트 클라이언트로 아카커맨드의 기능을 모두 테스트 (basic | scenarios | library)
 pnpm browser:stop                # 테스트 브라우저 닫기
 ```
