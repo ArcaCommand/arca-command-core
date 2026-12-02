@@ -17,6 +17,8 @@ import { USER_PORTS, activeScripts, missingSiblings } from './scripts.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const STATE_FILE = path.join(ROOT, 'node_modules', '.cache', 'aha-dev-test.json');
+/** stop이 떠 있는 서버에 내려 달라고 남기는 요청 파일 */
+const STOP_FILE = path.join(ROOT, 'node_modules', '.cache', 'aha-dev-test.stop');
 
 const FIRST_PORT = 3201;
 const LAST_PORT = 3299;
@@ -96,9 +98,21 @@ async function start() {
   /** @type {import('node:child_process').ChildProcess[]} */
   const children = [];
   let stopping = false;
+  // 서버 하나가 저절로 끝나 모두 내린 경우의 종료 코드. stop·Ctrl+C로 내리면 0으로 끝난다
+  let failCode = 0;
   const stopAll = () => {
     stopping = true;
-    for (const c of children) if (c.exitCode === null) c.kill();
+    for (const c of children) {
+      if (c.exitCode !== null || c.signalCode !== null) continue;
+      // Windows는 vite가 띄운 자식(esbuild)까지 끝내도록 트리째 내린다
+      if (process.platform === 'win32' && c.pid) {
+        try {
+          execFileSync('taskkill', ['/PID', String(c.pid), '/T', '/F'], { stdio: 'ignore' });
+        } catch {
+          c.kill();
+        }
+      } else c.kill();
+    }
   };
   for (const s of SCRIPTS) {
     const cwd = s.dir;
@@ -108,12 +122,16 @@ async function start() {
     prefixLines(child.stdout, `[${s.id}]`);
     prefixLines(child.stderr, `[${s.id}]`);
     child.on('exit', (code) => {
-      if (!stopping) console.log(`[${s.id}] 끝남 (코드 ${code}) → 나머지도 내린다`);
+      if (!stopping) {
+        console.log(`[${s.id}] 끝남 (코드 ${code}) → 나머지도 내린다`);
+        failCode = code || 1;
+      }
       stopAll();
       if (children.every((c) => c.exitCode !== null || c.signalCode !== null)) {
         const st = readState();
         if (!st || st.pid === process.pid) fs.rmSync(STATE_FILE, { force: true });
-        process.exit(code ?? 0);
+        fs.rmSync(STOP_FILE, { force: true });
+        process.exit(failCode);
       }
     });
     children.push(child);
@@ -122,22 +140,38 @@ async function start() {
   fs.writeFileSync(STATE_FILE, JSON.stringify({ pid: process.pid, ports }));
   console.log(`시험용 개발 서버: ${describe(ports)} (PID ${process.pid})`);
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, stopAll);
+  // stop이 남긴 요청 파일을 보면 스스로 내린다 (밖에서 강제로 끝내면 종료 코드가 1이 되어 실패로 보인다)
+  fs.rmSync(STOP_FILE, { force: true });
+  setInterval(() => {
+    if (!stopping && fs.existsSync(STOP_FILE)) {
+      console.log('끄기 요청을 받아 내린다');
+      stopAll();
+    }
+  }, 300).unref();
 }
 
 /** @param {Record<string, number>} ports */
 const describe = (ports) => Object.entries(ports).map(([id, p]) => `${id} ${p}`).join(', ');
 
-function stop() {
+async function stop() {
   const s = readState();
   if (!s) {
     fs.rmSync(STATE_FILE, { force: true });
+    fs.rmSync(STOP_FILE, { force: true });
     console.log('꺼져 있음');
     return;
   }
-  // Windows는 자식(vite)까지 끝내도록 taskkill /T를 쓴다. 그 밖에서는 이 프로세스가 SIGTERM을 받아 자식을 내린다
-  if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(s.pid), '/T', '/F'], { stdio: 'ignore' });
-  else process.kill(s.pid);
+  // 요청 파일을 남겨 서버 프로세스가 스스로 내리고 종료 코드 0으로 끝나게 한다
+  fs.writeFileSync(STOP_FILE, String(Date.now()));
+  const deadline = Date.now() + 10_000;
+  while (isAlive(s.pid) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 200));
+  if (isAlive(s.pid)) {
+    // 응답이 없으면(요청 파일을 모르는 옛 서버 등) 강제로 끝낸다. Windows는 자식(vite)까지 끝내도록 taskkill /T
+    if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(s.pid), '/T', '/F'], { stdio: 'ignore' });
+    else process.kill(s.pid);
+  }
   fs.rmSync(STATE_FILE, { force: true });
+  fs.rmSync(STOP_FILE, { force: true });
   console.log(`끔: ${describe(s.ports)} (PID ${s.pid})`);
 }
 
@@ -151,7 +185,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const cmd = process.argv[2] ?? 'start';
   if (cmd === 'start') await start();
   else if (cmd === 'stop') {
-    stop();
+    await stop();
     await releaseBrowserLocks();
   } else if (cmd === 'status') {
     const s = readState();
