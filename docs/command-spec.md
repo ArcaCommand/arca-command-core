@@ -44,6 +44,7 @@
 
 - `title`: 설정 화면에 보일 이름(예: `트위터 링크`). 없으면 `/<name>`이다. 있으면 상세 제목 옆에 `/<name>`을 같이 보이고, 목록에서는 끝의 괄호를 뗀다. 입력 필드 목록·팔레트에는 쓰지 않는다.
 - `defaultEnabled`(기본 `true`): 설정이 없을 때 켜져 있는지. 끈 명령어는 등록한 채로 두고, 엔진이 입력 필드 명령어 목록·명령어 팔레트에서 뺀다(엔진 쪽 `CommandDef.enabled()`). 스크립트가 다시 등록하지 않는다.
+- 명령어로 켜 두는 기능(`/명령어 on`처럼 명령어가 끝난 뒤에도 계속 도는 것)은 **명령어를 끄면 기능도 끈다**. 꺼진 명령어는 목록에서 빠져 사용자가 기능을 끌 길이 없어지기 때문이다. `registerCommand`가 돌려준 핸들의 `enabled`(등록 직후부터 동기로 읽힘)로 처음 뜰 때 기능을 되살릴지 정하고, `onEnabled(fn, signal)`로 설정 화면에서 바뀐 것(기본값으로·모두 기본값으로 포함, 실제로 바뀐 경우만)을 받아 꺼지면 기능을 멈춘다. 다시 켤 때 기능을 되살리지는 않는 것을 권한다.
 - `options`: 세부 설정(`{ key, label, description?, type: 'toggle' | 'select', default, choices? }`). 값은 콜백(`suggest`·`enter`·`pick`·`run`)의 `ctx.options`로 **부를 때마다** 받는다. 값이 바뀌어도 명령어를 다시 등록하거나 다시 시작하지 않는다.
 - `actions`: 설정 화면의 동작 버튼(`{ key, label, description?, busyText?, run }`). `run`이 돌려준 글자를 화면 아래 안내에 보이고, 던지면 실패로 보인다.
 - 값은 `arca-command-client`가 스크립트의 GM 저장소에 저장한다(`createClient`의 `storage: { get: GM_getValue, set: GM_setValue }`, `store.js`). 키는 명령어 `name` 그대로이고, 기본값과 다르게 바꾼 것만 저장한다. 이름을 바꾸면 그 명령어의 값은 이어지지 않는다. 없어진 명령어의 값은 지우지 않는다(등록된 것만 읽는다).
