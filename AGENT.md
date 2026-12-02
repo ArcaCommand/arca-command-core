@@ -80,7 +80,7 @@ packages/
 │  │  │  └─ typed-slash.js # 입력 칸에서 사용자가 직접 친 `/` 기억하기 (isTypedSlash·keepTypedSlash·forgetTypedSlash)
 │  │  ├─ palette/       # 명령어 입력창 (startCommands가 시작)
 │  │  ├─ settings/      # 설정 화면 (startCommands가 시작, `/settings` 명령어도). 스크립트마다 설정 하나를 등록한다(bridge가 받은 registerSettings).
-│  │  │                 #   명령어 보기(스크립트 탭 › 공통 설정·명령어)와 라이브러리 보기로 나뉜다
+│  │  │                 #   명령어 보기(스크립트 드롭다운 › 공통 설정·명령어)와 라이브러리 보기로 나뉜다
 │  │  │                 #   화면은 그리기만 하고 값 읽기·바꾸기·동작은 스크립트의 함수(read·setEnabled·setOption·reset·runAction)를 부른다
 │  │  └─ ui/
 │  │     ├─ picker/     # 후보 피커: 커서 아래 목록(inline)·검색창과 격자(full). 후보는 { item, name, label, chip, hit }, 그림은 glyph(이모지)·picture(그 밖의 그림) 콜백으로 받는다
@@ -123,8 +123,8 @@ tools/                  # 테스트 도구 ("브라우저 테스트"). scripts.m
 - 설정 화면(`command/settings/`)은 스크립트가 `client.registerSettings`로 넘긴 기능 목록(`SettingsItem`)과 `options` 규격만 보고 그린다. 새 종류의 입력(숫자 등)이 필요하면 `command/settings/index.js`의 `SettingOption`, `command/settings/panel.js`의 `renderOption`을 고치고, 기능 쪽 스크립트의 값 검사(`settings/store.js`의 `isValid`)도 그 저장소에서 맞춘다.
 - 설정 화면은 값을 직접 저장하지 않는다. GM 저장소가 스크립트마다 따로라서, 화면은 스크립트가 등록한 함수(`read`·`setEnabled`·`setOption`·`reset`·`runAction`)를 메시지로 불러 값을 읽고 바꾼다. 그래서 `SettingsItem`에는 함수를 넣지 않는다. 값이 화면 밖(다른 탭)에서 바뀌면 스크립트가 `registerSettings`가 돌려준 `changed()`를 부른다.
 - 설정 화면은 머리의 `명령어 | 라이브러리`로 보기를 나눈다(라이브러리를 주고받는 스크립트가 없으면 전환 없이 명령어 보기만).
-  - 명령어 보기: 위에 스크립트 탭, 왼쪽 목록 맨 위에 `공통 설정` 하나, 그 아래 제목 없이 구분선으로 나눠 명령어·기능(`items`).
-  - 라이브러리 보기: `없는 라이브러리`, 라이브러리 스크립트, 라이브러리를 주고받는 명령어 스크립트. 라이브러리 스크립트(`items` 없이 라이브러리만 주고받는 스크립트)는 명령어 보기의 탭에 두지 않는다. 라이브러리 스크립트의 공통 설정은 라이브러리 보기의 상세에 `설정`으로 보인다.
+  - 명령어 보기: 위에 스크립트 고르기 줄(`스크립트 [드롭다운]  명령어 n개`), 왼쪽 목록 맨 위에 `공통 설정` 하나, 그 아래 제목 없이 구분선으로 나눠 명령어·기능(`items`).
+  - 라이브러리 보기: `없는 라이브러리`, 라이브러리 스크립트, 라이브러리를 주고받는 명령어 스크립트. 라이브러리 스크립트(`items` 없이 라이브러리만 주고받는 스크립트)는 명령어 보기의 드롭다운에 두지 않는다. 라이브러리 스크립트의 공통 설정은 라이브러리 보기의 상세에 `설정`으로 보인다.
 - 공통 설정(예전의 의존 모듈)은 `registerSettings`의 `common`으로 명령어(`items`)와 **따로** 받는다. 묶음(`CommonSection`: `id`·`title`·`description`·`options`·`actions`)을 스크립트마다 `공통 설정` 하나에 모아 보이고, `사용` 스위치는 없다. 묶음 `id`는 `items`의 id와 겹치지 않게 하고, 값은 `read`·`setOption`·`reset`·`runAction`에서 기능 id 자리로 주고받는다. 명령어가 어느 묶음을 쓰는지는 설정 화면에 보이지 않는다(`SettingsItem`에 `library`·`requires`가 없다).
 - 페이지 종류(`PAGE`, 판별은 `site/page.js`): `list`(글 목록), `article`(글 보기), `write`(글쓰기), `edit`(글 수정), `other`(그 밖). 주소 형태로만 판별한다.
 
@@ -150,7 +150,7 @@ tools/                  # 테스트 도구 ("브라우저 테스트"). scripts.m
 - 서비스 이름은 `<스크립트 id>/<서비스>`다. 아카커맨드는 앞부분이 그 클라이언트의 `hello`의 `info.id`와 같고, 그 이름을 먼저 등록한 클라이언트가 살아 있지 않을 때만 받는다(못 받으면 `unprovided`). 사칭은 이것으로 다 막을 수 없으므로 제공 쪽은 받은 인자·`from`을 믿지 않는다.
 - 버전 비교는 `protocol.js`의 `satisfies`(caret 규칙) 한 곳에서 하고, 판정은 아카커맨드가 해서 `service` 메시지의 상태(`ready`·`missing`·`version`)로 알린다. 클라이언트는 `waiting`(이어지기 전)·`unsupported`(옛 아카커맨드)를 더한다.
 - 라이브러리 기능은 `ready`의 `services`에 든 `'provide'`(`LIBRARY_SERVICE`)로 가린다. 없으면 클라이언트는 라이브러리 메시지를 보내지 않고 `provide`는 처음 한 번 알리며, `use`는 `unsupported`가 된다.
-- 꼭 필요한 라이브러리는 `createClient`의 `info.requires`(서비스 단위: `service`·`version`·`name`·`installUrl`)에 적는다. 없거나 버전이 맞지 않으면 **아카커맨드가** 안내 띠(`command/library-notice.js`)와 설정 화면(라이브러리 보기의 `없는 라이브러리`, 스크립트 탭·보기 전환의 ⚠, 명령어 목록 아래 ⚠ 줄)에 알린다. `setupClientNotice`의 띠는 스크립트마다 패키지 버전이 달라 같은 띠를 다르게 그릴 수 있으므로 라이브러리 안내를 싣지 않는다(옛 아카커맨드라 라이브러리를 못 쓸 때의 `mismatch` 줄만).
+- 꼭 필요한 라이브러리는 `createClient`의 `info.requires`(서비스 단위: `service`·`version`·`name`·`installUrl`)에 적는다. 없거나 버전이 맞지 않으면 **아카커맨드가** 안내 띠(`command/library-notice.js`)와 설정 화면(라이브러리 보기의 `없는 라이브러리`, 스크립트 드롭다운·보기 전환의 ⚠, 명령어 목록 아래 ⚠ 줄)에 알린다. `setupClientNotice`의 띠는 스크립트마다 패키지 버전이 달라 같은 띠를 다르게 그릴 수 있으므로 라이브러리 안내를 싣지 않는다(옛 아카커맨드라 라이브러리를 못 쓸 때의 `mismatch` 줄만).
 - 설정을 등록하지 않은 스크립트도 라이브러리를 제공하거나 필요로 하면 아카커맨드가 그 스크립트를 라이브러리 보기에 보인다(라이브러리 스크립트).
 
 ## 명령어 동작 방식
@@ -356,7 +356,7 @@ tools/                  # 테스트 도구 ("브라우저 테스트"). scripts.m
 | `pnpm browser:chrome start [url...]` | 테스트 Chrome 띄우기 (`status`: 탭·잠금, `stop`) |
 | `pnpm browser:firefox start [url...]` | 테스트 Firefox 띄우기 (`status`: 탭·잠금, `stop`, `restart`) |
 | `pnpm browser:install [--firefox] [--only=<id>,…]` | 테스트용 개발 서버(`dev:test`)의 스크립트를 Tampermonkey에 설치·업데이트 (아카커맨드 먼저). 다른 작업 폴더가 잠금을 잡고 있으면 하지 않는다 |
-| `pnpm browser:test [--firefox] [basic | scenarios | library]` | 테스트 클라이언트로 아카커맨드의 기능을 모두 테스트(`tools/browser/command-check.mjs`). basic: 명령어 입력창·설정 화면(탭·공통 설정·동작 버튼·보기 전환)·기능의 화면과 테마, 본문의 후보 목록·옵션·사유·격자·그림·두 번째 단계·늦은 데이터·결과 값·입력 칸 다루기·Ctrl+Enter·그림 올리기, 댓글창. scenarios: 아카커맨드 없음(안내 띠)·늦게 뜸, 클라이언트가 늦게 뜸·하나뿐, 규약 버전이 다름. library: 라이브러리 부르기·JSON·오류·시간 초과·파일·설정 화면(라이브러리 보기·라이브러리 스크립트 흉내)·남의 이름 막기, 제공 쪽 없음(안내 띠)·늦게 뜸·버전 불일치·옛 아카커맨드 흉내·끄면 사라짐·HMR 다시 등록(테스트 중에 소스 파일 끝에 빈 줄을 더했다 되돌린다). 인자가 없으면 모두. 엔진·규약·화면을 고쳤으면 두 브라우저로 돌린다 |
+| `pnpm browser:test [--firefox] [basic | scenarios | library]` | 테스트 클라이언트로 아카커맨드의 기능을 모두 테스트(`tools/browser/command-check.mjs`). basic: 명령어 입력창·설정 화면(스크립트 드롭다운·공통 설정·동작 버튼·보기 전환)·기능의 화면과 테마, 본문의 후보 목록·옵션·사유·격자·그림·두 번째 단계·늦은 데이터·결과 값·입력 칸 다루기·Ctrl+Enter·그림 올리기, 댓글창. scenarios: 아카커맨드 없음(안내 띠)·늦게 뜸, 클라이언트가 늦게 뜸·하나뿐, 규약 버전이 다름. library: 라이브러리 부르기·JSON·오류·시간 초과·파일·설정 화면(라이브러리 보기·라이브러리 스크립트 흉내)·남의 이름 막기, 제공 쪽 없음(안내 띠)·늦게 뜸·버전 불일치·옛 아카커맨드 흉내·끄면 사라짐·HMR 다시 등록(테스트 중에 소스 파일 끝에 빈 줄을 더했다 되돌린다). 인자가 없으면 모두. 엔진·규약·화면을 고쳤으면 두 브라우저로 돌린다 |
 | `pnpm browser:check [--firefox] [url] [초]` | 페이지를 열어 스크립트의 로그(`[ArcaCommand]`·`[HoloAssist]`·`[ArcaEssential]`, 스크립트마다 몇 줄인지도)와 스크립트 오류를 출력 (`--keep`, `--all-errors`). 같은 주소의 탭이 열려 있으면 새 탭 대신 그 탭을 새로 고친다. 브라우저가 꺼져 있으면 띄운다(닫지 않는다). `--keep`이면 연 탭도 닫지 않는다 |
 | `pnpm browser:stop [--chrome \| --firefox] [--force]` | 테스트 브라우저 닫기 (기본은 둘 다, 꺼져 있으면 건너뜀, 다른 작업 폴더가 잠금을 잡았으면 `--force` 없이는 건너뜀) |
 
