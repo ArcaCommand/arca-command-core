@@ -58,8 +58,11 @@
 
 ## 안내문
 
-- 대화상자 아래 안내문(`.hint`)에는 **그 단계에서 쓸 수 있는 키**를 `<kbd>` 키 모양 + 짧은 설명으로 보인다(`[키, 설명]` 목록으로 받아 그리고, `Ctrl+Enter`처럼 +로 이은 키는 나눠 그린다). 단계가 바뀌면 안내문도 바꾼다. 키가 많으면 버튼 옆이 아니라 버튼 위 한 줄로 따로 둔다.
-- `.hint kbd` 모양은 테두리, 아래 테두리 2px, `--aha-field` 바탕, 11px로 한다.
+- 대화상자 아래 안내문(`.hint`)에는 **그 단계에서 쓸 수 있는 키**를 `<kbd>` 키 모양 + 짧은 설명으로 보인다. 단계가 바뀌면 안내문도 바꾼다. 키가 많으면 버튼 옆이 아니라 버튼 위 한 줄로 따로 둔다.
+- 키 안내는 직접 그리지 않고 **`arca-command-client`의 `renderKeyHint(el, hint, { compact })`와 `KEY_HINT_CSS`** 한 곳으로 그린다(`packages/arca-command-client/src/key-hint.js`. 아카커맨드는 `arca-command-client/theme`에서, 기능 쪽은 `arca-command-client`에서 가져온다). `KEY_HINT_CSS`는 `THEME_CSS` 뒤에 붙인다.
+  - `hint`는 `[키, 설명]` 목록이나 글자(`'↑↓ 고르기 · Enter 실행 · Esc 닫기'`)다. `Ctrl+Enter`(함께)·`Tab·↑↓`(둘 중 하나)는 키마다 나눠 그리고, 묶음 사이는 ` · ` 대신 간격으로 띄운다(구분 글자는 숨길 뿐이라 textContent는 그대로).
+  - 키 모양은 테두리, 아래 테두리 2px, `--aha-field` 바탕, 안내문 글자 크기를 따른다. 좁은 곳(inline 피커)은 `compact`로 키 이름 대신 기호(↵ ⇥ ⌫ esc)를 보인다.
+  - 명령어 팔레트·피커의 상태 표시줄도 이것으로 그린다. 그래서 명령어의 `usage`·suggest의 `{ hint }`도 같은 키 이름(`Enter`, `Tab`, `Esc`, `Ctrl+Enter`, `↑↓` 등)으로 쓰면 같은 모양이 된다.
 - 키를 바꾸면 안내문과 파일 헤더 주석을 함께 고친다.
 
 ## 목록·피커를 리렌더할 때

@@ -11,7 +11,8 @@ packages/
 │  ├─ store.js          # 명령어·공통 설정 값 저장 (storage에 명령어 이름·`common:<섹션>` 키로, 기본값과 다른 것만)
 │  ├─ menu.js           # setupClientMenu: Tampermonkey 메뉴를 연결 상태에 따라 `설정`·`⚠ 아카커맨드 필요`·`⚠ 아카커맨드 버전이 맞지 않음`으로
 │  ├─ notice.js         # setupClientNotice: 아카커맨드가 없을 때(아카커맨드 설치 카드)·프로토콜 버전이 맞지 않거나 이어지지 못했을 때(스크립트별 목록 카드, [다시 연결]) 화면 아래 안내 (스크립트가 여럿이어도 하나)
-│  ├─ theme.js          # THEME_CSS (arca-command-client/theme): 모든 화면이 함께 쓰는 색 변수와 all: initial·color-scheme
+│  ├─ theme.js          # THEME_CSS (arca-command-client/theme): 모든 화면이 함께 쓰는 색 변수와 all: initial·color-scheme. NOTICE_CSS, key-hint.js를 다시 내보낸다
+│  ├─ key-hint.js       # 키 안내 (renderKeyHint·KEY_HINT_CSS): 팔레트·피커 상태 표시줄과 기능의 화면 안내문이 함께 쓰는 키 모양(kbd)
 │  ├─ protocol.js       # 메시지 프로토콜 (arca-command-client/protocol): 이벤트 이름·메시지 종류·프로토콜 버전, 파일 싣기(toWire·fromWire), PAGE, 라이브러리 이름·버전 비교(serviceScript·satisfies). compat.js를 다시 내보낸다
 │  └─ compat.js         # 호환 층 (고정): announce 보내기·받기(sendAnnounce·listenAnnounce·readAnnounce), 안내 배너의 속성·줄 모양(readNoticeEntries)
 ├─ arca-command-core/src/ # 아카커맨드
