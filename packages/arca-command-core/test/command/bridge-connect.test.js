@@ -141,6 +141,45 @@ describe('호환 층 (announce)', () => {
   });
 });
 
+describe('아카커맨드가 답했는데 이어지지 못할 때 (다시 연결)', () => {
+  it('hello를 보낸 뒤 ready가 없으면 connecting이고, reconnect하면 같은 아카커맨드에도 hello부터 다시 한다', async () => {
+    const toHost = h.raw.record(TO_HOST);
+    const c = h.client();
+    await tick();
+    expect(c.connecting).toBe(false);
+    // 같은 프로토콜인데 ready를 보내지 않는 아카커맨드 (ask에는 답한다)
+    const ac = new AbortController();
+    listenAnnounce((a) => {
+      if (a.role === 'client' && a.ask) sendAnnounce({ role: 'host', id: 'silent', name: '아카커맨드', version: '0.0.0', p: PROTOCOL, to: a.id });
+    }, ac.signal);
+    sendAnnounce({ role: 'host', id: 'silent', name: '아카커맨드', version: '0.0.0', p: PROTOCOL, ask: true });
+    expect(c.status).toBe('waiting');
+    expect(c.connecting).toBe(true);
+    const hellos = () => toHost.filter((m) => m.t === 'hello').length;
+    expect(hellos()).toBe(1);
+    // 같은 아카커맨드가 다시 알려도 hello를 다시 보내지 않는다 (지금까지의 동작)
+    sendAnnounce({ role: 'host', id: 'silent', name: '아카커맨드', version: '0.0.0', p: PROTOCOL, ask: true });
+    expect(hellos()).toBe(1);
+    c.reconnect();
+    expect(hellos()).toBe(2);
+    ac.abort();
+  });
+
+  it('이어져 있으면 reconnect는 아무것도 보내지 않는다', async () => {
+    const c = h.client();
+    await tick();
+    expect(c.connecting).toBe(false);
+    h.host();
+    await c.ready;
+    const toHost = h.raw.record(TO_HOST);
+    c.reconnect();
+    await tick();
+    expect(c.status).toBe('ready');
+    expect(c.connecting).toBe(false);
+    expect(toHost).toEqual([]);
+  });
+});
+
 describe('메시지 프로토콜 버전이 다를 때', () => {
   it('클라이언트는 연결하지 않고 mismatch가 되며 hello를 보내지 않는다', async () => {
     const toHost = h.raw.record(TO_HOST);

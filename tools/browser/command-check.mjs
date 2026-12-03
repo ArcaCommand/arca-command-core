@@ -7,7 +7,7 @@
 //     ui: 화면이 화면 안에 놓이는지(팔레트 가운데·토스트·피커 위치와 위로 뒤집기·그리드 칸·설정 화면과 드롭다운·좁은 창),
 //         사이트 테마로 열고 따라가는지, 화면 안에서 친 키가 페이지로 새지 않는지(stopKeyLeaks)
 //     basic: 두 스크립트가 샌드박스를 넘어 이어지는지(팔레트·/thost·라이브러리 호출), 새 버전 확인(host.js → GitHub), 기능의 화면과 테마 따라가기
-//     scenarios: 아카커맨드 없음(두 스크립트가 안내 배너 하나를 함께 씀), 프로토콜 버전이 다른 스크립트(host.js의 알림)
+//     scenarios: 아카커맨드 없음(두 스크립트가 안내 배너 하나를 함께 씀), 아카커맨드가 답했는데 이어지지 못함([다시 연결]), 프로토콜 버전이 다른 스크립트(host.js의 알림)
 //     library: 끄면 안내 배너, 실제 HMR 재등록, 제공 쪽 없음·늦게·버전 불일치·옛 아카커맨드의 라이브러리 안내 배너
 //     harness = ui + basic + scenarios + library
 //   아카라이브(실제 사이트):
@@ -22,6 +22,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { devPorts, findTestChannel, handleDialogs, ignoreBrokenPipe, openPage, pickBrowser, releasePage, scriptLogPrefix } from './profiles.mjs';
 import { startHarness } from './harness.mjs';
+import { PROTOCOL } from '../../packages/arca-command-client/src/protocol.js';
 
 ignoreBrokenPipe();
 const { mod, rest, firefox } = await pickBrowser();
@@ -547,6 +548,7 @@ const notice = (page) =>
       rows: root?.querySelectorAll('.lines li').length ?? 0,
       text: root?.querySelector('.box')?.textContent?.replace(/\s+/g, ' ') ?? '',
       install: !!root?.querySelector('.install'),
+      retry: root?.querySelector('.retry')?.textContent ?? '',
     };
   });
 /**
@@ -581,7 +583,33 @@ async function scenarios(browser) {
     const n1 = await noticeBoth(page);
     check('안내 배너 하나: 두 스크립트, 스크립트 이름 없는 아카커맨드 설치 카드', n1.count === 1 && n1.solo && n1.entries.length === 2 && n1.text.includes('아카커맨드를 설치') && n1.install, JSON.stringify(n1));
 
-    // 2. 프로토콜 버전이 다른 스크립트가 호환 층에 announce (페이지에서 모킹): host.js가 연결한 알림 (정보 보기는 유닛 테스트)
+    // 2. 아카커맨드가 답했는데 이어지지 못함: ask에 답하지만 ready를 보내지 않는 아카커맨드를 페이지에서 모킹.
+    //    목록 카드의 연결하지 못함 줄과 [다시 연결]을 누르면 두 스크립트가 다시 찾는지(hello를 다시 보내는지) 본다
+    await run('아카커맨드가 답했는데 이어지지 못함', { 'arca-command': 'off' });
+    await page.evaluate((p) => {
+      const fake = (to) => window.dispatchEvent(new CustomEvent('arca-command:compat', { detail: JSON.stringify({ t: 'announce', role: 'host', id: 'silent', name: '아카커맨드', version: '0.0.0', p, ...(to ? { to } : { ask: true }) }) }));
+      const w = /** @type {any} */ (window);
+      w.__hellos = 0;
+      window.addEventListener('arca-command:compat', (e) => {
+        const m = JSON.parse(/** @type {CustomEvent} */ (e).detail);
+        if (m.role === 'client' && m.ask) fake(m.id);
+      });
+      window.addEventListener('arca-command:host', (e) => {
+        try {
+          if (JSON.parse(/** @type {CustomEvent} */ (e).detail).t === 'hello') w.__hellos++;
+        } catch {}
+      });
+      fake();
+    }, PROTOCOL);
+    const n2 = await noticeBoth(page);
+    check('연결하지 못함: 두 스크립트가 목록 카드에 [다시 연결] 줄', n2.count === 1 && !n2.solo && n2.rows === 2 && n2.text.includes('연결하지 못함') && n2.retry === '다시 연결' && !n2.install, JSON.stringify(n2));
+    const hellosBefore = await page.evaluate(() => /** @type {any} */ (window).__hellos);
+    await page.evaluate(() => /** @type {HTMLElement | null} */ (document.querySelector('[data-arca-command-notice]')?.shadowRoot?.querySelector('.retry'))?.click());
+    const retried = await until(async () => (await page.evaluate(() => /** @type {any} */ (window).__hellos)) >= hellosBefore + 2, { timeout: 3000 });
+    const busy = (await notice(page)).retry;
+    check('[다시 연결]: 두 스크립트가 hello를 다시 보내고 버튼을 잠깐 막는다', !!retried && busy === '연결 중…', JSON.stringify({ hellosBefore, busy }));
+
+    // 3. 프로토콜 버전이 다른 스크립트가 호환 층에 announce (페이지에서 모킹): host.js가 연결한 알림 (정보 보기는 유닛 테스트)
     await run('프로토콜 버전이 다른 클라이언트', {});
     await waitConnected(logs, from);
     const toast3 = await toastAfter(page, () =>

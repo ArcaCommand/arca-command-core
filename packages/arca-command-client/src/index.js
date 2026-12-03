@@ -185,6 +185,8 @@ export function createClient(info, { gate = Promise.resolve(true), storage, comm
   let mismatch = null;
   /** hello를 보낸(버전이 같은) 호스트 id. 이 호스트의 ready만 받는다 @type {string | null} */
   let helloTo = null;
+  /** gate가 열려 아카커맨드를 찾기 시작했는지 (reconnect는 그 뒤에만) */
+  let started = false;
   /** @type {Set<(s: Status) => void>} */
   const statusListeners = new Set();
   /** @param {Status} next */
@@ -606,6 +608,7 @@ export function createClient(info, { gate = Promise.resolve(true), storage, comm
   // 아카커맨드가 먼저 떠 있으면 announce로 답한다. 없으면 뜰 때 announce를 보낸다. 버전이 같으면 hello → ready로 이어진다
   Promise.resolve(gate).then((open) => {
     if (!open || ac.signal.aborted) return;
+    started = true;
     startListening();
     startCompat();
     announceSelf({ ask: true });
@@ -623,6 +626,22 @@ export function createClient(info, { gate = Promise.resolve(true), storage, comm
     /** 프로토콜 버전이 달라 연결하지 않았을 때 두 버전과 그 아카커맨드(name·version), 아니면 null */
     get mismatch() {
       return mismatch;
+    },
+    /**
+     * 같은 프로토콜의 아카커맨드에 hello를 보냈는데 아직 ready를 받지 못했는지.
+     * waiting인데 이것이 참이면 아카커맨드는 있지만 이어지지 못한 것이다 (안내 배너가 아카커맨드 없음과 나눠 알린다)
+     */
+    get connecting() {
+      return status === 'waiting' && helloTo !== null;
+    },
+    /**
+     * 아카커맨드를 다시 찾는다 (안내 배너의 [다시 연결]). 이어져 있으면 아무것도 하지 않는다.
+     * 앞서 hello를 보낸 아카커맨드라도 announce에 다시 답하면 hello부터 다시 한다 (ready를 놓쳤을 때)
+     */
+    reconnect() {
+      if (!started || ac.signal.aborted || hostId) return;
+      helloTo = null;
+      announceSelf({ ask: true });
     },
     /**
      * 이어진 상태가 바뀌면 호출한다 (Tampermonkey 메뉴 바꾸기 등)

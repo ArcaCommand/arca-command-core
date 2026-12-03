@@ -102,7 +102,6 @@ export class LibraryNotice {
           </header>
           <ul class="lines"></ul>
           <footer>
-            <span class="hint">설치·업데이트한 뒤 새로 고치세요</span>
             <button type="button" class="never">다시 보지 않기</button>
           </footer>
         </section>`;

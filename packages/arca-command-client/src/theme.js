@@ -80,7 +80,7 @@ export const THEME_CSS = `
  *       <span class="issues"><span class="issue" data-key="…"><span>할 일</span><button class="install small">설치</button></span>…</span>
  *     </li>
  *   </ul>
- *   <footer><span class="hint">…</span><button class="never">다시 보지 않기</button></footer>
+ *   <footer><button class="never">다시 보지 않기</button></footer>
  * </section>
  * ```
  * z-index는 그리는 쪽이 `.box`에 정한다.
@@ -107,10 +107,9 @@ li { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-t
 .issues { flex: 1; min-width: 0; display: grid; gap: 4px; justify-items: end; }
 .issue { display: flex; align-items: center; gap: 8px; min-height: 21px; color: var(--aha-sub); font-size: 12px; text-align: right; }
 footer {
-  display: flex; align-items: center; gap: 4px; padding: 8px 12px 8px 16px;
+  display: flex; align-items: center; justify-content: flex-end; gap: 4px; padding: 8px 12px 8px 16px;
   background: var(--aha-field); border-top: 1px solid var(--aha-border);
 }
-.hint { flex: 1; min-width: 0; color: var(--aha-sub); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; outline: none; border-radius: 6px; }
 .never { padding: 5px 10px; color: var(--aha-sub); }
 .close { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; color: var(--aha-sub); flex-shrink: 0; }

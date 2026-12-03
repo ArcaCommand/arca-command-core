@@ -13,7 +13,9 @@ export const ARCA_COMMAND_INSTALL_URL = 'https://github.com/ArcaCommand/arca-com
  * Tampermonkey 메뉴(menu.js)는 열어 봐야 보이므로, 왜 아무것도 동작하지 않는지 페이지에서 바로 알린다.
  *
  * - 아카커맨드가 없으면 모든 스크립트가 기다리므로 스크립트 이름 없이 아카커맨드 설치 카드 하나를 띄운다.
- * - 버전이 맞지 않는(프로토콜이 다르거나, 라이브러리를 모르는 옛 아카커맨드) 스크립트가 있으면 스크립트별 목록 카드로 띄운다.
+ * - 버전이 맞지 않는(프로토콜이 다르거나, 라이브러리를 모르는 옛 아카커맨드) 스크립트나, 아카커맨드는 답했는데 이어지지 못한(unreachable)
+ *   스크립트가 있으면 스크립트별 목록 카드로 띄운다. 목록 카드에서는 아카커맨드가 있다는 뜻이므로 missing 줄도 "연결하지 못함"으로 그린다.
+ *   연결하지 못한 줄의 [다시 연결]은 NOTICE_EVENT { t: 'retry' }로 모든 스크립트에 알리고, 기다리는 스크립트는 client.reconnect()로 다시 찾는다.
  *   아카커맨드와 이어진 뒤의 문제(라이브러리 없음·버전)는 아카커맨드가 같은 모양(NOTICE_CSS)의 카드로 알린다.
  *
  * - 클라이언트 스크립트가 여럿이어도 배너는 하나다: 먼저 띄운 스크립트가 그리고(주인), 다른 스크립트는 배너의 속성에 자기 줄을 더한다.
@@ -51,7 +53,22 @@ export function setupClientNotice(client, { never, signal, waitMs = 2000, instal
     }
     if (msg?.t === 'never') never.set(true);
     if (msg?.t === 'never' || msg?.t === 'close') closed = true;
+    if (msg?.t === 'retry') retry();
   };
+
+  /** [다시 연결]: 아카커맨드를 다시 찾고, 그래도 이어지지 않으면 줄을 지금 상태로 다시 넣는다 */
+  function retry() {
+    if (signal.aborted || client.status !== 'waiting') return;
+    client.reconnect();
+    clearTimeout(timer);
+    timer = setTimeout(waited, waitMs);
+  }
+
+  /** 기다려도 이어지지 않았을 때: 아카커맨드가 답했으면 unreachable, 아니면 missing */
+  function waited() {
+    if (signal.aborted || closed || client.status !== 'waiting') return;
+    setEntry(name, { kind: client.connecting ? 'unreachable' : 'missing' }, installUrl);
+  }
   window.addEventListener(NOTICE_EVENT, onNotice, { signal });
 
   /** @param {import('./index.js').Status} status */
@@ -76,9 +93,7 @@ export function setupClientNotice(client, { never, signal, waitMs = 2000, instal
       setEntry(name, { kind: 'mismatch', update: m && m.host < m.client ? '아카커맨드' : name }, installUrl);
       return;
     }
-    timer = setTimeout(() => {
-      if (!signal.aborted && !closed && client.status === 'waiting') setEntry(name, { kind: 'missing' }, installUrl);
-    }, waitMs);
+    timer = setTimeout(waited, waitMs);
   }
 
   update(client.status);
@@ -161,7 +176,6 @@ const LIST_HTML = `
     </header>
     <ul class="lines"></ul>
     <footer>
-      <span class="hint">설치·업데이트한 뒤 새로 고치세요</span>
       <button type="button" class="never">다시 보지 않기</button>
     </footer>
   </section>`;
@@ -178,6 +192,14 @@ function createHost(installUrl) {
   const frame = /** @type {HTMLElement} */ (root.querySelector('.frame'));
   /** 지금 그린 모양 (바뀔 때만 다시 만든다: 줄만 바뀌면 등장 애니메이션을 다시 하지 않는다) */
   let mode = '';
+  /** [다시 연결]을 누른 뒤 막아 두는 중인지 (그 사이 줄을 다시 그려도 막아 둔다) */
+  let busy = false;
+  const showBusy = () => {
+    for (const b of root.querySelectorAll('button.retry')) {
+      b.toggleAttribute('disabled', busy);
+      b.textContent = busy ? '연결 중…' : '다시 연결';
+    }
+  };
   const render = () => {
     const entries = Object.entries(readEntries(host));
     // 모두 아카커맨드 없음이면 아카커맨드 카드 하나. 버전이 맞지 않는(또는 이 판이 모르는 kind의) 스크립트가 있으면 스크립트별 목록
@@ -188,6 +210,7 @@ function createHost(installUrl) {
     }
     if (mode === 'solo') return;
     /** @type {HTMLElement} */ (frame.querySelector('.lines')).replaceChildren(...entries.map(([n, e]) => row(n, e, installUrl)));
+    if (busy) showBusy();
   };
   render();
   new MutationObserver(render).observe(host, { attributes: true, attributeFilter: ['data-entries'] });
@@ -195,7 +218,16 @@ function createHost(installUrl) {
   root.addEventListener('click', (ev) => {
     const button = /** @type {HTMLElement} */ (ev.target).closest('button');
     if (!button) return;
-    if (button.classList.contains('install')) window.open(button.dataset.url || installUrl, '_blank', 'noopener');
+    if (button.classList.contains('retry')) {
+      // 누른 뒤 잠깐 막아 둔다 (스크립트가 다시 찾는 시간보다 조금 길게)
+      busy = true;
+      showBusy();
+      send('retry');
+      setTimeout(() => {
+        busy = false;
+        showBusy();
+      }, RETRY_MS);
+    } else if (button.classList.contains('install')) window.open(button.dataset.url || installUrl, '_blank', 'noopener');
     else if (button.classList.contains('never') || button.classList.contains('close')) {
       send(button.classList.contains('never') ? 'never' : 'close');
       host.remove();
@@ -205,6 +237,9 @@ function createHost(installUrl) {
   return host;
 }
 
+/** [다시 연결]을 막아 두는 시간 (스크립트가 다시 찾는 기본 2초보다 조금 길게) */
+const RETRY_MS = 2500;
+
 /**
  * 목록 카드의 한 줄 (스크립트 하나)
  * @param {string} name @param {{ kind: string, update?: string }} e @param {string} [installUrl]
@@ -212,7 +247,7 @@ function createHost(installUrl) {
 function row(name, e, installUrl) {
   const li = document.createElement('li');
   const dot = document.createElement('span');
-  dot.className = e.kind === 'missing' ? 'dot' : 'dot warn';
+  dot.className = 'dot warn';
   const label = document.createElement('span');
   label.className = 'name';
   label.textContent = name;
@@ -222,27 +257,34 @@ function row(name, e, installUrl) {
   issue.className = 'issue';
   const text = document.createElement('span');
   const update = e.update ?? '아카커맨드';
-  if (e.kind === 'missing') text.textContent = '아카커맨드 없음';
-  // 다른 판이 넣은, 이 판이 모르는 kind (배너 모양은 호환 층이라 kind가 늘 수 있다)
-  else if (e.kind !== 'mismatch') text.textContent = '아카커맨드와 연결하지 못함';
-  else text.textContent = update === '아카커맨드' ? '아카커맨드가 옛 버전' : `아카커맨드와 버전 맞지 않음 · ${update} 업데이트`;
-  issue.append(text);
-  // 아카커맨드를 받아야 할 때만 버튼 (스크립트 쪽 업데이트 주소는 모른다)
-  if (installUrl && (e.kind === 'missing' || (e.kind === 'mismatch' && update === '아카커맨드'))) {
+  /** @param {string} cls @param {string} label */
+  const button = (cls, label) => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'install small';
-    b.textContent = e.kind === 'mismatch' ? '업데이트' : '설치';
+    b.className = `${cls} small`;
+    b.textContent = label;
     issue.append(b);
+  };
+  if (e.kind === 'mismatch') {
+    text.textContent = update === '아카커맨드' ? '아카커맨드가 옛 버전' : `아카커맨드와 버전 맞지 않음 · ${update} 업데이트`;
+    issue.append(text);
+    // 아카커맨드를 받아야 할 때만 버튼 (스크립트 쪽 업데이트 주소는 모른다)
+    if (installUrl && update === '아카커맨드') button('install', '업데이트');
+  } else {
+    // missing(목록 카드가 떴다면 아카커맨드는 있다)·unreachable, 그리고 다른 판이 넣은 이 판이 모르는 kind (배너 모양은 호환 층이라 kind가 늘 수 있다)
+    text.textContent = '아카커맨드와 연결하지 못함';
+    issue.append(text);
+    button('retry', '다시 연결');
   }
   issues.append(issue);
   li.append(dot, label, issues);
   return li;
 }
 
-/* 목록 카드의 모양은 NOTICE_CSS. 여기는 아카커맨드 카드(solo)와 z-index만 */
+/* 목록 카드의 모양은 NOTICE_CSS. 여기는 아카커맨드 카드(solo)·z-index·[다시 연결]을 막아 둔 모양만 */
 const CSS = `
 .box { z-index: 2147483647; }
+.small:disabled { opacity: .6; cursor: default; border-color: var(--aha-border); background: none; }
 .solo { width: min(420px, calc(100vw - 32px)); border-radius: 14px; }
 .solo .top { display: flex; gap: 12px; padding: 16px 10px 0 16px; }
 .solo .badge {

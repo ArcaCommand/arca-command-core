@@ -17,9 +17,12 @@
  *
  * 안내 배너 (페이지 DOM으로 함께 본다)
  * - 배너 호스트에 NOTICE_HOST_ATTR, 줄은 data-entries: { [스크립트 이름]: { kind, update?, client } } JSON.
- *     kind: 'missing' | 'mismatch' (모르는 kind는 일반 줄로 그린다). client: 그 줄을 넣은 스크립트의 패키지 버전 (없는 줄은 버린다).
+ *     kind: 'missing' | 'mismatch' | 'unreachable' (모르는 kind는 일반 줄로 그린다).
+ *       unreachable: 아카커맨드가 announce로 답했는데 이어지지 못했다 (옛 판은 모르는 kind로 "연결하지 못함" 줄로 그린다).
+ *     client: 그 줄을 넣은 스크립트의 패키지 버전 (없는 줄은 버린다).
  * - 배너 호스트의 NOTICE_OWNER_ATTR: 배너를 그린 스크립트의 패키지 버전. 그보다 높은 판이 줄을 넣으면 그 판이 다시 그린다.
- * - 버튼을 누르면 NOTICE_EVENT를 보낸다. detail: JSON { t: 'never' | 'close' }
+ * - 버튼을 누르면 NOTICE_EVENT를 보낸다. detail: JSON { t: 'never' | 'close' | 'retry' }
+ *     retry: [다시 연결]. 기다리는 스크립트가 아카커맨드를 다시 찾는다 (옛 판은 무시한다).
  */
 
 export const COMPAT_EVENT = 'arca-command:compat';
