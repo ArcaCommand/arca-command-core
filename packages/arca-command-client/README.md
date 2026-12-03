@@ -25,11 +25,26 @@ client.registerCommand({
 
 | 가져오는 곳 | 내용 |
 | --- | --- |
-| `arca-command-client` | `createClient`·`setupClientMenu`·`setupClientNotice`·`THEME_CSS`·`PAGE`, 명령어·설정 스펙 타입(JSDoc) |
+| `arca-command-client` | `createClient`·`setupClientMenu`·`setupClientNotice`·`THEME_CSS`·`KEY_HINT_CSS`·`renderKeyHint`·`PAGE`, 명령어·설정 스펙 타입(JSDoc) |
 | `arca-command-client/protocol` | 메시지 프로토콜(이벤트 이름·프로토콜 버전 등) |
-| `arca-command-client/theme` | 아카커맨드 화면과 같은 색 변수(`THEME_CSS`) |
+| `arca-command-client/theme` | 아카커맨드 화면과 같은 색 변수(`THEME_CSS`)·키 안내(`KEY_HINT_CSS`·`renderKeyHint`) |
 
 스펙은 `src/index.js`의 JSDoc에 있다. 사용자의 브라우저에 아카커맨드가 설치되어 있어야 동작한다.
+
+### 화면의 키 안내
+
+자기 화면(대화상자 등)의 안내문을 아카커맨드 팔레트·피커와 같은 키 모양(`<kbd>`)으로 그린다.
+
+```js
+import { THEME_CSS, KEY_HINT_CSS, renderKeyHint } from 'arca-command-client';
+
+root.innerHTML = `<style>${THEME_CSS}${KEY_HINT_CSS}${css}</style>… <p class="hint"></p>`;
+renderKeyHint(root.querySelector('.hint'), [['Ctrl+Enter', '넣기'], ['Tab·↑↓', '이동'], ['Esc', '닫기']]);
+renderKeyHint(el, '↑↓ 고르기 · Enter 실행 · Esc 닫기'); // 글자로 줘도 된다
+renderKeyHint(el, hint, { compact: true }); // 좁은 곳: 키 이름 대신 기호(↵ ⇥ ⌫ esc)
+```
+
+`Ctrl+Enter`(함께)·`Tab·↑↓`(둘 중 하나)는 키마다 따로 그린다. 명령어의 `usage`나 `suggest`의 `{ hint }`에 같은 키 이름(`Enter`·`Tab`·`Esc`·`Ctrl+Enter`·`↑↓` 등)을 쓰면 아카커맨드의 상태 표시줄에서도 키 모양이 된다.
 
 ### 명령어로 켜 두는 기능
 

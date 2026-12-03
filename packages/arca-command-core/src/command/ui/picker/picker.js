@@ -1,5 +1,5 @@
 import css from './style.css?inline';
-import { THEME_CSS } from 'arca-command-client/theme';
+import { THEME_CSS, KEY_HINT_CSS, renderKeyHint } from 'arca-command-client/theme';
 import { createKeyRouter } from '../../../platform/ime-keys.js';
 import { stopKeyLeaks } from '../../../platform/dom.js';
 import { twemoji } from '../twemoji.js';
@@ -74,7 +74,7 @@ export class Picker {
 
     this.host = createHost(this.options.name);
     const root = this.host.attachShadow({ mode: 'open' });
-    root.innerHTML = `<style>${THEME_CSS}${css}${FLAG_LINE_CSS}</style>
+    root.innerHTML = `<style>${THEME_CSS}${css}${FLAG_LINE_CSS}${KEY_HINT_CSS}</style>
       <div class="picker" role="dialog">
         <input class="search" type="text" aria-label="검색" autocomplete="off" spellcheck="false">
         <div class="body" role="listbox"></div>
@@ -357,15 +357,17 @@ export class Picker {
   }
 
   renderStatus() {
+    // 좁은 목록은 키 이름 대신 기호(↵ ⇥ esc)로 보인다
+    const compact = this.isList;
     if (!this.results.length) {
-      this.status.textContent = this.options.emptyText;
+      renderKeyHint(this.status, this.options.emptyText, { compact });
     } else if (this.isList) {
       // 목록은 줄마다 이름이 보이므로 상태 표시줄에는 키 안내만 둔다
-      this.status.textContent = this.options.listHint(this.active >= 0);
+      renderKeyHint(this.status, this.options.listHint(this.active >= 0), { compact });
     } else if (this.active >= 0) {
       this.showLabel(this.active);
     } else {
-      this.status.textContent = 'Enter 첫 후보 · Tab 후보 선택 · Esc 닫기';
+      renderKeyHint(this.status, 'Enter 첫 후보 · Tab 후보 선택 · Esc 닫기');
     }
   }
 

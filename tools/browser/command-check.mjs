@@ -515,6 +515,12 @@ async function basic(browser) {
       return h?.shadowRoot?.textContent?.includes('ready') ? { theme: h.dataset.theme } : null;
     }), { timeout: 3000 });
     check('팔레트 /tpanel → 기능의 화면 (사이트 테마·호스트 속성)', panel?.theme === 'dark', JSON.stringify(panel));
+    // 기능도 아카커맨드와 같은 키 안내(KEY_HINT_CSS·renderKeyHint)를 쓴다
+    const hint = await page.evaluate(() => {
+      const keys = [...(document.querySelector('[data-arca-command="test-panel"]')?.shadowRoot?.querySelectorAll('.hint kbd') ?? [])];
+      return { keys: keys.map((k) => k.textContent), border: keys[0] ? getComputedStyle(keys[0]).borderBottomWidth : '' };
+    });
+    check('기능의 화면: 키 안내가 키 모양 (renderKeyHint)', hint.keys.join() === 'Enter,Esc' && hint.border === '2px', JSON.stringify(hint));
     await setSiteDark(page, false);
     const after = await until(() => page.evaluate(() => {
       const h = /** @type {HTMLElement | null} */ (document.querySelector('[data-arca-command="test-panel"]'));

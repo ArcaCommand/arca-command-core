@@ -1,5 +1,5 @@
 import { client, PAGE } from '../client.js';
-import { THEME_CSS } from 'arca-command-client';
+import { THEME_CSS, KEY_HINT_CSS, renderKeyHint } from 'arca-command-client';
 import { stopKeyLeaks } from '../platform/dom.js';
 
 const CSS = `
@@ -12,6 +12,7 @@ h2 { margin: 0 0 8px; font-size: 14px; }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0 0 10px; }
 dt { color: var(--aha-sub); }
 dd { margin: 0; }
+.hint { margin: 10px 0 0; color: var(--aha-sub); font-size: 11px; }
 button {
   font: inherit; color: var(--aha-fg); background: var(--aha-field); border: 1px solid var(--aha-border);
   border-radius: 6px; padding: 4px 10px; cursor: pointer;
@@ -23,7 +24,7 @@ const SERVICES = ['toast', 'removeToast', 'upload', 'insertHtml', 'saveUndo'];
 
 /**
  * 테스트 화면을 연다: 사이트 테마(isDark)·섀도 호스트 속성(hostAttribute, 열린 동안 테마 따라가기)·THEME_CSS·
- * 키 막기(stopKeyLeaks)와, 아카커맨드가 알려 준 것(page·status·supports)을 보인다. Esc·닫기로 닫는다
+ * 키 막기(stopKeyLeaks)·키 안내(renderKeyHint)와, 아카커맨드가 알려 준 것(page·status·supports)을 보인다. Esc·닫기로 닫는다
  * @param {AbortSignal} signal
  */
 function openPanel(signal) {
@@ -40,9 +41,10 @@ function openPanel(signal) {
     ['호스트 서비스', SERVICES.filter((s) => client.supports(s)).join(' ') || '없음'],
     ['글쓰기 화면', page.type === PAGE.WRITE || page.type === PAGE.EDIT ? '예' : '아니오'],
   ];
-  root.innerHTML = `<style>${THEME_CSS}${CSS}</style><div class="panel" role="dialog" aria-label="아카커맨드 테스트"><h2>아카커맨드 테스트</h2><dl>${rows
+  root.innerHTML = `<style>${THEME_CSS}${KEY_HINT_CSS}${CSS}</style><div class="panel" role="dialog" aria-label="아카커맨드 테스트"><h2>아카커맨드 테스트</h2><dl>${rows
     .map(([k, v]) => `<dt>${k}</dt><dd data-key="${k}">${v}</dd>`)
-    .join('')}</dl><button type="button" class="close">닫기</button></div>`;
+    .join('')}</dl><button type="button" class="close">닫기</button><p class="hint"></p></div>`;
+  renderKeyHint(/** @type {HTMLElement} */ (root.querySelector('.hint')), [['Enter', '닫기 누르기'], ['Esc', '닫기']]);
   const close = () => {
     off();
     host.remove();
@@ -63,7 +65,7 @@ function openPanel(signal) {
 }
 
 /**
- * /tpanel: 기능이 띄우는 자기 화면을 테스트한다 (테마·호스트 속성·THEME_CSS·키 막기). 명령어 팔레트에서도 연다
+ * /tpanel: 기능이 띄우는 자기 화면을 테스트한다 (테마·호스트 속성·THEME_CSS·키 막기·키 안내). 명령어 팔레트에서도 연다
  * @param {AbortSignal} signal
  */
 export default function panelCommand(signal) {

@@ -157,7 +157,7 @@ export { PAGE };
  */
 export { setupClientMenu } from './menu.js';
 export { setupClientNotice, NOTICE_EVENT, ARCA_COMMAND_INSTALL_URL } from './notice.js';
-export { THEME_CSS, NOTICE_CSS, NOTICE_ICONS } from './theme.js';
+export { THEME_CSS, NOTICE_CSS, NOTICE_ICONS, KEY_HINT_CSS, renderKeyHint } from './theme.js';
 
 /**
  * @param {ScriptInfo} info 이 스크립트 (설정 화면과 로그에 보인다. requires: 필요한 라이브러리)

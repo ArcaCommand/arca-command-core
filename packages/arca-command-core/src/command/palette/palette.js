@@ -1,5 +1,5 @@
 import css from './style.css?inline';
-import { THEME_CSS } from 'arca-command-client/theme';
+import { THEME_CSS, KEY_HINT_CSS, renderKeyHint } from 'arca-command-client/theme';
 import { createKeyRouter } from '../../platform/ime-keys.js';
 import { createHost, applyHostTheme } from '../config.js';
 import { stopKeyLeaks } from '../../platform/dom.js';
@@ -57,7 +57,7 @@ export class Palette {
 
     this.host = createHost('command-palette');
     const root = this.host.attachShadow({ mode: 'open' });
-    root.innerHTML = `<style>${THEME_CSS}${css}${FLAG_LINE_CSS}</style>
+    root.innerHTML = `<style>${THEME_CSS}${css}${FLAG_LINE_CSS}${KEY_HINT_CSS}</style>
       <div class="palette" role="dialog" aria-label="명령어 입력">
         <input class="input" type="text" aria-label="명령어" autocomplete="off" spellcheck="false">
         <div class="list" role="listbox"></div>
@@ -212,7 +212,7 @@ export class Palette {
     else if (this.suggesting) msg = count ? '↑↓·Tab 고르기 · Enter 실행 · Esc 닫기' : this.hint || `'${this.parsed.args}'에 맞는 후보가 없습니다`;
     else if (!count) msg = `'/${line?.name ?? ''}' 명령어가 없습니다`;
     else msg = '↑↓ 고르기 · Tab 이름 채우기 · Enter 실행 · Esc 닫기';
-    this.status.textContent = msg;
+    renderKeyHint(this.status, msg);
     this.list.hidden = !count;
   }
 
