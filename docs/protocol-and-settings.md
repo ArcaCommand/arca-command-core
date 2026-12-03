@@ -10,7 +10,7 @@ packages/
 │  ├─ index.js          # createClient(info, { gate, storage, common }) → { ready, status·onStatus·mismatch, supports, page, isDark, hostAttribute, registerCommand, common, openSettings, toast, upload, insertHtml, saveUndo, provide, use }, 스펙 타입
 │  ├─ store.js          # 명령어·공통 설정 값 저장 (storage에 명령어 이름·`common:<섹션>` 키로, 기본값과 다른 것만)
 │  ├─ menu.js           # setupClientMenu: Tampermonkey 메뉴를 연결 상태에 따라 `설정`·`⚠ 아카커맨드 필요`·`⚠ 아카커맨드 버전이 맞지 않음`으로
-│  ├─ notice.js         # setupClientNotice: 아카커맨드가 없을 때(아카커맨드 설치 카드)·프로토콜 버전이 맞지 않을 때(스크립트별 목록 카드) 화면 아래 안내 (스크립트가 여럿이어도 하나)
+│  ├─ notice.js         # setupClientNotice: 아카커맨드가 없을 때(아카커맨드 설치 카드)·프로토콜 버전이 맞지 않거나 이어지지 못했을 때(스크립트별 목록 카드, [다시 연결]) 화면 아래 안내 (스크립트가 여럿이어도 하나)
 │  ├─ theme.js          # THEME_CSS (arca-command-client/theme): 모든 화면이 함께 쓰는 색 변수와 all: initial·color-scheme
 │  ├─ protocol.js       # 메시지 프로토콜 (arca-command-client/protocol): 이벤트 이름·메시지 종류·프로토콜 버전, 파일 싣기(toWire·fromWire), PAGE, 라이브러리 이름·버전 비교(serviceScript·satisfies). compat.js를 다시 내보낸다
 │  └─ compat.js         # 호환 층 (고정): announce 보내기·받기(sendAnnounce·listenAnnounce·readAnnounce), 안내 배너의 속성·줄 모양(readNoticeEntries)
@@ -94,7 +94,7 @@ tools/                  # 테스트 도구. scripts.mjs: 테스트하는 스크�
   - 하위 호환으로 더한 호스트 서비스는 `ready`의 `services`(이름 목록)에 넣어 지원 여부를 알린다. 클라이언트는 목록에 없는 서비스를 보내지 않고(`call`은 거절하고 처음 한 번 알림, `fire`는 버림), 서비스는 `client.supports(이름)`로 미리 볼 수 있다. `services`가 없는 옛 아카커맨드는 모두 있는 것으로 본다.
 - 호스트 서비스를 더할 때는 아카커맨드 `host.js`의 `services`와 `packages/arca-command-client/src/index.js`의 클라이언트 메서드를 함께 더한다(이름이 같아야 `supports`가 맞는다). 응답이 필요 없는 단방향 메시지는 아카커맨드가 없을 때 버린다(`fire`).
 - 클라이언트 스크립트는 Tampermonkey 메뉴를 직접 달지 않고 `setupClientMenu(client, { register: GM_registerMenuCommand, unregister: GM_unregisterMenuCommand, signal })`를 쓴다.
-- 아카커맨드가 없거나 프로토콜 버전이 맞지 않을 때의 화면 안내는 `setupClientNotice(client, { never, signal, installUrl? })`로 띄운다(`never`: 다시 보지 않기 값을 스크립트의 GM 저장소에). 배너는 페이지에 하나만 두고 스크립트끼리 배너의 `data-entries` 속성과 `arca-command:notice` 이벤트로 주고받는다(모양은 호환 층). 아카커맨드가 없으면 모든 스크립트가 기다리므로 스크립트 이름 없이 아카커맨드 설치 카드 하나로, 버전이 맞지 않는 스크립트가 있으면 스크립트마다 한 줄인 목록 카드로 그린다. [설치하기]가 여는 주소(`installUrl`)는 기본이 `ARCA_COMMAND_INSTALL_URL`(최신 Release의 `ArcaCommand.user.js`)이다. `userscript.meta.js`의 `RELEASE`와 같은 주소이므로 바꾸면 함께 고친다.
+- 아카커맨드가 없거나 프로토콜 버전이 맞지 않을 때의 화면 안내는 `setupClientNotice(client, { never, signal, installUrl? })`로 띄운다(`never`: 다시 보지 않기 값을 스크립트의 GM 저장소에). 배너는 페이지에 하나만 두고 스크립트끼리 배너의 `data-entries` 속성과 `arca-command:notice` 이벤트로 주고받는다(모양은 호환 층). 아카커맨드가 없으면 모든 스크립트가 기다리므로 스크립트 이름 없이 아카커맨드 설치 카드 하나로, 버전이 맞지 않거나 이어지지 못한 스크립트가 있으면 스크립트마다 한 줄인 목록 카드로 그린다. 목록 카드가 떴다면 아카커맨드는 있는 것이므로 `missing` 줄도 "아카커맨드와 연결하지 못함"과 [다시 연결]로 그린다. [다시 연결]은 `{ t: 'retry' }`를 보내고, 기다리는 스크립트는 `client.reconnect()`(앞서 hello를 보낸 아카커맨드에도 announce부터 다시)로 다시 찾는다. 같은 프로토콜의 아카커맨드에 hello를 보냈는데 `ready`가 없으면 `client.connecting`이 참이다. [설치하기]가 여는 주소(`installUrl`)는 기본이 `ARCA_COMMAND_INSTALL_URL`(최신 Release의 `ArcaCommand.user.js`)이다. `userscript.meta.js`의 `RELEASE`와 같은 주소이므로 바꾸면 함께 고친다.
 - 페이지 스크립트도 같은 이벤트를 보낼 수 있다. 서드파티 등록을 받는 것이 목적이라 막지 않으므로, 메시지로 받는 값은 믿지 말고 모양을 확인해 쓴다.
 
 ### 호환 층 (`arca-command:compat`)
@@ -133,9 +133,9 @@ tools/                  # 테스트 도구. scripts.mjs: 테스트하는 스크�
 
 #### 안내 배너 (`arca-command:notice`)
 
-- 배너 호스트 속성(`data-arca-command-notice`)·`data-entries`·버튼 이벤트(`{ t: 'never' | 'close' }`)를 호환 층으로 보고 고정한다.
+- 배너 호스트 속성(`data-arca-command-notice`)·`data-entries`·버튼 이벤트(`{ t: 'never' | 'close' | 'retry' }`, 모르는 `t`는 무시)를 호환 층으로 보고 고정한다.
 - `data-entries`의 줄: `{ [스크립트 이름]: { kind, update?, client } }`
-  - `kind`: `'missing'` | `'mismatch'`. 모르는 `kind`는 목록 카드에 "아카커맨드와 연결하지 못함" 줄로 그린다(모두 `missing`일 때만 아카커맨드 설치 카드)
+  - `kind`: `'missing'` | `'mismatch'` | `'unreachable'`(아카커맨드가 announce로 답했는데 이어지지 못함). `mismatch`가 아닌 줄(모르는 `kind` 포함)은 목록 카드에 "아카커맨드와 연결하지 못함"과 [다시 연결]로 그린다(모두 `missing`일 때만 아카커맨드 설치 카드)
   - `client`: 그 줄을 넣은 스크립트의 `arca-command-client` 패키지 버전
 - **배너 주인**: 배너 호스트의 `data-client`에 배너를 그린 스크립트의 패키지 버전을 단다. 그보다 판이 높은 스크립트가 줄을 넣으면 줄을 그대로 옮겨 자기 코드로 배너를 다시 만든다(같거나 낮으면 줄만 더한다). 그래서 줄을 넣은 스크립트 가운데 가장 새 판의 모양·문구로 보인다. `data-client`가 없거나 모양이 틀리면 가장 낮은 판으로 본다.
 - 라이브러리 안내는 지금처럼 아카커맨드가 그린다(`command/library-notice.js`). 이 배너에는 싣지 않는다.
