@@ -4,7 +4,7 @@ export const REPO = 'https://github.com/ArcaCommand/arca-command-core';
  * 브라우저 테스트 하네스 페이지 (tools/browser/harness.mjs). 디버그 빌드만 여기에도 주입해 아카라이브 없이 실제 Tampermonkey로 테스트한다.
  * 포트는 테스트마다 달라 @include(글롭)로 받는다. 테스트 클라이언트(packages/test-client/vite.shared.js)도 같은 주소를 쓴다
  */
-export const HARNESS_INCLUDE = 'http://127.0.0.1:*/b/aha-harness*';
+export const HARNESS_INCLUDE = 'http://127.0.0.1:*/b/acc-harness*';
 /** 가장 최근 Release의 파일 주소. 다른 스크립트의 안내 배너도 이 주소의 ArcaCommand.user.js를 연다 (arca-command-client의 ARCA_COMMAND_INSTALL_URL, 바꾸면 함께 고친다) */
 export const RELEASE = `${REPO}/releases/latest/download`;
 

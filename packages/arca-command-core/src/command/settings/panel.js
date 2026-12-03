@@ -100,9 +100,9 @@ export class SettingsPanel {
     this.root = this.host.attachShadow({ mode: 'open' });
     this.root.innerHTML = `<style>${THEME_CSS}${css}</style>
       <div class="backdrop" hidden>
-        <div class="dialog" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="aha-settings-title">
+        <div class="dialog" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="acc-settings-title">
           <header class="head">
-            <h2 id="aha-settings-title" class="title">설정</h2>
+            <h2 id="acc-settings-title" class="title">설정</h2>
             <div class="views" role="tablist" aria-label="보기"></div>
             <button type="button" class="close" aria-label="닫기">✕</button>
           </header>
@@ -787,17 +787,17 @@ export class SettingsPanel {
   renderScriptPicker(commands) {
     const script = /** @type {Script} */ (this.script);
     const label = el('span', 'script-label', '스크립트');
-    label.id = 'aha-script-label';
+    label.id = 'acc-script-label';
 
     const button = el('button', 'picker-button');
     button.type = 'button';
     button.dataset.focusKey = 'script-picker';
     button.setAttribute('aria-haspopup', 'listbox');
     button.setAttribute('aria-expanded', String(this.menuOpen));
-    button.setAttribute('aria-controls', 'aha-script-menu');
-    button.setAttribute('aria-labelledby', 'aha-script-label aha-script-current');
+    button.setAttribute('aria-controls', 'acc-script-menu');
+    button.setAttribute('aria-labelledby', 'acc-script-label acc-script-current');
     const name = el('span', 'picker-name', script.name);
-    name.id = 'aha-script-current';
+    name.id = 'acc-script-current';
     button.append(name, el('span', 'script-version', `v${script.version}`));
     const unmet = unmetOf(script).length;
     if (unmet) button.append(scriptWarn(unmet));
@@ -807,13 +807,13 @@ export class SettingsPanel {
 
     // 목록은 닫혀 있어도 그려 둔다(hidden). 번호·✓는 CSS가 그린다
     const menu = el('ul', 'script-menu');
-    menu.id = 'aha-script-menu';
+    menu.id = 'acc-script-menu';
     menu.setAttribute('role', 'listbox');
     menu.setAttribute('aria-label', '스크립트');
     menu.hidden = !this.menuOpen;
     commands.forEach((s, i) => {
       const option = el('li', 'script-option');
-      option.id = `aha-script-${i}`;
+      option.id = `acc-script-${i}`;
       option.dataset.script = s.id;
       option.setAttribute('role', 'option');
       option.setAttribute('aria-selected', String(s === script));
@@ -1043,7 +1043,7 @@ export class SettingsPanel {
   renderOption(owner, opt, value, enabled, scope = 'item') {
     const row = el('div', 'option');
     const text = el('div', 'option-text');
-    const id = `aha-opt-${scope}-${owner}-${opt.key}`;
+    const id = `acc-opt-${scope}-${owner}-${opt.key}`;
     const label = el('label', 'option-label', opt.label);
     label.htmlFor = id;
     text.append(label);

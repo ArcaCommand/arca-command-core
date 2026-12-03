@@ -4,10 +4,10 @@
 //   node tools/dev-test.mjs status    이 작업 폴더의 테스트용 서버 포트·PID
 //   node tools/dev-test.mjs stop      이 작업 폴더의 테스트용 서버를 끈다
 // stop은 이 작업 폴더가 잡은 테스트 브라우저 락(tools/browser/lock.mjs)도 푼다.
-// 띄운 포트는 node_modules/.cache/aha-dev-test.json에 { pid, ports: { <스크립트 id>: 포트 } }로 적어 두고(띄운 순서대로),
+// 띄운 포트는 node_modules/.cache/acc-dev-test.json에 { pid, ports: { <스크립트 id>: 포트 } }로 적어 두고(띄운 순서대로),
 // 테스트 도구(tools/browser/profiles.mjs의 devPorts)가 읽는다. pid는 서버들을 띄운 이 프로세스다.
 // 작업 폴더(워크트리)마다 따로 적으므로 여러 세션이 함께 테스트해도 서로의 서버를 쓰지 않는다.
-// 포트를 정해 쓰려면 AHA_DEV_PORT 환경 변수를 준다: 그 포트부터 스크립트 순서대로 하나씩 쓴다 (사용자 포트와 겹치면 받지 않는다).
+// 포트를 정해 쓰려면 ACC_DEV_PORT 환경 변수를 준다: 그 포트부터 스크립트 순서대로 하나씩 쓴다 (사용자 포트와 겹치면 받지 않는다).
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -16,9 +16,9 @@ import { fileURLToPath } from 'node:url';
 import { USER_PORTS, activeScripts, missingSiblings } from './scripts.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const STATE_FILE = path.join(ROOT, 'node_modules', '.cache', 'aha-dev-test.json');
+export const STATE_FILE = path.join(ROOT, 'node_modules', '.cache', 'acc-dev-test.json');
 /** stop이 떠 있는 서버에 내려 달라고 남기는 요청 파일 */
-const STOP_FILE = path.join(ROOT, 'node_modules', '.cache', 'aha-dev-test.stop');
+const STOP_FILE = path.join(ROOT, 'node_modules', '.cache', 'acc-dev-test.stop');
 
 const FIRST_PORT = 3201;
 const LAST_PORT = 3299;
@@ -54,13 +54,13 @@ export function readState() {
 
 /** 스크립트마다 포트를 고른다 @param {{ id: string }[]} SCRIPTS @returns {Promise<Record<string, number>>} */
 async function pickPorts(SCRIPTS) {
-  const fixed = Number(process.env.AHA_DEV_PORT);
+  const fixed = Number(process.env.ACC_DEV_PORT);
   /** @type {Record<string, number>} */
   const ports = {};
   if (fixed) {
     SCRIPTS.forEach((s, i) => (ports[s.id] = fixed + i));
     const clash = Object.values(ports).find((p) => USER_PORTS.includes(p));
-    if (clash) throw new Error(`${clash}은 사용자용 개발 서버 포트라 테스트에 쓰지 않는다 (AHA_DEV_PORT=${fixed})`);
+    if (clash) throw new Error(`${clash}은 사용자용 개발 서버 포트라 테스트에 쓰지 않는다 (ACC_DEV_PORT=${fixed})`);
     return ports;
   }
   let p = FIRST_PORT;
@@ -94,7 +94,7 @@ async function start() {
   for (const s of missingSiblings()) console.log(`${s.name}(${s.id})는 띄우지 않음: tools/siblings.local.json에 적은 폴더(${s.dir})가 없다`);
   const ports = await pickPorts(SCRIPTS);
   // 의존성 캐시를 사용자 서버(node_modules/.vite)와 나눈다 (각 패키지 vite.config.js의 cacheDir, 패키지 폴더 기준)
-  const env = { ...process.env, AHA_VITE_CACHE_DIR: 'node_modules/.vite-test' };
+  const env = { ...process.env, ACC_VITE_CACHE_DIR: 'node_modules/.vite-test' };
   /** @type {import('node:child_process').ChildProcess[]} */
   const children = [];
   let stopping = false;

@@ -9,62 +9,62 @@
  *
  * | 변수 | 쓰는 곳 |
  * | --- | --- |
- * | --aha-bg / --aha-fg | 대화상자·플로팅 목록의 배경·글자 |
- * | --aha-sub | 설명·안내문·흐린 글자 |
- * | --aha-border | 테두리·구분선 |
- * | --aha-field | 입력 필드·고르기 항목·kbd의 바탕 |
- * | --aha-side | 설정 화면 왼쪽 목록의 바탕 |
- * | --aha-hover | 마우스를 올리거나 포커스한 항목의 바탕 |
- * | --aha-active | 강조(지금 고른 것·포커스한 항목의 테두리·✓) |
- * | --aha-active-fg | --aha-active 바탕 위의 글자 (주 버튼) |
- * | --aha-chip | 후보 줄의 칩(맞은 별명 등) 바탕 |
- * | --aha-on / --aha-track | 켜짐 표시·스위치 / 꺼진 스위치의 바탕 |
- * | --aha-warn | 경고 안내문 |
- * | --aha-bubble / --aha-bubble-fg | 대화문 에디터의 대사 칸 (글에 들어가는 말풍선과 같은 반투명 파랑 / --aha-fg) |
- * | --aha-dim | 대화상자 뒤를 어둡게 |
- * | --aha-shadow / --aha-shadow-float | 대화상자의 그림자 / 커서 아래 플로팅 목록(피커)의 옅은 그림자 |
+ * | --acc-bg / --acc-fg | 대화상자·플로팅 목록의 배경·글자 |
+ * | --acc-sub | 설명·안내문·흐린 글자 |
+ * | --acc-border | 테두리·구분선 |
+ * | --acc-field | 입력 필드·고르기 항목·kbd의 바탕 |
+ * | --acc-side | 설정 화면 왼쪽 목록의 바탕 |
+ * | --acc-hover | 마우스를 올리거나 포커스한 항목의 바탕 |
+ * | --acc-active | 강조(지금 고른 것·포커스한 항목의 테두리·✓) |
+ * | --acc-active-fg | --acc-active 바탕 위의 글자 (주 버튼) |
+ * | --acc-chip | 후보 줄의 칩(맞은 별명 등) 바탕 |
+ * | --acc-on / --acc-track | 켜짐 표시·스위치 / 꺼진 스위치의 바탕 |
+ * | --acc-warn | 경고 안내문 |
+ * | --acc-bubble / --acc-bubble-fg | 대화문 에디터의 대사 칸 (글에 들어가는 말풍선과 같은 반투명 파랑 / --acc-fg) |
+ * | --acc-dim | 대화상자 뒤를 어둡게 |
+ * | --acc-shadow / --acc-shadow-float | 대화상자의 그림자 / 커서 아래 플로팅 목록(피커)의 옅은 그림자 |
  */
 export const THEME_CSS = `
 :host {
   all: initial;
   color-scheme: light;
-  --aha-bg: #fff;
-  --aha-fg: #222;
-  --aha-sub: #6b6b6b;
-  --aha-border: #d0d0d0;
-  --aha-field: #fafafa;
-  --aha-side: #f6f7f9;
-  --aha-hover: #eef2ff;
-  --aha-active: #3d5afe;
-  --aha-active-fg: #fff;
-  --aha-chip: #eef0f4;
-  --aha-on: #2e7d32;
-  --aha-track: #c4c4c4;
-  --aha-warn: #c62828;
-  --aha-bubble: rgba(66, 133, 244, 0.18);
-  --aha-bubble-fg: var(--aha-fg);
-  --aha-dim: rgb(0 0 0 / 35%);
-  --aha-shadow: 0 10px 40px rgb(0 0 0 / 25%);
-  --aha-shadow-float: 0 6px 24px rgb(0 0 0 / 18%);
+  --acc-bg: #fff;
+  --acc-fg: #222;
+  --acc-sub: #6b6b6b;
+  --acc-border: #d0d0d0;
+  --acc-field: #fafafa;
+  --acc-side: #f6f7f9;
+  --acc-hover: #eef2ff;
+  --acc-active: #3d5afe;
+  --acc-active-fg: #fff;
+  --acc-chip: #eef0f4;
+  --acc-on: #2e7d32;
+  --acc-track: #c4c4c4;
+  --acc-warn: #c62828;
+  --acc-bubble: rgba(66, 133, 244, 0.18);
+  --acc-bubble-fg: var(--acc-fg);
+  --acc-dim: rgb(0 0 0 / 35%);
+  --acc-shadow: 0 10px 40px rgb(0 0 0 / 25%);
+  --acc-shadow-float: 0 6px 24px rgb(0 0 0 / 18%);
 }
 :host([data-theme='dark']) {
   color-scheme: dark;
-  --aha-bg: #2a2a2e;
-  --aha-fg: #eee;
-  --aha-sub: #aaa;
-  --aha-border: #48484f;
-  --aha-field: #232327;
-  --aha-side: #232327;
-  --aha-hover: #3a3f55;
-  --aha-active: #8c9eff;
-  --aha-active-fg: #15172a;
-  --aha-chip: #3a3a40;
-  --aha-on: #81c784;
-  --aha-track: #5a5a62;
-  --aha-warn: #ef9a9a;
-  --aha-dim: rgb(0 0 0 / 55%);
-  --aha-shadow: 0 10px 40px rgb(0 0 0 / 60%);
-  --aha-shadow-float: 0 6px 24px rgb(0 0 0 / 50%);
+  --acc-bg: #2a2a2e;
+  --acc-fg: #eee;
+  --acc-sub: #aaa;
+  --acc-border: #48484f;
+  --acc-field: #232327;
+  --acc-side: #232327;
+  --acc-hover: #3a3f55;
+  --acc-active: #8c9eff;
+  --acc-active-fg: #15172a;
+  --acc-chip: #3a3a40;
+  --acc-on: #81c784;
+  --acc-track: #5a5a62;
+  --acc-warn: #ef9a9a;
+  --acc-dim: rgb(0 0 0 / 55%);
+  --acc-shadow: 0 10px 40px rgb(0 0 0 / 60%);
+  --acc-shadow-float: 0 6px 24px rgb(0 0 0 / 50%);
 }
 `;
 
@@ -89,35 +89,35 @@ export const NOTICE_CSS = `
 .box {
   position: fixed; left: 50%; bottom: 16px; translate: -50% 0;
   width: min(460px, calc(100vw - 32px)); box-sizing: border-box; overflow: hidden;
-  border-radius: 12px; border: 1px solid var(--aha-border);
-  background: var(--aha-bg); color: var(--aha-fg); font: 13px/1.5 system-ui, sans-serif; box-shadow: var(--aha-shadow);
-  animation: aha-notice-enter 500ms cubic-bezier(.2, .8, .2, 1);
+  border-radius: 12px; border: 1px solid var(--acc-border);
+  background: var(--acc-bg); color: var(--acc-fg); font: 13px/1.5 system-ui, sans-serif; box-shadow: var(--acc-shadow);
+  animation: acc-notice-enter 500ms cubic-bezier(.2, .8, .2, 1);
 }
-@keyframes aha-notice-enter { from { opacity: 0; transform: translateY(12px); } }
+@keyframes acc-notice-enter { from { opacity: 0; transform: translateY(12px); } }
 @media (prefers-reduced-motion: reduce) { .box { animation: none; } }
 svg { width: 18px; height: 18px; display: block; }
 header { display: flex; align-items: center; gap: 10px; padding: 10px 8px 8px 16px; }
-.icon { color: var(--aha-active); }
+.icon { color: var(--acc-active); }
 .title { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; }
 .lines { list-style: none; margin: 0; padding: 0 16px; }
-li { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-top: 1px solid var(--aha-border); }
-.dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; margin-top: 7px; background: var(--aha-active); }
-.dot.warn { background: var(--aha-warn); }
+li { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-top: 1px solid var(--acc-border); }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; margin-top: 7px; background: var(--acc-active); }
+.dot.warn { background: var(--acc-warn); }
 .name { font-weight: 500; flex-shrink: 0; }
 .issues { flex: 1; min-width: 0; display: grid; gap: 4px; justify-items: end; }
-.issue { display: flex; align-items: center; gap: 8px; min-height: 21px; color: var(--aha-sub); font-size: 12px; text-align: right; }
+.issue { display: flex; align-items: center; gap: 8px; min-height: 21px; color: var(--acc-sub); font-size: 12px; text-align: right; }
 footer {
   display: flex; align-items: center; justify-content: flex-end; gap: 4px; padding: 8px 12px 8px 16px;
-  background: var(--aha-field); border-top: 1px solid var(--aha-border);
+  background: var(--acc-field); border-top: 1px solid var(--acc-border);
 }
 button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; outline: none; border-radius: 6px; }
-.never { padding: 5px 10px; color: var(--aha-sub); }
-.close { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; color: var(--aha-sub); flex-shrink: 0; }
-.never:hover, .never:focus-visible, .close:hover, .close:focus-visible { background: var(--aha-hover); color: var(--aha-fg); }
-.small { padding: 1px 9px; font-size: 12px; color: var(--aha-fg); border: 1px solid var(--aha-border); flex-shrink: 0; }
-.small:hover, .small:focus-visible { border-color: var(--aha-active); background: var(--aha-hover); }
-.primary { padding: 5px 14px; background: var(--aha-active); color: var(--aha-active-fg); font-weight: 600; }
-.primary:hover, .primary:focus-visible { filter: brightness(1.1); box-shadow: 0 0 0 2px var(--aha-bg), 0 0 0 4px var(--aha-active); }
+.never { padding: 5px 10px; color: var(--acc-sub); }
+.close { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; color: var(--acc-sub); flex-shrink: 0; }
+.never:hover, .never:focus-visible, .close:hover, .close:focus-visible { background: var(--acc-hover); color: var(--acc-fg); }
+.small { padding: 1px 9px; font-size: 12px; color: var(--acc-fg); border: 1px solid var(--acc-border); flex-shrink: 0; }
+.small:hover, .small:focus-visible { border-color: var(--acc-active); background: var(--acc-hover); }
+.primary { padding: 5px 14px; background: var(--acc-active); color: var(--acc-active-fg); font-weight: 600; }
+.primary:hover, .primary:focus-visible { filter: brightness(1.1); box-shadow: 0 0 0 2px var(--acc-bg), 0 0 0 4px var(--acc-active); }
 `;
 
 /** 안내 카드의 아이콘 (stroke SVG 글자) */

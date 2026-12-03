@@ -21,7 +21,7 @@ import { afterStop, describeLock, mayStop } from './lock.mjs';
 
 export const PROFILE = path.join(ROOT, 'chrome');
 export const PORT = TEST_BROWSER.chromePort;
-const CHROME = process.env.AHA_CHROME ?? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const CHROME = process.env.ACC_CHROME ?? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const BROWSER_URL = `http://127.0.0.1:${PORT}`;
 
 export async function alive() {

@@ -284,16 +284,16 @@ function row(name, e, installUrl) {
 /* 목록 카드의 모양은 NOTICE_CSS. 여기는 아카커맨드 카드(solo)·z-index·[다시 연결]을 막아 둔 모양만 */
 const CSS = `
 .box { z-index: 2147483647; }
-.small:disabled { opacity: .6; cursor: default; border-color: var(--aha-border); background: none; }
+.small:disabled { opacity: .6; cursor: default; border-color: var(--acc-border); background: none; }
 .solo { width: min(420px, calc(100vw - 32px)); border-radius: 14px; }
 .solo .top { display: flex; gap: 12px; padding: 16px 10px 0 16px; }
 .solo .badge {
   width: 40px; height: 40px; border-radius: 10px; flex-shrink: 0; display: grid; place-items: center;
-  color: var(--aha-active); background: color-mix(in srgb, var(--aha-active) 18%, transparent);
+  color: var(--acc-active); background: color-mix(in srgb, var(--acc-active) 18%, transparent);
 }
 .solo .badge svg { width: 22px; height: 22px; }
 .solo .body { flex: 1; min-width: 0; }
 .solo .title { display: block; font-size: 15px; }
-.solo .desc { margin: 2px 0 0; color: var(--aha-sub); }
+.solo .desc { margin: 2px 0 0; color: var(--acc-sub); }
 .solo .foot { display: flex; gap: 4px; justify-content: flex-end; padding: 12px; }
 `;

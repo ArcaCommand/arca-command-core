@@ -25,7 +25,7 @@ import { afterStop, describeLock, mayStop } from './lock.mjs';
 
 export const PROFILE = path.join(ROOT, 'firefox');
 export const PORT = TEST_BROWSER.firefoxPort;
-const FIREFOX = process.env.AHA_FIREFOX ?? 'C:\\Program Files\\Mozilla Firefox\\firefox.exe';
+const FIREFOX = process.env.ACC_FIREFOX ?? 'C:\\Program Files\\Mozilla Firefox\\firefox.exe';
 const WS = `ws://127.0.0.1:${PORT}/session`;
 
 // 시작할 때마다 user.js로 다시 적용하는 설정

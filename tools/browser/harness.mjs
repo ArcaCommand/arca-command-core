@@ -1,6 +1,6 @@
 // 브라우저 테스트 하네스 페이지 서버. 아카라이브 대신 로컬 빈 페이지를 띄워, 테스트 브라우저의 Tampermonkey가
 // 디버그 빌드 스크립트(아카커맨드·테스트 클라이언트)를 그 페이지에 실제로 주입하게 한다.
-// 디버그 빌드 헤더의 @include(`http://127.0.0.1:*/b/aha-harness*`, 아카커맨드 userscript.meta.js의 HARNESS_INCLUDE)가 이 주소를 받는다.
+// 디버그 빌드 헤더의 @include(`http://127.0.0.1:*/b/acc-harness*`, 아카커맨드 userscript.meta.js의 HARNESS_INCLUDE)가 이 주소를 받는다.
 // 주소를 아카라이브 모양(/b/<채널>, /b/<채널>/write)으로 두어 아카커맨드의 페이지 종류 판별(site/page.js)이 그대로 맞는다.
 // 사이트에 가지 않으므로 봇 검사·사이트 쓰기 걱정이 없다. 사이트에서만 확인되는 것(에디터·업로드·선택자)은 smoke가 실제 아카라이브에서 본다.
 import http from 'node:http';
@@ -12,7 +12,7 @@ import { USER_PORTS } from '../scripts.mjs';
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'harness');
 /** 하네스 채널 이름 (헤더의 @include와 같게) */
-export const HARNESS_CHANNEL = 'aha-harness';
+export const HARNESS_CHANNEL = 'acc-harness';
 
 /** 주소 → 페이지 파일 */
 const PAGES = {

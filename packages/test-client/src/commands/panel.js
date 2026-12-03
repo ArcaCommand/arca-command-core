@@ -5,19 +5,19 @@ import { stopKeyLeaks } from '../platform/dom.js';
 const CSS = `
 .panel {
   position: fixed; right: 24px; bottom: 24px; z-index: 2147483000; width: 280px; padding: 14px 16px;
-  font: 13px/1.5 system-ui, sans-serif; color: var(--aha-fg); background: var(--aha-bg);
-  border: 1px solid var(--aha-border); border-radius: 10px; box-shadow: var(--aha-shadow);
+  font: 13px/1.5 system-ui, sans-serif; color: var(--acc-fg); background: var(--acc-bg);
+  border: 1px solid var(--acc-border); border-radius: 10px; box-shadow: var(--acc-shadow);
 }
 h2 { margin: 0 0 8px; font-size: 14px; }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0 0 10px; }
-dt { color: var(--aha-sub); }
+dt { color: var(--acc-sub); }
 dd { margin: 0; }
-.hint { margin: 10px 0 0; color: var(--aha-sub); font-size: 11px; }
+.hint { margin: 10px 0 0; color: var(--acc-sub); font-size: 11px; }
 button {
-  font: inherit; color: var(--aha-fg); background: var(--aha-field); border: 1px solid var(--aha-border);
+  font: inherit; color: var(--acc-fg); background: var(--acc-field); border: 1px solid var(--acc-border);
   border-radius: 6px; padding: 4px 10px; cursor: pointer;
 }
-button:hover, button:focus-visible { border-color: var(--aha-active); background: var(--aha-hover); outline: none; }
+button:hover, button:focus-visible { border-color: var(--acc-active); background: var(--acc-hover); outline: none; }
 `;
 
 const SERVICES = ['toast', 'removeToast', 'upload', 'insertHtml', 'saveUndo'];

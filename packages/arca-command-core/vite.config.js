@@ -38,7 +38,7 @@ export default defineConfig(({ command, mode }) => {
     },
     // 자동화 테스트용 서버(tools/dev-test.mjs)는 의존성 캐시를 따로 둔다.
     // 같은 캐시를 쓰면 포트만 달라도 설정이 바뀐 것으로 보고 사용자 서버(3200)의 캐시까지 다시 만든다
-    cacheDir: process.env.AHA_VITE_CACHE_DIR || 'node_modules/.vite',
+    cacheDir: process.env.ACC_VITE_CACHE_DIR || 'node_modules/.vite',
     build: {
       target: ['chrome117', 'firefox130'],
       // 배포·디버그 빌드 파일이 서로 지우지 않게 한다

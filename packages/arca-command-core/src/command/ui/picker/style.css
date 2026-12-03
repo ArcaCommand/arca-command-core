@@ -1,7 +1,7 @@
 /* Shadow DOM 안에만 적용된다. 사이트 CSS와 섞이지 않는다 */
 /* 색 변수·all: initial·color-scheme은 arca-command-client의 THEME_CSS가 앞에 붙는다 */
 :host {
-  --aha-cols: 8;
+  --acc-cols: 8;
 }
 
 .picker {
@@ -9,11 +9,11 @@
   z-index: 2147483000;
   box-sizing: border-box;
   max-width: calc(100vw - 16px);
-  border: 1px solid var(--aha-border);
+  border: 1px solid var(--acc-border);
   border-radius: 8px;
-  background: var(--aha-bg);
-  color: var(--aha-fg);
-  box-shadow: var(--aha-shadow-float);
+  background: var(--acc-bg);
+  color: var(--acc-fg);
+  box-shadow: var(--acc-shadow-float);
   font: 13px/1.4 system-ui, sans-serif;
 }
 
@@ -27,7 +27,7 @@
   width: 100%;
   margin: 0 0 8px;
   padding: 6px 8px;
-  border: 1px solid var(--aha-border);
+  border: 1px solid var(--acc-border);
   border-radius: 6px;
   background: transparent;
   color: inherit;
@@ -36,7 +36,7 @@
 }
 
 .search:focus {
-  border-color: var(--aha-active);
+  border-color: var(--acc-active);
 }
 
 .body {
@@ -46,19 +46,19 @@
 .status {
   min-height: 1.4em;
   overflow: hidden;
-  color: var(--aha-sub);
+  color: var(--acc-sub);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
 .status b {
-  color: var(--aha-fg);
+  color: var(--acc-fg);
   font-weight: 600;
 }
 
 mark {
   background: none;
-  color: var(--aha-active);
+  color: var(--acc-active);
   font-weight: 700;
 }
 
@@ -200,12 +200,12 @@ mark {
 }
 
 .row:hover {
-  background: var(--aha-hover);
+  background: var(--acc-hover);
 }
 
 .row.active {
-  background: var(--aha-hover);
-  box-shadow: inset 0 0 0 2px var(--aha-active);
+  background: var(--acc-hover);
+  box-shadow: inset 0 0 0 2px var(--acc-active);
 }
 
 .row .name {
@@ -220,7 +220,7 @@ mark {
   flex: none;
   max-width: 40%;
   overflow: hidden;
-  color: var(--aha-sub);
+  color: var(--acc-sub);
   font-size: 11px;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -232,8 +232,8 @@ mark {
   overflow: hidden;
   padding: 1px 6px;
   border-radius: 4px;
-  background: var(--aha-chip);
-  color: var(--aha-sub);
+  background: var(--acc-chip);
+  color: var(--acc-sub);
   font-size: 11px;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -242,7 +242,7 @@ mark {
 .picker[data-layout='list'] .status {
   margin-top: 4px;
   padding: 6px 8px 4px;
-  border-top: 1px solid var(--aha-border);
+  border-top: 1px solid var(--acc-border);
   font-size: 11px;
 }
 
@@ -264,7 +264,7 @@ mark {
 .picker[data-layout='grid'] .body::before {
   content: '';
   display: block;
-  width: calc(var(--aha-cols) * 52px - 2px);
+  width: calc(var(--acc-cols) * 52px - 2px);
 }
 
 /* 긴 이름이 피커 폭을 넓히지 않게 한다 (넘치면 말줄임) */
@@ -274,7 +274,7 @@ mark {
 
 .sec {
   margin: 8px 2px 2px;
-  color: var(--aha-sub);
+  color: var(--acc-sub);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.03em;
@@ -286,7 +286,7 @@ mark {
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(var(--aha-cols), 50px);
+  grid-template-columns: repeat(var(--acc-cols), 50px);
   gap: 2px;
 }
 
@@ -317,7 +317,7 @@ mark {
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  color: var(--aha-sub);
+  color: var(--acc-sub);
   font: 10px/1.15 system-ui, sans-serif;
   text-align: center;
   word-break: keep-all;
@@ -325,20 +325,20 @@ mark {
 }
 
 .cell.active .label {
-  color: var(--aha-fg);
+  color: var(--acc-fg);
 }
 
 .cell:hover {
-  background: var(--aha-hover);
+  background: var(--acc-hover);
 }
 
 .cell.active {
-  border-color: var(--aha-active);
-  background: var(--aha-hover);
+  border-color: var(--acc-active);
+  background: var(--acc-hover);
 }
 
 .picker[data-layout='grid'] .status {
   margin-top: 6px;
   padding-top: 6px;
-  border-top: 1px solid var(--aha-border);
+  border-top: 1px solid var(--acc-border);
 }

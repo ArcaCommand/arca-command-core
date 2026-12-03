@@ -14,11 +14,11 @@ const CSS = `
   box-sizing: border-box;
   max-width: calc(100vw - 32px);
   padding: 8px 14px;
-  border: 1px solid var(--aha-border);
+  border: 1px solid var(--acc-border);
   border-radius: 8px;
-  background: var(--aha-bg);
-  color: var(--aha-fg);
-  box-shadow: var(--aha-shadow);
+  background: var(--acc-bg);
+  color: var(--acc-fg);
+  box-shadow: var(--acc-shadow);
   font: 14px/1.4 system-ui, sans-serif;
   pointer-events: none;
   opacity: 0;

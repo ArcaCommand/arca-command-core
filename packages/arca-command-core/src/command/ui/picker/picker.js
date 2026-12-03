@@ -90,7 +90,7 @@ export class Picker {
     this.panel.hidden = true;
     this.panel.setAttribute('aria-label', this.options.title);
     this.input.placeholder = this.options.placeholder;
-    this.host.style.setProperty('--aha-cols', String(this.columns));
+    this.host.style.setProperty('--acc-cols', String(this.columns));
 
     // 후보를 눌러도 에디터·검색창의 포커스가 빠지지 않게 한다
     this.body.addEventListener('mousedown', (e) => e.preventDefault());
@@ -223,7 +223,7 @@ export class Picker {
         const index = this.results.length;
         const cell = this.isList ? listRow(result, this.options) : gridCell(result, this.options);
         cell.dataset.index = String(index);
-        cell.id = `aha-${this.options.name}-${index}`;
+        cell.id = `acc-${this.options.name}-${index}`;
         this.results.push(result);
         this.cells.push(cell);
         if (box) {

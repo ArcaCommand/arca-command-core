@@ -18,7 +18,7 @@ import css from './flag-line.css?inline';
  * @property {'on' | 'wait' | 'bad'} [kind]  on: 쓴 옵션(✓), wait: 값을 기다리는 옵션, bad: 없는 옵션
  */
 
-/** 옵션 바 스타일. 화면의 Shadow DOM 스타일 뒤에 붙인다 (`--aha-*` 변수를 쓴다) */
+/** 옵션 바 스타일. 화면의 Shadow DOM 스타일 뒤에 붙인다 (`--acc-*` 변수를 쓴다) */
 export const FLAG_LINE_CSS = css;
 
 /** 옵션 바 요소를 만든다 (처음에는 숨겨 둔다) */

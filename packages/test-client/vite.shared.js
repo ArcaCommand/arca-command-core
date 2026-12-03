@@ -40,8 +40,8 @@ export function testClientConfig(variant) {
     const debug = command === 'serve' || mode === 'debug';
     return {
       server: { port: v.port },
-      // 두 판이 같은 폴더에서 함께 뜨므로 의존성 캐시를 판마다 나눈다 (테스트 서버는 AHA_VITE_CACHE_DIR로 따로)
-      cacheDir: `${process.env.AHA_VITE_CACHE_DIR || 'node_modules/.vite'}-${variant}`,
+      // 두 판이 같은 폴더에서 함께 뜨므로 의존성 캐시를 판마다 나눈다 (테스트 서버는 ACC_VITE_CACHE_DIR로 따로)
+      cacheDir: `${process.env.ACC_VITE_CACHE_DIR || 'node_modules/.vite'}-${variant}`,
       build: {
         target: ['chrome117', 'firefox130'],
         emptyOutDir: false,
@@ -65,7 +65,7 @@ export function testClientConfig(variant) {
             description: `${v.title}: 아카커맨드의 기능을 테스트하는 클라이언트 스크립트 (배포하지 않음)`,
             match: ['https://arca.live/b/*'],
             // 브라우저 테스트 하네스 페이지 (아카커맨드 userscript.meta.js의 HARNESS_INCLUDE와 같게)
-            include: ['http://127.0.0.1:*/b/aha-harness*'],
+            include: ['http://127.0.0.1:*/b/acc-harness*'],
             'run-at': 'document-idle',
             grant: [],
           },

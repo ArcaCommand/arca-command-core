@@ -17,15 +17,15 @@
  * @typedef {string | [key: string, label?: string][]} KeyHint
  */
 
-/** 키 안내 스타일. THEME_CSS 뒤, 화면 CSS 앞에 붙인다 (`--aha-*` 변수를 쓴다). 글자 크기는 안내문을 따른다 */
+/** 키 안내 스타일. THEME_CSS 뒤, 화면 CSS 앞에 붙인다 (`--acc-*` 변수를 쓴다). 글자 크기는 안내문을 따른다 */
 export const KEY_HINT_CSS = `
 .key-item { white-space: nowrap; }
 .key-item ~ .key-item { margin-left: 12px; }
 .key-joint { display: none; }
 .key-item kbd {
   display: inline-block; min-width: 1em; padding: 1px 4px; box-sizing: content-box;
-  border: 1px solid var(--aha-border); border-bottom-width: 2px; border-radius: 4px;
-  background: var(--aha-field); color: var(--aha-fg); font: 600 0.92em/1.2 ui-monospace, Consolas, monospace; text-align: center;
+  border: 1px solid var(--acc-border); border-bottom-width: 2px; border-radius: 4px;
+  background: var(--acc-field); color: var(--acc-fg); font: 600 0.92em/1.2 ui-monospace, Consolas, monospace; text-align: center;
 }
 .key-item kbd:has(+ .key-joint) { margin-right: 2px; }
 .key-compact .key-item ~ .key-item { margin-left: 7px; }
