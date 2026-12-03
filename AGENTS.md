@@ -11,7 +11,7 @@
 | [README.md](README.md) | 프로젝트 소개·빌드·배포·테스트 명령 요약 |
 | [docs/protocol-and-settings.md](docs/protocol-and-settings.md) | 모듈 트리, 프로토콜·라이브러리(`provide`/`use`), 설정 화면 상세 |
 | [docs/command-spec.md](docs/command-spec.md) | 명령어 동작 방식, `CommandDef` 등록 스펙, 플래그·인자 규칙 |
-| [docs/ui-rules.md](docs/ui-rules.md) | Shadow DOM/`stopKeyLeaks`, `--aha-*` 테마, 포커스·키보드·피커 UI 규칙 |
+| [docs/ui-rules.md](docs/ui-rules.md) | Shadow DOM/`stopKeyLeaks`, `--acc-*` 테마, 포커스·키보드·피커 UI 규칙 |
 | [docs/testing-and-release.md](docs/testing-and-release.md) | 빌드/배포 상세, `test-client`, 유닛/브라우저 테스트, 워크트리·브라우저 락 상세 |
 
 - **해당 영역을 수정하기 전에 위 `docs/` 문서를 먼저 읽는다.**
@@ -55,7 +55,7 @@
 ## 명령어 · UI · 코드 핵심 규칙
 
 - **명령어**: 기능은 입력 필드 키를 직접 받지 않고 `CommandDef` 콜백·JSON 직렬화 값만 주고받는다. 플래그 파싱은 `command/command-line.js` 한 곳에서만 처리한다. (상세: [docs/command-spec.md](docs/command-spec.md))
-- **UI**: 모든 팝업·화면은 Shadow DOM 안에 만들고 `THEME_CSS`(`--aha-*` 변수)를 붙인다. 호스트에는 `data-arca-command` 속성(`client.hostAttribute`)과 `stopKeyLeaks(host, onKeyDown)`를 반드시 걸고, 안쪽 요소에 `keydown` 핸들러를 직접 달지 않는다. (상세: [docs/ui-rules.md](docs/ui-rules.md))
+- **UI**: 모든 팝업·화면은 Shadow DOM 안에 만들고 `THEME_CSS`(`--acc-*` 변수)를 붙인다. 호스트에는 `data-arca-command` 속성(`client.hostAttribute`)과 `stopKeyLeaks(host, onKeyDown)`를 반드시 걸고, 안쪽 요소에 `keydown` 핸들러를 직접 달지 않는다. (상세: [docs/ui-rules.md](docs/ui-rules.md))
 - **패키지 매니저**: **pnpm만 사용**한다(`npm install`·`npx` 대신 `pnpm`·`pnpm exec`).
 - **GM API·빌드**: `GM_*`는 전역이 아니라 `import { ... } from '$'`로 가져오고, `@grant`는 `autoGrant`에 맡긴다. 메타데이터 수정은 `userscript.meta.js`만 고친다. 빌드 타겟은 `chrome117`·`firefox130`.
 - **로그·디버그·언어**: `console.*` 대신 `platform/log.js`(`log`·`error`)를 쓰고, 디버그 전용 코드는 `if (__DEBUG_BUILD__)`로 감싼다. 주석과 사용자에게 보이는 문구는 한국어로 쓴다.
@@ -82,5 +82,5 @@
 
 - **워크트리 분리**: 세션마다 **git 워크트리 하나·기능 브랜치 하나**를 사용한다. 메인 작업 폴더는 `main`에 두고 직접 브랜치를 바꾸거나 고치지 않는다(새 워크트리에서는 먼저 `pnpm install`).
 - **사용자 확인용 `detached HEAD`**: 사용자가 다른 브랜치를 확인할 때만 메인 폴더를 `git switch --detach <브랜치>`로 쓴다. 에이전트는 확인 요청 전 반드시 커밋하고, `detached HEAD` 상태에서 수정·커밋하지 않는다.
-- **테스트 브라우저 락**: 한 번에 한 작업 폴더만 브라우저(Chrome·Firefox)를 쓴다. 다른 작업 폴더의 락이 살아 있으면 건드리지 않고, 종료를 확인한 경우에만 `AHA_LOCK_STEAL=1`로 회수한다.
+- **테스트 브라우저 락**: 한 번에 한 작업 폴더만 브라우저(Chrome·Firefox)를 쓴다. 다른 작업 폴더의 락이 살아 있으면 건드리지 않고, 종료를 확인한 경우에만 `ACC_LOCK_STEAL=1`로 회수한다.
 - **충돌 최소화**: 스쿼시 머지 전 `main`을 rebase하고, 공용 파일(`command/index.js`, `arca-command-client`) 변경은 먼저 작은 브랜치로 머지한 뒤 rebase한다.

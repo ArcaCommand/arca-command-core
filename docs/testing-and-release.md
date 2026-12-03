@@ -23,7 +23,7 @@
 | 명령 | 결과 |
 | --- | --- |
 | `pnpm dev` | 아카커맨드 개발 서버(3200). **사용자가 직접 띄우는 서버**. 테스트 클라이언트는 `pnpm --filter arca-command-test dev`(A, 3230)·`dev:b`(B, 3231). 디버그 빌드로 동작. 브라우저를 띄우지 않는다(`server.open: false`) |
-| `pnpm dev:test` | **자동화 테스트용** 개발 서버. `tools/scripts.mjs`의 스크립트(아카커맨드·테스트 클라이언트 A·B, 적어 둔 다른 저장소 스크립트)의 서버를 3201부터 빈 포트(사용자 포트는 건너뜀)에 띄우고 포트를 `node_modules/.cache/aha-dev-test.json`에 적는다(`tools/dev-test.mjs`). 하나가 끝나면 모두 내린다. `status`·`stop`(`pnpm dev:test:stop`) |
+| `pnpm dev:test` | **자동화 테스트용** 개발 서버. `tools/scripts.mjs`의 스크립트(아카커맨드·테스트 클라이언트 A·B, 적어 둔 다른 저장소 스크립트)의 서버를 3201부터 빈 포트(사용자 포트는 건너뜀)에 띄우고 포트를 `node_modules/.cache/acc-dev-test.json`에 적는다(`tools/dev-test.mjs`). 하나가 끝나면 모두 내린다. `status`·`stop`(`pnpm dev:test:stop`) |
 | `pnpm build` | 배포 빌드 → `packages/arca-command-core/dist/ArcaCommand.user.js`·`ArcaCommand.meta.js` |
 | `pnpm build:debug` | 디버그 빌드 → `packages/arca-command-core/dist/ArcaCommand.debug.user.js` |
 | `pnpm test` | 유닛 테스트. `pnpm test:watch`는 고칠 때마다 다시 돌린다 |
@@ -85,8 +85,8 @@
 
 아카라이브 대신 로컬 빈 페이지에서 도는 묶음이다. 사이트에 가지 않으므로 봇 검사·사이트 쓰기 걱정이 없다.
 
-- `tools/browser/harness.mjs`가 3250부터 빈 포트(사용자 포트는 건너뜀)에 작은 HTTP 서버를 띄워 `tools/browser/harness/`의 페이지를 내준다. 주소는 아카라이브 모양(`/b/aha-harness`: 글 목록, `/b/aha-harness/write`: 글쓰기)이라 아카커맨드의 페이지 종류 판별(`site/page.js`)이 그대로 맞는다. 하네스가 필요한 묶음을 돌릴 때만 띄우고 끝나면 내린다.
-- **디버그 빌드(개발 서버 포함) 헤더에만** `@include http://127.0.0.1:*/b/aha-harness*`가 있다(아카커맨드 `userscript.meta.js`의 `HARNESS_INCLUDE`, 테스트 클라이언트 `vite.shared.js`). 그래서 테스트 프로필의 Tampermonkey가 하네스 페이지에도 세 스크립트를 실제로 주입한다: 실제 샌드박스(Firefox Xray)·GM API·스크립트별 저장소·개발 서버 HMR이 그대로다. 배포 빌드 헤더에는 없다(`test/userscript.meta.test.js`가 지킨다).
+- `tools/browser/harness.mjs`가 3250부터 빈 포트(사용자 포트는 건너뜀)에 작은 HTTP 서버를 띄워 `tools/browser/harness/`의 페이지를 내준다. 주소는 아카라이브 모양(`/b/acc-harness`: 글 목록, `/b/acc-harness/write`: 글쓰기)이라 아카커맨드의 페이지 종류 판별(`site/page.js`)이 그대로 맞는다. 하네스가 필요한 묶음을 돌릴 때만 띄우고 끝나면 내린다.
+- **디버그 빌드(개발 서버 포함) 헤더에만** `@include http://127.0.0.1:*/b/acc-harness*`가 있다(아카커맨드 `userscript.meta.js`의 `HARNESS_INCLUDE`, 테스트 클라이언트 `vite.shared.js`). 그래서 테스트 프로필의 Tampermonkey가 하네스 페이지에도 세 스크립트를 실제로 주입한다: 실제 샌드박스(Firefox Xray)·GM API·스크립트별 저장소·개발 서버 HMR이 그대로다. 배포 빌드 헤더에는 없다(`test/userscript.meta.test.js`가 지킨다).
 - 글쓰기 페이지에는 입력 필드 선택자(`site/fields.js`)에 맞춘 칸(댓글창 `textarea.reply-form-textarea`, 본문 `.fr-element`, 화면 아래쪽 칸)만 있고 실제 에디터(Froala, `window.editorCtx`)는 없다. 에디터에 닿는 것(`insertHtml`·업로드)은 smoke가 본다.
 - 사이트 테마는 아카라이브처럼 `<html>`의 `theme-dark`·`theme-light`로 정한다. 페이지 쪽 document capture 키 핸들러가 화면 안에서 친 키를 `window.__harness.leaks`에 모은다(`stopKeyLeaks` 검사).
 - 테스트 프로필의 다른 유저스크립트가 하네스 페이지에 주입될 수 있다. 하네스·테스트 서버 주소에서 온 콘솔 오류만 센다.
@@ -95,7 +95,7 @@
 
 ### 브라우저와 연결
 
-- 프로필(브라우저 데이터)은 저장소 밖 `~/.browser-test-profiles/arca-command-core/{chrome,firefox,downloads,locks}`에 있는 **이 저장소 전용**이다(`AHA_PROFILES` 환경 변수로 바꿀 수 있다). 도구 스크립트만 저장소에 둔다. 아카커맨드를 쓰는 다른 저장소(HololiveCommand·ImageUtilCommand)는 자기 프로필을 쓰므로, 이 프로필의 Tampermonkey에는 이 저장소의 스크립트만 둔다.
+- 프로필(브라우저 데이터)은 저장소 밖 `~/.browser-test-profiles/arca-command-core/{chrome,firefox,downloads,locks}`에 있는 **이 저장소 전용**이다(`ACC_PROFILES` 환경 변수로 바꿀 수 있다). 도구 스크립트만 저장소에 둔다. 아카커맨드를 쓰는 다른 저장소(HololiveCommand·ImageUtilCommand)는 자기 프로필을 쓰므로, 이 프로필의 Tampermonkey에는 이 저장소의 스크립트만 둔다.
 - 브라우저는 puppeteer.launch가 아니라 실행 파일을 직접 띄우고 디버그 포트로 붙는다(Chrome 9337, Firefox 9338). 프로필 폴더 이름과 포트는 `tools/scripts.mjs`의 `TEST_BROWSER` 한 곳에 있다. 다른 프로젝트의 테스트 브라우저(AfterClip 9333/9334, HololiveCommand·ImageUtilCommand 9335/9336)와 같이 떠 있어도 된다.
 - 테스트 프로필은 **로컬 네트워크 접근 검사를 꺼 둔다**. 설정은 `chrome.mjs`·`firefox.mjs`에 있어 프로필을 새로 만들어도 다시 적용된다.
 - **테스트 스크립트는 반드시 `withBrowser(async (browser) => { … })`로 붙는다.** `connect()`를 직접 호출하지 않는다. 이유는 두 가지다.
@@ -173,7 +173,7 @@ git switch main                   # 다 봤으면 main으로 돌아온다
 
 테스트 브라우저는 한 번에 한 작업 폴더만 쓴다. `tools/browser/lock.mjs`가 브라우저(Chrome·Firefox)마다 락을 둔다.
 
-- `withBrowser`가 붙을 때 락을 잡는다. 다른 작업 폴더가 잡고 있으면 오류를 내고 멈춘다. 그때는 다른 브라우저(Chrome ↔ `--firefox`)를 쓰거나 그 세션이 끝나기를 기다린다. 끝난 것을 확인했을 때만 `AHA_LOCK_STEAL=1`로 가져온다.
+- `withBrowser`가 붙을 때 락을 잡는다. 다른 작업 폴더가 잡고 있으면 오류를 내고 멈춘다. 그때는 다른 브라우저(Chrome ↔ `--firefox`)를 쓰거나 그 세션이 끝나기를 기다린다. 끝난 것을 확인했을 때만 `ACC_LOCK_STEAL=1`로 가져온다.
 - 잡은 작업 폴더의 테스트 서버가 떠 있거나 30분 안에 썼으면 살아 있는 락으로 본다. 둘 다 아니면 버려진 락으로 보고 가져간다.
 - 락은 `pnpm dev:test:stop`(이 작업 폴더의 락 모두)이나 `pnpm browser:stop`(닫은 브라우저)으로 풀린다.
 - 설치 기록은 스크립트마다 남는다(`browser:install`). 락을 잡았을 때 이 작업 폴더의 테스트 서버가 띄우는 스크립트 중 다른 작업 폴더(다른 저장소 포함)가 설치한 것이 있으면 알린다. 그러면 `browser:install`로 다시 설치한다.
