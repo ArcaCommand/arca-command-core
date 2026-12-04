@@ -1,6 +1,6 @@
 {
   "name": "arca-command-core",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "아카라이브 명령어 엔진과 사이트 지식 (아카커맨드)",
   "author": "LeKAKiD",
   "license": "MIT",
