@@ -1,6 +1,6 @@
 {
   "name": "create-arca-command",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "아카커맨드(아카라이브 / 명령어 엔진)에 명령어를 더하는 유저스크립트 프로젝트 만들기",
   "author": "LeKAKiD",
   "license": "MIT",
