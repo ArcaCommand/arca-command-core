@@ -37,7 +37,13 @@ export function isCommandField(el) {
  *   본문에서 그 줄이 비면 에디터가 빈 줄에 두는 `<br>`을 되살려 이어 쓰거나 붙여넣을 수 있게 한다
  * @property {(text: string) => void} insert  지금 커서 자리에 넣는다
  * @property {(pos: number) => void} setCaret 포커스를 돌려주고 커서를 옮긴다
+ * @property {() => boolean} lineStart  before가 줄 처음부터인지 (본문은 텍스트 노드 앞에 그 줄의 다른 내용이 없는지, 댓글창은 늘 true)
+ * @property {(start: number, end: number, kind: string) => void} block
+ *   범위를 지우고 그 줄을 kind 모양(p·h1~h6·blockquote·pre·ul·ol)으로 바꾼다 (실행 취소 가능). 본문만, 댓글창에서는 아무것도 하지 않는다
  */
+
+/** 줄(블록)로 보는 요소 */
+const BLOCK_SELECTOR = 'p, div, li, h1, h2, h3, h4, h5, h6, blockquote, pre';
 
 /** 지금 커서가 있는 명령어 입력 필드의 위치. 선택 영역이 있거나 칸 밖이면 null @returns {Spot | null} */
 export function readCaret() {
@@ -120,7 +126,66 @@ function richSpot(editor, node, offset) {
       editor.focus();
       if (node.isConnected && pos <= node.length) select(pos, pos);
     },
+    lineStart() {
+      const line = lineOf(editor, node);
+      const r = document.createRange();
+      r.setStart(line, 0);
+      r.setEnd(node, 0);
+      const frag = r.cloneContents();
+      return !frag.textContent && !frag.querySelector('img, br, hr, iframe, video');
+    },
+    block(start, end, kind) {
+      // 줄은 지우기 전에 잡는다. 지우면 글자 노드(브라우저가 둔 span 등)가 사라질 수 있다
+      const line = lineOf(editor, node);
+      editor.focus();
+      select(start, end);
+      insertText(editor, '');
+      if (line !== editor && line.isConnected) {
+        // 줄이 비면 브라우저가 줄을 없애거나 커서를 윗줄로 옮긴다. 에디터처럼 `<br>`을 두고 커서를 그 줄에 둔다
+        if (!line.textContent && !line.querySelector('img, br')) line.append(document.createElement('br'));
+        const sel = getSelection();
+        if (!sel?.focusNode || !line.contains(sel.focusNode)) {
+          const r = document.createRange();
+          if (node.isConnected && line.contains(node)) r.setStart(node, Math.min(start, node.length));
+          else r.setStart(line, 0);
+          r.collapse(true);
+          sel?.removeAllRanges();
+          sel?.addRange(r);
+        }
+      }
+      formatBlock(editor, line, kind);
+    },
   };
+}
+
+/** 텍스트 노드가 든 줄(블록). 없으면 에디터 @param {HTMLElement} editor @param {Node} node @returns {HTMLElement} */
+function lineOf(editor, node) {
+  const line = node.parentElement?.closest(BLOCK_SELECTOR);
+  return line && editor.contains(line) && line !== editor ? /** @type {HTMLElement} */ (line) : editor;
+}
+
+/**
+ * 지금 커서가 있는 줄을 kind 모양으로 바꾼다. 실행 취소가 되도록 execCommand를 쓴다
+ * @param {HTMLElement} editor @param {HTMLElement | null} line 커서가 있는 줄 (대체 경로에서 쓴다) @param {string} kind
+ */
+function formatBlock(editor, line, kind) {
+  const ok =
+    kind === 'ul' ? document.execCommand('insertUnorderedList')
+    : kind === 'ol' ? document.execCommand('insertOrderedList')
+    : document.execCommand('formatBlock', false, `<${kind}>`);
+  if (ok || !line || line === editor) return;
+  // execCommand가 막힌 환경을 위한 대체 경로: 줄 요소를 바꿔 끼운다
+  const next = document.createElement(kind === 'ul' || kind === 'ol' ? 'li' : kind);
+  next.append(...line.childNodes);
+  const outer = kind === 'ul' || kind === 'ol' ? document.createElement(kind) : next;
+  if (outer !== next) outer.append(next);
+  line.replaceWith(outer);
+  const r = document.createRange();
+  r.selectNodeContents(next);
+  r.collapse(true);
+  getSelection()?.removeAllRanges();
+  getSelection()?.addRange(r);
+  editor.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'formatBlock' }));
 }
 
 /** @param {HTMLTextAreaElement} ta @returns {Spot} */
@@ -158,6 +223,8 @@ function textareaSpot(ta) {
       ta.focus();
       ta.setSelectionRange(pos, pos);
     },
+    lineStart: () => true,
+    block() {},
   };
 }
 

@@ -4,14 +4,14 @@
 // 묶음은 두 곳에서 돈다.
 //   하네스(tools/browser/harness.mjs): 로컬 빈 페이지. 디버그 빌드 헤더의 @include로 Tampermonkey가 세 스크립트를 실제로 주입한다.
 //          사이트에 가지 않으므로 봇 검사·사이트 쓰기 걱정이 없다.
-//     ui: 화면이 화면 안에 놓이는지(팔레트 가운데·토스트·피커 위치와 위로 뒤집기·그리드 칸·설정 화면과 드롭다운·좁은 창),
+//     ui: 화면이 화면 안에 놓이는지(팔레트 가운데·토스트·피커 위치와 위로 뒤집기·그리드 칸·설정 화면과 드롭다운·좁은 창), 입력 변환(/tmd),
 //         사이트 테마로 열고 따라가는지, 화면 안에서 친 키가 페이지로 새지 않는지(stopKeyLeaks)
 //     basic: 두 스크립트가 샌드박스를 넘어 이어지는지(팔레트·/thost·라이브러리 호출), 새 버전 확인(host.js → GitHub), 기능의 화면과 테마 따라가기
 //     scenarios: 아카커맨드 없음(두 스크립트가 안내 배너 하나를 함께 씀), 아카커맨드가 답했는데 이어지지 못함([다시 연결]), 프로토콜 버전이 다른 스크립트(host.js의 알림)
 //     library: 끄면 안내 배너, 실제 HMR 재등록, 제공 쪽 없음·늦게·버전 불일치·옛 아카커맨드의 라이브러리 안내 배너
 //     harness = ui + basic + scenarios + library
 //   아카라이브(실제 사이트):
-//     smoke(기본): 사이트가 바뀌면 깨지는 것만. 세 스크립트 주입·연결, 사이트 테마, 글쓰기 본문 에디터(목록·후보 이미지·remove·target·insertHtml·업로드)
+//     smoke(기본): 사이트가 바뀌면 깨지는 것만. 세 스크립트 주입·연결, 사이트 테마, 글쓰기 본문 에디터(목록·후보 이미지·remove·target·insertHtml·입력 변환·업로드)
 //   all = harness + smoke (배포하려고 버전을 올리기 전에)
 // 테스트용 개발 서버(`pnpm dev:test`)의 스크립트를 설치(`browser:install`)해 두고 쓴다. 테스트 채널은 아카라이브 메인 페이지에서 처음 보이는 채널이다.
 // 고정 시간을 기다리지 않고 조건(로그·DOM)이 맞을 때까지 기다린다(until). 안내 배너가 "뜨지 않음"을 볼 때만 배너의 대기 시간만큼 기다린다.
@@ -321,6 +321,52 @@ async function closeTab(browser, page) {
   await releasePage(browser, page);
 }
 
+// ── 입력 변환 (/tmd, test-client commands/transform.js) ──
+
+/**
+ * /tmd로 마크다운 입력 모드를 켜고 끈다. 켬·끔 토스트 글자를 돌려준다
+ * @param {any} page @param {() => Promise<void>} focus 명령어를 칠 칸에 커서를 둔다
+ */
+async function toggleTmd(page, focus) {
+  await focus();
+  return toastAfter(page, async () => {
+    await page.keyboard.type('/tmd');
+    await pickerUntil(page, (p) => p.open);
+    await page.keyboard.press('Enter');
+  }, { cond: (t) => t.includes('tmd: 마크다운 입력 모드') });
+}
+
+/**
+ * 본문에서 입력 변환을 본다: 친 `**굵게**`가 굵은 글씨로, 줄 처음의 `# `가 제목 줄로. 모드를 끄면 바꾸지 않는다
+ * @param {any} page @param {string} where 결과 이름 앞에 붙일 곳 @param {() => Promise<void>} focus 본문을 비우고 커서를 둔다 @param {() => Promise<string>} read 본문 HTML
+ */
+async function transformBody(page, where, focus, read) {
+  const on = await toggleTmd(page, focus);
+  check(`${where}: /tmd → 마크다운 입력 모드 켬`, on.includes('켬'), on);
+  await page.keyboard.type('가 **굵게** 이어');
+  const b = (await until(async () => {
+    const h = await read();
+    return h.includes('이어') ? h : null;
+  })) ?? (await read());
+  check(`${where}: **굵게** 뒤 공백 → <strong>`, /<strong data-test="tmd"[^>]*>굵게<\/strong>/.test(b) && !b.includes('**'), b.slice(0, 200));
+  check(`${where}: 이어 친 글자는 굵은 글씨 밖`, !/이어\s*<\/strong>/.test(b), b.slice(0, 200));
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('# 제목');
+  const h1 = (await until(async () => {
+    const h = await read();
+    return /<h1[^>]*>제목/.test(h) ? h : null;
+  })) ?? (await read());
+  check(`${where}: 줄 처음 # → 제목 줄(h1)`, /<h1[^>]*>제목/.test(h1) && !h1.includes('# '), h1.slice(0, 300));
+  const off = await toggleTmd(page, focus);
+  check(`${where}: /tmd → 끔`, off.includes('끔'), off);
+  await page.keyboard.type('**그대로**');
+  const plain = (await until(async () => {
+    const h = await read();
+    return h.includes('그대로**') ? h : null;
+  })) ?? (await read());
+  check(`${where}: 끈 뒤에는 바꾸지 않음`, plain.includes('**그대로**') && !plain.includes('data-test="tmd"'), plain.slice(0, 200));
+}
+
 // ── ui (하네스 글쓰기): 실제 레이아웃·테마·키 격리 ──
 
 /** 하네스의 칸을 비우고 포커스 @param {string} field data-field 값 */
@@ -441,6 +487,16 @@ async function ui(browser) {
     const body = await until(async () => ((await fieldText(page, 'body')).includes('딸기') ? fieldText(page, 'body') : null));
     check('그리드: 고르면 본문에', !!body && !body.includes('/tgrid'), body ?? (await fieldText(page, 'body')));
     await closePicker(page);
+    await focusField(page, 'body');
+
+    // --- 입력 변환 (/tmd): 본문(브라우저의 contenteditable)·댓글창. 사이트 에디터(Froala)에서는 smoke가 본다
+    await transformBody(page, '입력 변환(본문)', () => focusField(page, 'body'), () => fieldText(page, 'body'));
+    await toggleTmd(page, () => focusField(page, 'comment'));
+    await page.keyboard.type('**a** b');
+    const tc = await until(async () => ((await fieldText(page, 'comment')).endsWith('b') ? fieldText(page, 'comment') : null));
+    check('입력 변환(댓글창): **a** → [a] (글자)', tc === '[a] b', JSON.stringify(tc));
+    await toggleTmd(page, () => focusField(page, 'comment'));
+    await focusField(page, 'comment');
     await focusField(page, 'body');
     await page.evaluate(() => document.activeElement?.blur());
 
@@ -860,6 +916,10 @@ async function smoke(browser) {
       await pickerUntil(page, (p) => p.open);
       await page.keyboard.press('Enter');
       check('/tb (두 번째 스크립트) → 본문에', (await bodyUntil(page, (h) => h.includes('data-test="tb"'))).includes('data-test="tb"'));
+
+      // 입력 변환 (/tmd): 사이트 에디터에서 굵은 글씨·제목 줄 바꾸기
+      await transformBody(page, '입력 변환(본문 에디터)', () => clearBody(page), () => bodyHtml(page));
+      await clearBody(page);
 
       // 이미지 업로드 (테스트 브라우저는 아카라이브 쓰기 요청을 막으므로 "올리지 못함"까지 온다)
       await page.keyboard.type(' /tupload');

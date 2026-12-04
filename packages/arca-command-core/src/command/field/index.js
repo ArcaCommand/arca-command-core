@@ -6,6 +6,7 @@ import { listFieldCommands, namesOf, onCommandRefresh, readSuggest } from '../re
 import { readFieldCommand, parseArgs, remainingFlags, flagLine, flagText, usageText } from '../command-line.js';
 import { Picker } from '../ui/picker/picker.js';
 import { drawPicture } from '../ui/picture.js';
+import { setupFieldTransforms } from './transform.js';
 
 /**
  * 입력 필드(본문·댓글창) 명령어의 실행부. 등록한 명령어(registerCommand, places에 body·comment)를
@@ -576,6 +577,8 @@ export function setupFieldCommands(signal) {
     if (view.kind === 'grid') showGrid(view, picker.input.value);
     else if (view.kind !== 'options') refresh(true);
   }, signal);
+  // 입력 변환: 위 input 핸들러가 명령어 목록을 맞춘 뒤에 받도록 뒤에 단다 (목록이 열려 있으면 변환하지 않는다)
+  setupFieldTransforms(signal, () => picker.isOpen);
   signal.addEventListener('abort', () => picker.destroy(), { once: true });
 }
 

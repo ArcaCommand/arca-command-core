@@ -124,6 +124,9 @@ export function fromWire(w) {
 /** 라이브러리 기능의 호스트 서비스 이름 (ready의 services에 있으면 provide·use를 쓸 수 있다) */
 export const LIBRARY_SERVICE = 'provide';
 
+/** 입력 변환의 호스트 서비스 이름 (ready의 services에 있으면 registerTransform을 쓸 수 있다) */
+export const TRANSFORM_SERVICE = 'transform';
+
 /** 서비스 이름 `<스크립트 id>/<서비스>` (글자·숫자·`.`·`_`·`-`) */
 const SERVICE_NAME = /^([\w.-]+)\/([\w.-]+)$/;
 

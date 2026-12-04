@@ -13,6 +13,7 @@ import { startBridge } from './bridge.js';
  * - 입력 필드(body·comment): 바로 실행하는 입력 필드에서 친 `/`부터 엔진이 키를 받아 명령어 목록·후보·그리드를 보이고,
  *   명령어의 suggest·enter·pick을 호출한다 (field/index.js)
  * - 명령어 팔레트(palette): 입력 필드가 아닌 곳에서 `/`를 누르면 뜬다. 고른 뒤 명령어의 run을 호출한다
+ * 입력 변환: 등록해 둔 동안 사용자가 입력 필드에 친 글자마다 변환의 transform을 불러 그 자리 글자를 바꾼다 (transforms.js, field/transform.js)
  * 설정 화면: 엔진을 쓰는 스크립트마다 하나씩, 그 스크립트가 등록한 명령어와 공통 설정을 보인다(bridge.js가 만들어 registerSettings로 등록한다).
  *   값의 저장은 각 스크립트(arca-command-client)가 한다 (settings/index.js)
  *

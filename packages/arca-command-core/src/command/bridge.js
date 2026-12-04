@@ -1,11 +1,12 @@
 /* global __DEBUG_BUILD__ */
 import { error, log } from '../platform/log.js';
 import {
-  PROTOCOL, TO_HOST, TO_CLIENT, LIBRARY_SERVICE, send, listen, errorText, fromWire, serviceScript, parseVersion, versionText, satisfies,
+  PROTOCOL, TO_HOST, TO_CLIENT, LIBRARY_SERVICE, TRANSFORM_SERVICE, send, listen, errorText, fromWire, serviceScript, parseVersion, versionText, satisfies,
   sendAnnounce, listenAnnounce,
 } from 'arca-command-client/protocol';
 import { getConfig } from './config.js';
 import { registerCommand } from './registry.js';
+import { registerTransform } from './transforms.js';
 import { registerSettings, openSettings, refreshSettings, setConnections } from './settings/index.js';
 import { LibraryNotice } from './library-notice.js';
 
@@ -15,6 +16,7 @@ import { LibraryNotice } from './library-notice.js';
  * 설정 화면의 스크립트 하나(SettingsScript)도 여기서 만든다: 그 스크립트의 명령어(등록 순서)와 hello로 받은 공통 설정으로 그리고,
  * 값 바꾸기는 메시지로 클라이언트에 묻는다(저장은 클라이언트가 한다). 꺼진 명령어는 등록한 채로 두고 엔진 목록에서만 뺀다(enabled).
  * 클라이언트가 호출하는 호스트 서비스(토스트·이미지 업로드 등)는 startCommands의 services로 받는다(엔진은 사이트를 모른다).
+ * 입력 변환(registerTransform)도 프록시 정의로 엔진에 등록하고, transform은 메시지로 부른다(transforms.js).
  * 프로토콜은 command-client/protocol.js에 있다.
  *
  * 라이브러리(스크립트끼리 주고받는 서비스)도 여기서 연결한다. 클라이언트끼리 바로 주고받지 않고 늘 이곳을 거친다:
@@ -109,7 +111,7 @@ export function startBridge({ info, services, onMismatch, signal }) {
     ...info,
     dark: getConfig().isDark(),
     hostAttribute: getConfig().hostAttribute,
-    services: [...Object.keys(services), LIBRARY_SERVICE].filter((x) => !hidden.has(x)),
+    services: [...Object.keys(services), LIBRARY_SERVICE, TRANSFORM_SERVICE].filter((x) => !hidden.has(x)),
   });
   const notice = new LibraryNotice(signal);
 
@@ -451,6 +453,16 @@ export function startBridge({ info, services, onMismatch, signal }) {
     return def;
   }
 
+  /**
+   * 메시지로 받은 입력 변환을 엔진 정의로 (쓸 곳·글자 모양을 확인한다)
+   * @param {string} id @param {string} k @param {Record<string, any>} d @returns {import('./transforms.js').TransformDef}
+   */
+  function proxyTransform(id, k, d) {
+    const places = Array.isArray(d.places) ? d.places.filter((p) => p === 'body' || p === 'comment') : [];
+    const triggers = Array.isArray(d.triggers) ? d.triggers.filter((x) => typeof x === 'string' && x.length === 1).slice(0, 64) : [];
+    return { places, triggers, transform: (ctx) => ask(id, 'transform', k, ctx) };
+  }
+
   /** 클라이언트가 호출한 호스트 서비스 @param {Client} c @param {string} id @param {any} msg */
   function serve(c, id, { n, m, a }) {
     const reply = (ok, v) => {
@@ -553,6 +565,19 @@ export function startBridge({ info, services, onMismatch, signal }) {
           syncTab(id, c);
         }
         refreshSettings();
+        return;
+      }
+      case 'transform': {
+        // 입력 변환: 등록해 둔 동안 사용자가 친 글자마다 클라이언트의 transform을 부른다 (transforms.js)
+        if (hidden.has(TRANSFORM_SERVICE) || !msg.def || typeof msg.def !== 'object') return;
+        const c = clientOf(id);
+        const k = String(msg.k);
+        registerTransform(proxyTransform(id, k, msg.def), slot(c, k));
+        return;
+      }
+      case 'untransform': {
+        const c = clients.get(id);
+        if (c) unregister(c, String(msg.k));
         return;
       }
       case 'provide':

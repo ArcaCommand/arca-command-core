@@ -1,0 +1,107 @@
+import { error } from '../../platform/log.js';
+import { readCaret, isCommandField } from './text-field.js';
+import { listTransforms, triggeredBy, readTransformResult, MAX_BEFORE } from '../transforms.js';
+
+/**
+ * 입력 변환의 실행부. 사용자가 입력 필드(본문·댓글창)에 글자를 칠 때마다 등록된 변환(transforms.js)을 차례로 부르고,
+ * 처음으로 결과를 돌려준 변환대로 커서 앞 글자를 바꾼다.
+ *
+ * - 사용자가 친 글자(insertText)에서만 부른다. 붙여넣기·실행 취소·한글 조합 중인 글자(insertCompositionText)는 보지 않는다.
+ *   한글을 치다 `*`·공백을 치면 조합이 끝난 뒤 그 글자가 insertText로 오므로 조합이 끝난 글자를 본다.
+ * - 명령어 목록·후보가 열려 있는 동안(busy)은 부르지 않는다(`/명령어` 글자를 바꾸지 않게).
+ * - 결과가 늦게 와도(다른 스크립트의 변환) 그 사이 커서·글자가 바뀌었으면 바꾸지 않는다.
+ * - 여기서 바꿔 쓰며 생긴 input은 보지 않는다.
+ *
+ * @param {AbortSignal} signal
+ * @param {() => boolean} busy 명령어 목록·후보가 열려 있는지
+ */
+export function setupFieldTransforms(signal, busy) {
+  /** 마지막으로 시작한 변환의 순번. 그 뒤로 새로 친 글자가 있으면 앞의 것은 버린다 */
+  let seq = 0;
+  /** 바꿔 쓰는 중인지 (그때 생긴 input은 보지 않는다) */
+  let applying = false;
+
+  /** @param {Event} e */
+  function onInput(e) {
+    const ie = /** @type {InputEvent} */ (e);
+    if (applying || ie.inputType !== 'insertText' || ie.isComposing || !ie.data || !isCommandField(e.target)) return;
+    const id = ++seq;
+    if (busy()) return;
+    const spot = readCaret();
+    if (!spot) return;
+    const transforms = listTransforms(spot.rich).filter((t) => triggeredBy(t, /** @type {string} */ (ie.data)));
+    if (!transforms.length) return;
+    const ctx = contextOf(spot, /** @type {string} */ (ie.data));
+    run(id, spot, ctx, transforms).catch((x) => error('입력 변환 오류', x));
+  }
+
+  /**
+   * 변환을 차례로 불러 처음 결과를 돌려준 것대로 바꾼다
+   * @param {number} id @param {import('./text-field.js').Spot} spot @param {import('../transforms.js').TransformContext} ctx
+   * @param {import('../transforms.js').TransformDef[]} transforms
+   */
+  async function run(id, spot, ctx, transforms) {
+    for (const t of transforms) {
+      let raw;
+      try {
+        raw = await t.transform(ctx);
+      } catch (x) {
+        error('입력 변환 오류', x);
+        continue;
+      }
+      if (id !== seq || signal.aborted) return;
+      const r = readTransformResult(raw, ctx.before.length);
+      if (!r) continue;
+      // 그 사이 커서를 옮겼거나 글자를 고쳤으면 바꾸지 않는다
+      const now = readCaret();
+      if (!now || !now.same(spot) || now.caret !== spot.caret || plainSpaces(spot.text(spot.caret - ctx.before.length, spot.caret) ?? '') !== ctx.before) return;
+      apply(spot, r);
+      return;
+    }
+  }
+
+  /**
+   * @param {import('./text-field.js').Spot} spot
+   * @param {NonNullable<ReturnType<typeof readTransformResult>>} r
+   */
+  function apply(spot, r) {
+    const start = spot.caret - r.length;
+    applying = true;
+    try {
+      if ('block' in r) {
+        if (spot.rich) spot.block(start, spot.caret, r.block);
+      } else if (typeof r.write === 'string') {
+        spot.replace(start, spot.caret, r.write);
+      } else {
+        spot.replaceRich(start, spot.caret, r.write);
+      }
+    } finally {
+      applying = false;
+    }
+  }
+
+  document.addEventListener('input', onInput, { capture: true, signal });
+}
+
+/** 본문(contenteditable)은 친 공백을 nbsp로 두기도 한다. 변환이 공백으로 보게 바꾼다 (한 글자씩이라 길이는 같다) @param {string} s */
+const plainSpaces = (s) => s.replace(/ /g, ' ');
+
+/**
+ * transform에 넘길 문맥. 댓글창은 같은 줄만, 본문은 텍스트 노드 안만 (어느 쪽이든 뒤의 MAX_BEFORE자까지). nbsp는 공백으로
+ * @param {import('./text-field.js').Spot} spot @param {string} data
+ * @returns {import('../transforms.js').TransformContext}
+ */
+function contextOf(spot, data) {
+  let before = spot.before;
+  let lineStart = true;
+  if (spot.rich) {
+    lineStart = spot.lineStart();
+  } else {
+    before = before.slice(before.lastIndexOf('\n') + 1);
+  }
+  if (before.length > MAX_BEFORE) {
+    before = before.slice(-MAX_BEFORE);
+    lineStart = false;
+  }
+  return { before: plainSpaces(before), lineStart, rich: spot.rich, data: plainSpaces(data) };
+}

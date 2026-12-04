@@ -1,4 +1,4 @@
-import { PROTOCOL, TO_HOST, TO_CLIENT, PAGE, LIBRARY_SERVICE, send, listen, errorText, toWire, serviceScript, parseVersion, versionText, sendAnnounce, listenAnnounce } from './protocol.js';
+import { PROTOCOL, TO_HOST, TO_CLIENT, PAGE, LIBRARY_SERVICE, TRANSFORM_SERVICE, send, listen, errorText, toWire, serviceScript, parseVersion, versionText, sendAnnounce, listenAnnounce } from './protocol.js';
 import { version as CLIENT_VERSION } from '../package.json';
 import { createSettingStore, commonKey } from './store.js';
 
@@ -20,6 +20,9 @@ import { createSettingStore, commonKey } from './store.js';
  *
  * 라이브러리: 스크립트끼리 실행 중에 호출할 수 있는 서비스를 주고받는다(provide·use). 메시지는 늘 아카커맨드를 거친다.
  * 아카커맨드가 이름의 주인(먼저 등록한 스크립트)·지연 로드·사라짐·버전을 맡고, 필요한 라이브러리가 없으면 안내한다.
+ *
+ * 입력 변환: 입력 필드에 친 글자를 그 자리에서 바꾸는 기능(마크다운 입력 모드 등)은 키를 직접 받지 않고 registerTransform으로 등록한다.
+ * 등록해 둔 동안 아카커맨드가 사용자가 친 글자마다 transform을 부르고, 돌려준 결과대로 글자를 바꾼다.
  */
 
 export { PAGE };
@@ -105,6 +108,24 @@ export { PAGE };
  * @property {() => boolean} intact  명령어 글자가 아직 그 자리에 그대로 있는지
  * @property {() => boolean} remove  명령어 글자를 지운다 (그대로일 때만, 실행 취소 가능)
  * @property {() => void} caretToEnd 포커스를 돌려주고 커서를 명령어 뒤로 (글자가 바뀌었으면 포커스만)
+ *
+ * @typedef {object} TransformDef  입력 변환 (registerTransform). 등록해 둔 동안 사용자가 친 글자마다 아카커맨드가 transform을 부른다
+ * @property {('body' | 'comment')[]} places  쓸 곳
+ * @property {string[]} [triggers]  이 글자(한 글자씩)를 쳤을 때만 부른다. 없으면 친 글자마다 (메시지가 오가므로 되도록 적는다)
+ * @property {(ctx: TransformContext) => TransformResult | Promise<TransformResult>} transform
+ *
+ * @typedef {object} TransformContext
+ * @property {string} before     커서 앞 같은 줄의 글자 (본문은 커서가 있는 텍스트 노드 안만, 길면 뒤의 500자만). 방금 친 글자가 끝에 있다.
+ *   본문의 nbsp는 공백으로 바꿔 넘긴다
+ * @property {boolean} lineStart before가 줄 처음부터인지 (`# ` 같은 줄 처음 문법을 볼 때)
+ * @property {boolean} rich      HTML을 넣을 수 있는 칸인지
+ * @property {string} data       방금 친 글자
+ *
+ * 입력 변환 결과. 없으면 바꾸지 않는다
+ * - { length, write }: before 끝의 length자를 바꿔 쓴다 (문자열은 글자, { html, text }는 본문에 html·댓글창에 text)
+ * - { length, block }: before 끝의 length자를 지우고 그 줄을 block 모양으로 바꾼다 (본문만)
+ * @typedef {null | undefined | { length: number, write: string | { html: string, text: string } }
+ *   | { length: number, block: 'p' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'blockquote' | 'pre' | 'ul' | 'ol' }} TransformResult
  *
  * @typedef {object} HostInfo
  * @property {{ type: string, channel: string | null, articleId: string | null }} page
@@ -212,7 +233,7 @@ export function createClient(info, { gate = Promise.resolve(true), storage, comm
    * 등록한 것 (키 → 정의). 새 호스트를 만나면 모두 다시 보낸다
    * @typedef {{ kind: 'use', name: string, version?: string | number, state: { status: ServiceStatus, version?: string, provider?: { id: string, name: string, version: string } }, listeners: Set<() => void> }} UseReg
    * @typedef {{ kind: 'command', def: CommandDef, listeners: Set<(enabled: boolean) => void> }} CommandReg
-   * @type {Map<string, CommandReg | { kind: 'provide', def: ServiceDef } | UseReg>}
+   * @type {Map<string, CommandReg | { kind: 'provide', def: ServiceDef } | { kind: 'transform', def: TransformDef } | UseReg>}
    */
   const regs = new Map();
   let nextKey = 0;
@@ -277,7 +298,11 @@ export function createClient(info, { gate = Promise.resolve(true), storage, comm
     const r = regs.get(k);
     if (!r || !hostId) return;
     if (r.kind === 'command') post({ t: 'command', k, def: commandData(r.def), state: commandState(r.def) });
-    else if (!supports(LIBRARY_SERVICE)) {
+    else if (r.kind === 'transform') {
+      // 옛 아카커맨드: 입력 변환을 모른다
+      if (supports(TRANSFORM_SERVICE)) post({ t: 'transform', k, def: { places: r.def.places, triggers: r.def.triggers } });
+      else warnMissing(TRANSFORM_SERVICE);
+    } else if (!supports(LIBRARY_SERVICE)) {
       // 옛 아카커맨드: 라이브러리를 모른다
       if (r.kind === 'use') setUseState(r, { status: 'unsupported' });
       else warnMissing(LIBRARY_SERVICE);
@@ -411,7 +436,9 @@ export function createClient(info, { gate = Promise.resolve(true), storage, comm
     try {
       const r = regs.get(k);
       if (typeof m === 'string' && (m.startsWith('common.') || m === 'script.reset')) result = scriptCall(m, a);
-      else result = r?.kind === 'provide' && m === 'provide' ? serve(r.def, n, a) : callback(r, m, a);
+      else if (r?.kind === 'provide' && m === 'provide') result = serve(r.def, n, a);
+      else if (r?.kind === 'transform' && m === 'transform') result = r.def.transform(transformContext(a));
+      else result = callback(r, m, a);
     } catch (e) {
       reply(false, e);
       return;
@@ -433,7 +460,7 @@ export function createClient(info, { gate = Promise.resolve(true), storage, comm
 
   /** @returns {any} */
   function callback(r, m, a) {
-    if (!r || r.kind === 'use' || r.kind === 'provide') throw new Error('없는 등록');
+    if (!r || r.kind !== 'command') throw new Error('없는 등록');
     const d = r.def;
     // 세부 설정 값은 부를 때마다 읽어 넘긴다
     const options = () => store.values(d.name, d.options);
@@ -698,6 +725,18 @@ export function createClient(info, { gate = Promise.resolve(true), storage, comm
       };
     },
 
+    /**
+     * 입력 변환을 등록한다 (마크다운 입력 모드처럼 친 글자를 그 자리에서 바꾸는 기능). 모드를 켤 때 등록하고 끌 때 signal을 abort한다.
+     * 키·한글 조합·명령어 목록과의 겹침·글자 바꾸기는 아카커맨드가 맡는다. 옛 아카커맨드(입력 변환을 모름)면 처음 한 번 알리고 등록하지 않는다
+     * @param {TransformDef} def @param {AbortSignal} signal abort되면 뺀다
+     */
+    registerTransform(def, signal) {
+      if (typeof def?.transform !== 'function') throw new Error('입력 변환에 transform이 없습니다');
+      if (!Array.isArray(def.places) || !def.places.length) throw new Error('입력 변환에 places가 없습니다');
+      if (def.triggers?.some((x) => typeof x !== 'string' || x.length !== 1)) throw new Error('triggers는 한 글자씩입니다');
+      register({ kind: 'transform', def }, signal, 'untransform');
+    },
+
     /** 설정 화면을 이 스크립트로 연다 (명령어·공통 설정이 없으면 라이브러리 보기, 그것도 없으면 보던 곳) */
     openSettings() {
       if (hostId) post({ t: 'openSettings', id: info.id });
@@ -884,6 +923,14 @@ const actionData = ({ key, label, description, busyText }) => ({ key, label, des
 
 /** 공통 설정 섹션에서 함수를 뺀다 @param {CommonSection} s */
 const sectionData = (s) => ({ id: s.id, title: s.title, description: s.description, options: s.options, actions: s.actions?.map(actionData) });
+
+/**
+ * 호스트가 준 입력 변환 문맥의 모양을 맞춘다 (페이지 스크립트도 같은 이벤트를 보낼 수 있다)
+ * @param {any} a @returns {TransformContext}
+ */
+function transformContext(a) {
+  return { before: String(a?.before ?? ''), lineStart: !!a?.lineStart, rich: !!a?.rich, data: String(a?.data ?? '') };
+}
 
 /**
  * 호스트가 준 입력 필드 문맥에 명령어 글자의 자리를 찾는 함수와 세부 설정 값을 붙인다

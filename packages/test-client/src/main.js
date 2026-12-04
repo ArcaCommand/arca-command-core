@@ -10,6 +10,7 @@ import gridCommand from './commands/grid.js';
 import asyncCommand from './commands/async.js';
 import resultCommand from './commands/result.js';
 import targetCommand from './commands/target.js';
+import transformCommand from './commands/transform.js';
 import panelCommand from './commands/panel.js';
 import uploadCommand from './commands/upload.js';
 import hostCommand from './commands/host.js';
@@ -26,7 +27,7 @@ import testLibrary from './library/test-library.js';
 const COMMANDS =
   VARIANT === 'b'
     ? [secondCommand, libraryCommand]
-    : [listCommand, gridCommand, asyncCommand, resultCommand, targetCommand, panelCommand, uploadCommand, hostCommand];
+    : [listCommand, gridCommand, asyncCommand, resultCommand, targetCommand, transformCommand, panelCommand, uploadCommand, hostCommand];
 
 /** 이번 실행 전체의 정리 신호. abort하면(HMR) 등록한 명령어·라이브러리를 모두 거둔다 */
 const controller = new AbortController();
