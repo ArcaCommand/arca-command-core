@@ -37,7 +37,7 @@ describe('입력 변환', () => {
     await f.type('*');
     await tick();
     expect(f.value).toBe('가 [굵게]');
-    expect(transform).toHaveBeenLastCalledWith({ before: '가 **굵게**', lineStart: true, rich: false, data: '*' });
+    expect(transform).toHaveBeenLastCalledWith({ before: '가 **굵게**', lineStart: true, lineEnd: true, rich: false, data: '*' });
   });
 
   it('triggers에 없는 글자는 부르지 않는다', async () => {
@@ -109,6 +109,15 @@ describe('입력 변환', () => {
     expect(f.value).toBe('# ');
   });
 
+  it('line 결과는 커서가 있는 줄 전체를 바꾼다 (댓글창은 text)', async () => {
+    const ac = signal();
+    registerTransform({ places: ['comment'], triggers: [' '], transform: ({ before, lineStart, lineEnd }) => (lineStart && lineEnd && before === '::: ' ? { line: { html: '<details></details>', text: '[접기]' } } : null) }, ac.signal);
+    f.setValue('첫 줄\n');
+    await f.type('::: ');
+    await tick();
+    expect(f.value).toBe('첫 줄\n[접기]');
+  });
+
   it('본문만 쓰는 변환은 댓글창에서 부르지 않는다', async () => {
     const { transform } = bold({ places: ['body'] });
     await f.type('**a**');
@@ -121,6 +130,7 @@ describe('변환 결과 모양 확인', () => {
     expect(readTransformResult({ length: 2, write: 'x' }, 5)).toEqual({ length: 2, write: 'x' });
     expect(readTransformResult({ length: 2, write: { html: '<b>x</b>', text: 'x' } }, 5)).toEqual({ length: 2, write: { html: '<b>x</b>', text: 'x' } });
     expect(readTransformResult({ length: 2, block: 'h2' }, 5)).toEqual({ length: 2, block: 'h2' });
+    expect(readTransformResult({ line: { html: '<details></details>', text: '' } }, 0)).toEqual({ line: { html: '<details></details>', text: '' } });
   });
 
   it('틀린 모양은 버린다', () => {
@@ -131,5 +141,7 @@ describe('변환 결과 모양 확인', () => {
     expect(readTransformResult({ length: 1, write: { html: 'x' } }, 5)).toBeNull();
     expect(readTransformResult({ length: 1, block: 'script' }, 5)).toBeNull();
     expect(readTransformResult({ length: 1 }, 5)).toBeNull();
+    expect(readTransformResult({ line: { html: '<b></b>' } }, 5)).toBeNull();
+    expect(readTransformResult({ line: '<b></b>' }, 5)).toBeNull();
   });
 });

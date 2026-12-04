@@ -55,6 +55,8 @@ export function setupFieldTransforms(signal, busy) {
       // 그 사이 커서를 옮겼거나 글자를 고쳤으면 바꾸지 않는다
       const now = readCaret();
       if (!now || !now.same(spot) || now.caret !== spot.caret || plainSpaces(spot.text(spot.caret - ctx.before.length, spot.caret) ?? '') !== ctx.before) return;
+      // 줄 전체를 바꾸는 것은 줄에 친 문법만 있을 때만
+      if ('line' in r && !(spot.lineStart() && spot.lineEnd())) continue;
       apply(spot, r);
       return;
     }
@@ -65,9 +67,13 @@ export function setupFieldTransforms(signal, busy) {
    * @param {NonNullable<ReturnType<typeof readTransformResult>>} r
    */
   function apply(spot, r) {
-    const start = spot.caret - r.length;
     applying = true;
     try {
+      if ('line' in r) {
+        spot.line(r.line);
+        return;
+      }
+      const start = spot.caret - r.length;
       if ('block' in r) {
         if (spot.rich) spot.block(start, spot.caret, r.block);
       } else {
@@ -102,5 +108,5 @@ function contextOf(spot, data) {
     before = before.slice(-MAX_BEFORE);
     lineStart = false;
   }
-  return { before: plainSpaces(before), lineStart, rich: spot.rich, data: plainSpaces(data) };
+  return { before: plainSpaces(before), lineStart, lineEnd: spot.lineEnd(), rich: spot.rich, data: plainSpaces(data) };
 }

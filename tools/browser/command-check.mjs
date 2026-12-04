@@ -360,6 +360,30 @@ async function transformBody(page, where, focus, read, { editor = false } = {}) 
     return /<h1[^>]*>제목/.test(h) ? h : null;
   })) ?? (await read());
   check(`${where}: 줄 처음 # → 제목 줄(h1)`, /<h1[^>]*>제목/.test(h1) && !h1.includes('# '), h1.slice(0, 300));
+  // 줄에 `::: `만 치면 접기로: 커서는 제목에, 제목에서 Enter는 내용 첫 줄로, 마지막이면 뒤에 빈 줄
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('::: 접기 제목');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('접은 내용');
+  const d = (await until(async () => {
+    const h = await read();
+    return h.includes('접은 내용') ? h : null;
+  })) ?? (await read());
+  check(`${where}: ::: → 접기, 커서는 제목에`, /<details[^>]*data-test="tmd"[^>]*><summary>접기 제목<\/summary>/.test(d), d.slice(-300));
+  // (사이트 에디터가 없는 Firefox 하네스는 친 글자 뒤에 <br>을 하나 더 둔다)
+  check(`${where}: 접기 제목에서 Enter → 내용 첫 줄로`, /<\/summary><p>접은 내용(<br>)*<\/p><\/details>/.test(d), d.slice(-300));
+  check(`${where}: 마지막 접기 뒤에 빈 줄`, /<\/details><p>(<br>)?<\/p>$/.test(d), d.slice(-200));
+  if (editor) check(`${where}: 접기에 인라인 스타일 없음`, !/<(details|summary)[^>]*style=/.test(d), d.slice(-300));
+  // 줄에 다른 글자가 있으면(커서 뒤) 바꾸지 않는다
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.type('뒤');
+  await page.keyboard.press('Home');
+  await page.keyboard.type('::: ');
+  const mid = (await until(async () => {
+    const h = await read();
+    return /:::\s?(&nbsp;)?\s?뒤/.test(h) ? h : null;
+  })) ?? (await read());
+  check(`${where}: 커서 뒤에 글자가 있으면 접기로 바꾸지 않음`, /:::(\s|&nbsp;)뒤/.test(mid) && (mid.match(/<details/g) ?? []).length === 1, mid.slice(-200));
   if (editor) {
     // 에디터는 Ctrl+Z를 자기 실행 취소 단계로 처리한다. 바꾼 뒤 되돌리면 친 문법이 돌아온다
     await focus();

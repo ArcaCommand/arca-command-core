@@ -49,7 +49,10 @@ export function replaceSelectionHtml(field, html, { removeFirst = false } = {}) 
     editor.selection.remove();
     editor.undo?.saveStep?.();
   }
-  editor.html.insert(String(html));
+  // 커서 표시(line 결과의 `<span data-caret></span>`)는 에디터가 빈 span·빈 요소와 함께 지우므로 에디터의 커서 표시로 바꿔 넣는다
+  const caret = String(html).includes(CARET_MARK);
+  editor.html.insert(caret ? String(html).replace(CARET_MARK, FR_MARKERS) : String(html));
+  if (caret) editor.selection?.restore?.();
   dropTrailingBr();
   keepTrailingNbsp();
   editor.undo?.saveStep?.();
@@ -85,6 +88,13 @@ function keepTrailingNbsp() {
   document.addEventListener('keyup', fix, { signal: ac.signal });
   setTimeout(() => ac.abort(), 1000);
 }
+
+/** 엔진이 line 결과의 html에 두는 커서 표시 (command/transforms.js의 CARET_MARK) */
+const CARET_MARK = '<span data-caret></span>';
+/** 에디터(Froala)의 커서 표시 (시작·끝). 넣은 뒤 selection.restore()가 이 자리에 커서를 둔다 */
+const FR_MARKERS =
+  '<span class="fr-marker" data-id="0" data-type="false" style="display: none; line-height: 0;">200b</span>' +
+  '<span class="fr-marker" data-id="0" data-type="true" style="display: none; line-height: 0;">200b</span>';
 
 /**
  * 줄 전체를 바꾸면 에디터가 줄 끝에 `<br>`을 덧붙이고, 키를 뗄 때(keyup) 그 앞의 `&nbsp;`를 보통 공백으로 바꾼다.

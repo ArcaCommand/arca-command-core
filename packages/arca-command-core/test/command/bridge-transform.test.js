@@ -20,9 +20,9 @@ describe('입력 변환 프록시', () => {
     const [proxy] = listTransforms(true);
     expect(proxy.places).toEqual(['body', 'comment']);
     expect(proxy.triggers).toEqual(['>']);
-    const r = await proxy.transform({ before: 'a->', lineStart: true, rich: true, data: '>' });
+    const r = await proxy.transform({ before: 'a->', lineStart: true, lineEnd: false, rich: true, data: '>' });
     expect(r).toEqual({ length: 2, write: '→' });
-    expect(transform).toHaveBeenCalledWith({ before: 'a->', lineStart: true, rich: true, data: '>' });
+    expect(transform).toHaveBeenCalledWith({ before: 'a->', lineStart: true, lineEnd: false, rich: true, data: '>' });
     // 정리하면 엔진에서 빠진다
     ac.abort();
     await tick();

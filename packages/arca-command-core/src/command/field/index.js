@@ -1,6 +1,6 @@
 import { log, error } from '../../platform/log.js';
 import { createKeyRouter } from '../../platform/ime-keys.js';
-import { readCaret, isCommandField } from './text-field.js';
+import { readCaret, isCommandField, leaveSummary, inSummary } from './text-field.js';
 import { isTypedSlash, keepTypedSlash, forgetTypedSlash } from './typed-slash.js';
 import { listFieldCommands, namesOf, onCommandRefresh, readSuggest } from '../registry.js';
 import { readFieldCommand, parseArgs, remainingFlags, flagLine, flagText, usageText } from '../command-line.js';
@@ -483,10 +483,14 @@ export function setupFieldCommands(signal) {
   /** 처리했으면 true @param {string} key @param {boolean} shift */
   function handleKey(key, shift) {
     if (!picker.isOpen || !view) {
+      // 접기 제목에서 ↓는 내용 첫 줄로 (Firefox는 제목에 머문다)
+      if (key === 'ArrowDown' && !shift && !ctrlHeld) return leaveSummary();
       // 목록이 닫혀 있어도(옵션 없는 `/d` 등) 이름 뒤 Enter는 그 명령어의 enter다
       if (key !== 'Enter' || shift || ctrlHeld) return false;
       const now = read();
-      return !!now && now.kind !== 'live' && runEnter(now);
+      if (now && now.kind !== 'live' && runEnter(now)) return true;
+      // 접기 제목에서 Enter는 내용 첫 줄로 (브라우저는 접기·제목을 하나 더 만들거나 제목 안에서 줄을 바꾼다)
+      return leaveSummary();
     }
     const v = view;
     switch (key) {
@@ -523,9 +527,9 @@ export function setupFieldCommands(signal) {
         if (choosing()) return picker.results.length > 0;
         return canFill() || (!!view.def?.enter && view.kind !== 'live');
       }
-      return composingName();
+      return composingName() || (!picker.isOpen && inSummary());
     }
-    if (!picker.isOpen || !view) return false;
+    if (!picker.isOpen || !view) return key === 'ArrowDown' && inSummary();
     if (view.kind === 'args') return key === 'Escape';
     return ['Tab', 'Escape', 'ArrowUp', 'ArrowDown'].includes(key);
   }

@@ -40,12 +40,16 @@ export function isCommandField(el) {
  * @property {(text: string) => void} insert  지금 커서 자리에 넣는다
  * @property {(pos: number) => void} setCaret 포커스를 돌려주고 커서를 옮긴다
  * @property {() => boolean} lineStart  before가 줄 처음부터인지 (본문은 텍스트 노드 앞에 그 줄의 다른 내용이 없는지, 댓글창은 늘 true)
+ * @property {() => boolean} lineEnd    커서 뒤에 그 줄의 내용이 없는지
+ * @property {(content: { html: string, text: string }) => void} line
+ *   커서가 있는 줄 전체를 바꾼다 (실행 취소 가능). 본문은 html(블록 요소도 된다)로, 댓글창은 text로.
+ *   본문은 html 안의 `<span data-caret></span>` 자리에 커서를 두고, 바꾼 블록이 칸의 마지막이면 뒤에 빈 줄을 둔다
  * @property {(start: number, end: number, kind: string) => void} block
  *   범위를 지우고 그 줄을 kind 모양(p·h1~h6·blockquote·pre·ul·ol)으로 바꾼다 (실행 취소 가능). 본문만, 댓글창에서는 아무것도 하지 않는다
  */
 
 /** 줄(블록)로 보는 요소 */
-const BLOCK_SELECTOR = 'p, div, li, h1, h2, h3, h4, h5, h6, blockquote, pre';
+const BLOCK_SELECTOR = 'p, div, li, h1, h2, h3, h4, h5, h6, blockquote, pre, summary';
 
 /** 지금 커서가 있는 명령어 입력 필드의 위치. 선택 영역이 있거나 칸 밖이면 null @returns {Spot | null} */
 export function readCaret() {
@@ -142,6 +146,36 @@ function richSpot(editor, node, offset) {
       const frag = r.cloneContents();
       return !frag.textContent && !frag.querySelector('img, br, hr, iframe, video');
     },
+    lineEnd() {
+      const line = lineOf(editor, node);
+      const r = document.createRange();
+      r.setStart(node, offset);
+      r.setEnd(line, line.childNodes.length);
+      const frag = r.cloneContents();
+      return !frag.textContent && !frag.querySelector('img, hr, iframe, video');
+    },
+    line({ html }) {
+      const line = lineOf(editor, node);
+      editor.focus();
+      const r = document.createRange();
+      if (line === editor) r.selectNode(node);
+      else r.selectNodeContents(line);
+      getSelection()?.removeAllRanges();
+      getSelection()?.addRange(r);
+      insertHtml(editor, html);
+      const sel = getSelection();
+      const saved = sel?.focusNode ? { node: sel.focusNode, offset: sel.focusOffset } : null;
+      unwrapLine(editor);
+      if (!placeCaretMark(editor) && saved?.node.isConnected) {
+        // 줄을 벗기며 옮긴 노드 안의 커서는 브라우저가 놓치므로 되돌린다
+        const r = document.createRange();
+        r.setStart(saved.node, saved.offset);
+        r.collapse(true);
+        sel?.removeAllRanges();
+        sel?.addRange(r);
+      }
+      keepLineAfter(editor);
+    },
     block(start, end, kind) {
       // 줄은 지우기 전에 잡는다. 지우면 글자 노드(브라우저가 둔 span 등)가 사라질 수 있다
       const line = lineOf(editor, node);
@@ -164,6 +198,107 @@ function richSpot(editor, node, offset) {
       formatBlock(editor, line, kind);
     },
   };
+}
+
+/** 줄(p·div) 안에 들어가면 안 되는 블록 */
+const BLOCK_CONTENT = 'details, table, blockquote, ul, ol, pre, h1, h2, h3, h4, h5, h6, hr, div';
+
+/** 커서(또는 커서 표시)가 든 칸의 맨 위 요소 @param {HTMLElement} editor @returns {Element | null} */
+function topOfCaret(editor) {
+  /** @type {Node | null} */
+  let top = editor.querySelector('[data-caret]') ?? getSelection()?.focusNode ?? null;
+  while (top && top.parentNode !== editor) top = top.parentNode;
+  return top?.nodeType === Node.ELEMENT_NODE ? /** @type {Element} */ (top) : null;
+}
+
+/**
+ * line으로 넣은 블록(예: <details>)이 줄 요소(p·div) 안에 들어갔으면(브라우저가 div 줄을 쪼개지 않고 그 안에 넣는다) 줄을 벗긴다
+ * @param {HTMLElement} editor
+ */
+function unwrapLine(editor) {
+  const top = topOfCaret(editor);
+  if (!top?.matches('p, div')) return;
+  const kids = [...top.childNodes].filter((n) => !(n.nodeName === 'BR' || (n.nodeType === Node.TEXT_NODE && !n.textContent?.trim())));
+  if (kids.length !== 1 || kids[0].nodeType !== Node.ELEMENT_NODE || !(/** @type {Element} */ (kids[0])).matches(BLOCK_CONTENT)) return;
+  top.replaceWith(kids[0]);
+}
+
+/**
+ * line으로 넣은 html의 커서 표시(`[data-caret]`) 자리에 커서를 두고 표시를 지운다. 표시가 든 요소가 비면 커서를 둘 수 있게 `<br>`을 둔다.
+ * 표시가 없으면(사이트 에디터가 넣어 커서를 둔 뒤) false
+ * @param {HTMLElement} editor
+ */
+function placeCaretMark(editor) {
+  const mark = editor.querySelector('[data-caret]');
+  if (!mark) return false;
+  const parent = /** @type {Node} */ (mark.parentNode);
+  const r = document.createRange();
+  r.setStartBefore(mark);
+  mark.remove();
+  if (!parent.firstChild) {
+    parent.appendChild(document.createElement('br'));
+    r.setStart(parent, 0);
+  }
+  r.collapse(true);
+  getSelection()?.removeAllRanges();
+  getSelection()?.addRange(r);
+  return true;
+}
+
+/**
+ * 커서가 든 칸의 맨 위 블록이 줄(p 등)이 아니고(예: <details>) 뒤에 커서를 둘 줄이 없으면 빈 줄을 둔다. 그 블록 밖으로 나가 이어 쓸 수 있게.
+ * 뒤에 빈 줄 요소만 있고 `<br>`이 없으면(커서가 들어가지 못한다) `<br>`을 넣는다
+ * @param {HTMLElement} editor
+ */
+function keepLineAfter(editor) {
+  const top = topOfCaret(editor);
+  if (!top || top.matches('p, div, h1, h2, h3, h4, h5, h6, pre')) return;
+  const next = top.nextSibling;
+  if (next?.nodeType === Node.ELEMENT_NODE && /** @type {Element} */ (next).matches('p, div')) {
+    if (!next.textContent && !(/** @type {Element} */ (next)).querySelector('br, img')) next.appendChild(document.createElement('br'));
+    return;
+  }
+  if (next) return;
+  const p = document.createElement('p');
+  p.appendChild(document.createElement('br'));
+  editor.appendChild(p);
+}
+
+/**
+ * 접기(<details>)의 제목(<summary>) 안에서 Enter·↓를 쳤으면 커서를 내용 첫 줄로 옮긴다. 처리했으면 true.
+ * 브라우저는 제목에서 Enter를 치면 접기·제목을 하나 더 만들거나(Chrome) 제목 안에서 줄을 바꾸고(Firefox), Firefox는 ↓도 제목에 머문다.
+ * 내용이 없으면 빈 줄을 만들고, 접혀 있으면 편다
+ */
+export function leaveSummary() {
+  const rich = richSelector();
+  const sel = getSelection();
+  if (!rich || !sel?.rangeCount || !sel.isCollapsed || !sel.focusNode) return false;
+  const at = sel.focusNode.nodeType === Node.ELEMENT_NODE ? /** @type {Element} */ (sel.focusNode) : sel.focusNode.parentElement;
+  const summary = at?.closest('summary');
+  const details = summary?.parentElement;
+  if (!summary || details?.tagName !== 'DETAILS' || !details.closest(rich)) return false;
+  let body = summary.nextElementSibling;
+  if (!body) {
+    body = document.createElement('p');
+    body.appendChild(document.createElement('br'));
+    details.appendChild(body);
+  }
+  /** @type {HTMLDetailsElement} */ (details).open = true;
+  const r = document.createRange();
+  r.setStart(body, 0);
+  r.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(r);
+  return true;
+}
+
+/** 커서가 접기 제목 안에 있는지 (leaveSummary가 처리할지) */
+export function inSummary() {
+  const sel = getSelection();
+  const n = sel?.isCollapsed ? sel.focusNode : null;
+  const at = n?.nodeType === Node.ELEMENT_NODE ? /** @type {Element} */ (n) : n?.parentElement;
+  const rich = richSelector();
+  return !!rich && !!at?.closest('summary')?.closest(rich);
 }
 
 /** 텍스트 노드가 든 줄(블록). 없으면 에디터 @param {HTMLElement} editor @param {Node} node @returns {HTMLElement} */
@@ -233,6 +368,19 @@ function textareaSpot(ta) {
       ta.setSelectionRange(pos, pos);
     },
     lineStart: () => true,
+    lineEnd: () => {
+      const v = ta.value;
+      const i = v.indexOf('\n', caret);
+      return (i < 0 ? v.slice(caret) : v.slice(caret, i)) === '';
+    },
+    line({ text }) {
+      const v = ta.value;
+      const start = v.lastIndexOf('\n', caret - 1) + 1;
+      const i = v.indexOf('\n', caret);
+      ta.focus();
+      ta.setSelectionRange(start, i < 0 ? v.length : i);
+      insertText(ta, text);
+    },
     block() {},
   };
 }
