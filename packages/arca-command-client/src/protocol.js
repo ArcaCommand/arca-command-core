@@ -130,6 +130,12 @@ export const TRANSFORM_SERVICE = 'transform';
 /** 입력 변환의 exit 결과·문맥의 block을 아는지 (ready의 services에 있으면 쓸 수 있다. 없으면 엔진이 exit 결과를 버린다) */
 export const TRANSFORM_EXIT_SERVICE = 'transformExit';
 
+/**
+ * 입력 변환의 지우기(deletes 표시·문맥의 inputType·inline)와 unwrap 결과를 아는지 (ready의 services에 있으면 쓸 수 있다).
+ * 모르는 옛 엔진은 deletes를 무시해 지우기에서 부르지 않는다
+ */
+export const TRANSFORM_UNWRAP_SERVICE = 'transformUnwrap';
+
 /** 서비스 이름 `<스크립트 id>/<서비스>` (글자·숫자·`.`·`_`·`-`) */
 const SERVICE_NAME = /^([\w.-]+)\/([\w.-]+)$/;
 

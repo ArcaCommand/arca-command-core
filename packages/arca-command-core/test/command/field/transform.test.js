@@ -37,7 +37,7 @@ describe('입력 변환', () => {
     await f.type('*');
     await tick();
     expect(f.value).toBe('가 [굵게]');
-    expect(transform).toHaveBeenLastCalledWith({ before: '가 **굵게**', lineStart: true, lineEnd: true, rich: false, data: '*', block: null });
+    expect(transform).toHaveBeenLastCalledWith({ before: '가 **굵게**', lineStart: true, lineEnd: true, rich: false, data: '*', block: null, inputType: 'insert', inline: null });
   });
 
   it('triggers에 없는 글자는 부르지 않는다', async () => {
@@ -127,6 +127,15 @@ describe('입력 변환', () => {
     expect(f.value).toBe('첫 줄\n```');
   });
 
+  it('글자를 칠 때 온 unwrap 결과는 버리고 다음 변환을 부른다', async () => {
+    const ac = signal();
+    registerTransform({ places: ['comment'], transform: () => ({ unwrap: { open: '**', close: '*' } }) }, ac.signal);
+    registerTransform({ places: ['comment'], transform: ({ before }) => (before.endsWith('->') ? { length: 2, write: '→' } : null) }, ac.signal);
+    await f.type('a->');
+    await tick();
+    expect(f.value).toBe('a→');
+  });
+
   it('본문만 쓰는 변환은 댓글창에서 부르지 않는다', async () => {
     const { transform } = bold({ places: ['body'] });
     await f.type('**a**');
@@ -141,6 +150,8 @@ describe('변환 결과 모양 확인', () => {
     expect(readTransformResult({ length: 2, block: 'h2' }, 5)).toEqual({ length: 2, block: 'h2' });
     expect(readTransformResult({ line: { html: '<details></details>', text: '' } }, 0)).toEqual({ line: { html: '<details></details>', text: '' } });
     expect(readTransformResult({ length: 3, exit: true }, 3)).toEqual({ length: 3, exit: true });
+    expect(readTransformResult({ unwrap: { open: '**', close: '*' } }, 0)).toEqual({ unwrap: { open: '**', close: '*' } });
+    expect(readTransformResult({ unwrap: { open: '', close: '' }, extra: 1 }, 0)).toEqual({ unwrap: { open: '', close: '' } });
   });
 
   it('틀린 모양은 버린다', () => {
@@ -155,5 +166,9 @@ describe('변환 결과 모양 확인', () => {
     expect(readTransformResult({ line: '<b></b>' }, 5)).toBeNull();
     expect(readTransformResult({ length: 3, exit: 1 }, 5)).toBeNull();
     expect(readTransformResult({ length: 6, exit: true }, 5)).toBeNull();
+    expect(readTransformResult({ unwrap: { open: '**' } }, 5)).toBeNull();
+    expect(readTransformResult({ unwrap: '**' }, 5)).toBeNull();
+    expect(readTransformResult({ unwrap: { open: 1, close: '' } }, 5)).toBeNull();
+    expect(readTransformResult({ unwrap: { open: '', close: 'x'.repeat(5000) } }, 5)).toBeNull();
   });
 });

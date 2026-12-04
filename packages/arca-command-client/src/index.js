@@ -114,6 +114,8 @@ export { PAGE };
  * @typedef {object} TransformDef  입력 변환 (registerTransform). 등록해 둔 동안 사용자가 친 글자마다 아카커맨드가 transform을 부른다
  * @property {('body' | 'comment')[]} places  쓸 곳
  * @property {string[]} [triggers]  이 글자(한 글자씩)를 쳤을 때만 부른다. 없으면 친 글자마다 (메시지가 오가므로 되도록 적는다)
+ * @property {boolean} [deletes]  본문에서 인라인 서식(굵게·기울임·취소선·링크) 끝에 커서를 두고 Backspace를 쳤을 때도 부른다(ctx.inputType 'delete', triggers와 상관없이).
+ *   결과로 { unwrap }을 돌려주면 서식을 마크다운 글자로 푼다. client.supports('transformUnwrap')가 거짓인 옛 아카커맨드는 이 표시를 무시한다
  * @property {(ctx: TransformContext) => TransformResult | Promise<TransformResult>} transform
  *
  * @typedef {object} TransformContext
@@ -126,6 +128,15 @@ export { PAGE };
  * @property {string | null} block 커서가 든 줄 요소의 태그 (소문자. 'p'·'div'·'li'·'h1'~'h6'·'blockquote'·'pre'·'summary').
  *   줄 요소 밖이거나 댓글창이면 null. 커서가 코드 블록(pre) 안이면 before·lineStart·lineEnd는 pre 안의 지금 줄(앞의 줄바꿈 뒤부터) 기준이다.
  *   아카커맨드가 이것을 아는지는 client.supports('transformExit')로 본다 (모르면 늘 null)
+ * @property {'insert' | 'delete'} inputType  글자를 쳤으면 'insert', 인라인 서식 끝에서 Backspace를 쳤으면 'delete' (deletes인 변환만, 본문만).
+ *   delete면 before는 그 줄 처음부터 커서까지의 글자(줄 안의 서식을 넘어, 길면 뒤의 500자만)이고 data는 ''이다.
+ *   옛 아카커맨드(client.supports('transformUnwrap')가 거짓)는 늘 'insert'
+ * @property {InlineInfo | null} inline  delete일 때 커서 바로 앞에서 끝나는 인라인 서식 요소. 겹친 서식(<strong><em>글</em></strong>)이면 커서에 가장 가까운 안쪽 요소 하나. insert면 null
+ *
+ * @typedef {object} InlineInfo
+ * @property {'strong' | 'em' | 's' | 'a'} tag  b는 strong, i는 em, strike·del은 s로 맞춘다
+ * @property {string} text    요소 안의 글자
+ * @property {string} [href]  링크(a)의 href (a에만)
  *
  * 입력 변환 결과. 없으면 바꾸지 않는다
  * - { length, write }: before 끝의 length자를 바꿔 쓴다 (문자열은 글자, { html, text }는 본문에 html·댓글창에 text).
@@ -138,9 +149,13 @@ export { PAGE };
  *   빈 줄로 커서를 옮긴다(없으면 `<p><br></p>`를 둔다). 지워서 그 줄이 비면 줄도 없애고(코드 블록은 끝에 빈 줄을 남기지 않는다),
  *   블록이 통째로 비면 블록도 지운다. 실행 취소 한 번에 바꾸기 전으로 돌아간다. 본문만 (댓글창·줄 요소 밖에서는 아무것도 하지 않는다).
  *   client.supports('transformExit')가 거짓인 옛 아카커맨드는 이 결과를 버린다
+ * - { unwrap: { open, close } }: inputType이 'delete'일 때만 받는다. 커서 앞에서 끝나는 그 서식 요소(ctx.inline)를 벗기고(안의 자식 노드·안쪽 서식은 그대로)
+ *   앞에 open, 뒤에 close 글자를 넣고 커서를 close 뒤에 둔다. 지운 한 글자는 close의 마지막 글자로 친다
+ *   (예: strong → { open: '**', close: '*' }, 링크 → { open: '[', close: '](https://주소' }). 실행 취소 한 번에 벗기기 전으로 돌아간다.
+ *   결과가 없으면 아카커맨드가 평소처럼 한 글자를 지운다
  * @typedef {null | undefined | { length: number, write: string | { html: string, text: string } }
  *   | { length: number, block: 'p' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'blockquote' | 'pre' | 'ul' | 'ol' }
- *   | { line: { html: string, text: string } } | { length: number, exit: true }} TransformResult
+ *   | { line: { html: string, text: string } } | { length: number, exit: true } | { unwrap: { open: string, close: string } }} TransformResult
  *
  * @typedef {object} HostInfo
  * @property {{ type: string, channel: string | null, articleId: string | null }} page
@@ -315,7 +330,7 @@ export function createClient(info, { gate = Promise.resolve(true), storage, comm
     if (r.kind === 'command') post({ t: 'command', k, def: commandData(r.def), state: commandState(r.def) });
     else if (r.kind === 'transform') {
       // 옛 아카커맨드: 입력 변환을 모른다
-      if (supports(TRANSFORM_SERVICE)) post({ t: 'transform', k, def: { places: r.def.places, triggers: r.def.triggers } });
+      if (supports(TRANSFORM_SERVICE)) post({ t: 'transform', k, def: { places: r.def.places, triggers: r.def.triggers, deletes: r.def.deletes === true } });
       else warnMissing(TRANSFORM_SERVICE);
     } else if (!supports(LIBRARY_SERVICE)) {
       // 옛 아카커맨드: 라이브러리를 모른다
@@ -945,7 +960,26 @@ const sectionData = (s) => ({ id: s.id, title: s.title, description: s.descripti
  */
 function transformContext(a) {
   const block = typeof a?.block === 'string' && /^[a-z][a-z0-9]{0,15}$/.test(a.block) ? a.block : null;
-  return { before: String(a?.before ?? ''), lineStart: !!a?.lineStart, lineEnd: !!a?.lineEnd, rich: !!a?.rich, data: String(a?.data ?? ''), block };
+  const inputType = a?.inputType === 'delete' ? 'delete' : 'insert';
+  return {
+    before: String(a?.before ?? ''),
+    lineStart: !!a?.lineStart,
+    lineEnd: !!a?.lineEnd,
+    rich: !!a?.rich,
+    data: String(a?.data ?? ''),
+    block,
+    inputType,
+    inline: inputType === 'delete' ? inlineInfo(a?.inline) : null,
+  };
+}
+
+/** 지우기 문맥의 서식 요소 모양을 맞춘다 (모양이 틀리면 null) @param {any} x @returns {InlineInfo | null} */
+function inlineInfo(x) {
+  if (!x || typeof x !== 'object' || !['strong', 'em', 's', 'a'].includes(x.tag) || typeof x.text !== 'string') return null;
+  /** @type {InlineInfo} */
+  const info = { tag: x.tag, text: x.text };
+  if (x.tag === 'a') info.href = typeof x.href === 'string' ? x.href : '';
+  return info;
 }
 
 /**

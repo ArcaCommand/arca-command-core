@@ -1,7 +1,7 @@
 /* global __DEBUG_BUILD__ */
 import { error, log } from '../platform/log.js';
 import {
-  PROTOCOL, TO_HOST, TO_CLIENT, LIBRARY_SERVICE, TRANSFORM_SERVICE, TRANSFORM_EXIT_SERVICE, send, listen, errorText, fromWire, serviceScript, parseVersion, versionText, satisfies,
+  PROTOCOL, TO_HOST, TO_CLIENT, LIBRARY_SERVICE, TRANSFORM_SERVICE, TRANSFORM_EXIT_SERVICE, TRANSFORM_UNWRAP_SERVICE, send, listen, errorText, fromWire, serviceScript, parseVersion, versionText, satisfies,
   sendAnnounce, listenAnnounce,
 } from 'arca-command-client/protocol';
 import { getConfig } from './config.js';
@@ -111,7 +111,7 @@ export function startBridge({ info, services, onMismatch, signal }) {
     ...info,
     dark: getConfig().isDark(),
     hostAttribute: getConfig().hostAttribute,
-    services: [...Object.keys(services), LIBRARY_SERVICE, TRANSFORM_SERVICE, TRANSFORM_EXIT_SERVICE].filter((x) => !hidden.has(x)),
+    services: [...Object.keys(services), LIBRARY_SERVICE, TRANSFORM_SERVICE, TRANSFORM_EXIT_SERVICE, TRANSFORM_UNWRAP_SERVICE].filter((x) => !hidden.has(x)),
   });
   const notice = new LibraryNotice(signal);
 
@@ -460,7 +460,9 @@ export function startBridge({ info, services, onMismatch, signal }) {
   function proxyTransform(id, k, d) {
     const places = Array.isArray(d.places) ? d.places.filter((p) => p === 'body' || p === 'comment') : [];
     const triggers = Array.isArray(d.triggers) ? d.triggers.filter((x) => typeof x === 'string' && x.length === 1).slice(0, 64) : [];
-    return { places, triggers, transform: (ctx) => ask(id, 'transform', k, ctx) };
+    // 지우기에서도 부를지 (디버그로 transformUnwrap을 숨기면 옛 엔진처럼 무시한다)
+    const deletes = d.deletes === true && !hidden.has(TRANSFORM_UNWRAP_SERVICE);
+    return { places, triggers, deletes, transform: (ctx) => ask(id, 'transform', k, ctx) };
   }
 
   /** 클라이언트가 호출한 호스트 서비스 @param {Client} c @param {string} id @param {any} msg */

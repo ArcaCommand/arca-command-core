@@ -625,6 +625,211 @@ export function caretOutsideInline(editor, tag) {
   return true;
 }
 
+/** 지우기(Backspace)로 풀 수 있는 인라인 서식 요소 → 변환에 넘길 태그 */
+const FORMAT_TAGS = /** @type {Record<string, import('../transforms.js').InlineTag>} */ ({
+  STRONG: 'strong', B: 'strong', EM: 'em', I: 'em', S: 's', STRIKE: 's', DEL: 's', A: 'a',
+});
+
+/** @param {Node | null | undefined} n @returns {n is Element} */
+const isFormat = (n) => !!n && n.nodeType === Node.ELEMENT_NODE && Object.hasOwn(FORMAT_TAGS, /** @type {Element} */ (n).tagName.toUpperCase());
+
+/** 글자가 없는(빈·보이지 않는 글자만 있는) 텍스트 노드인지 @param {Node | null | undefined} n */
+const isBlankText = (n) => !!n && n.nodeType === Node.TEXT_NODE && !(/** @type {Text} */ (n).data.replaceAll(ZWSP, ''));
+
+/** 요소 안의 글자 (보이지 않는 글자는 뺀다) @param {Node} n */
+const visibleText = (n) => (n.textContent ?? '').replaceAll(ZWSP, '');
+
+/**
+ * 커서 바로 앞에서 끝나는 인라인 서식 요소 (지우기 문맥·unwrap 결과)
+ * @typedef {object} InlineEnd
+ * @property {HTMLElement} field
+ * @property {Element} el  커서에 가장 가까운(안쪽) 서식 요소
+ * @property {import('../transforms.js').InlineInfo} inline
+ * @property {string} before   그 줄 처음부터 커서까지의 글자 (보이지 않는 글자는 빼고, nbsp는 그대로)
+ * @property {boolean} lineEnd 커서 뒤에 그 줄의 내용이 없는지
+ * @property {string | null} block 커서가 든 줄 요소의 태그 (lineKind와 같다)
+ * @property {() => boolean} intact  커서·요소가 그대로인지 (결과가 늦게 오는 동안 바뀌었으면 false)
+ * @property {(open: string, close: string) => void} unwrap  요소를 벗기고 앞에 open, 뒤에 close를 넣고 커서를 close 뒤에 둔다
+ * @property {() => void} removeChar  요소의 마지막 글자를 지운다 (변환이 결과를 내지 않았을 때의 평소 지우기)
+ */
+
+/**
+ * 본문에서 커서 바로 앞이 인라인 서식 요소(strong·b·em·i·s·strike·del·a)의 끝인지 본다. 아니면 null.
+ * - 커서가 요소 안 글자 끝이거나(`<strong>굵게|</strong>`), 요소 바로 뒤(`<strong>굵게</strong>|`)일 때. 그 사이의 빈 텍스트 노드·보이지 않는 글자
+ *   (caretOutsideInline이 둔 span 포함)는 넘는다
+ * - 선택 영역이 있거나, 코드 블록(pre)·인라인 코드 안이거나, 요소에 글자가 없으면 null
+ * @returns {InlineEnd | null}
+ */
+export function readInlineEnd() {
+  const rich = richSelector();
+  const sel = getSelection();
+  if (!rich || !sel?.rangeCount || !sel.isCollapsed || !sel.focusNode) return null;
+  const focus = sel.focusNode;
+  const focusOffset = sel.focusOffset;
+  const at = focus.nodeType === Node.ELEMENT_NODE ? /** @type {Element} */ (focus) : focus.parentElement;
+  const editor = /** @type {HTMLElement | null} */ (at?.closest(rich) ?? null);
+  if (!editor) return null;
+  const found = formatBeforeCaret(editor, focus, focusOffset);
+  if (!found) return null;
+  const { el, skipped } = found;
+  if (el.closest('pre, code') || !editor.contains(el)) return null;
+  const text = visibleText(el);
+  if (!text) return null;
+  const tag = FORMAT_TAGS[el.tagName.toUpperCase()];
+  /** @type {import('../transforms.js').InlineInfo} */
+  const inline = { tag, text };
+  if (tag === 'a') inline.href = el.getAttribute('href') ?? '';
+  const line = lineOf(editor, el);
+  const toCaret = document.createRange();
+  toCaret.setStart(line, 0);
+  toCaret.setEnd(focus, focusOffset);
+  const afterCaret = document.createRange();
+  afterCaret.setStart(focus, focusOffset);
+  afterCaret.setEnd(line, line.childNodes.length);
+  const rest = afterCaret.cloneContents();
+  const html = el.innerHTML;
+  return {
+    field: editor,
+    el,
+    inline,
+    before: toCaret.toString().replaceAll(ZWSP, ''),
+    lineEnd: !visibleText(rest) && !rest.querySelector('img, hr, iframe, video'),
+    block: line === editor ? null : line.tagName.toLowerCase(),
+    intact() {
+      const now = getSelection();
+      return !!now?.isCollapsed && now.focusNode === focus && now.focusOffset === focusOffset && el.isConnected && el.innerHTML === html;
+    },
+    unwrap(open, close) {
+      const edit = () => {
+        for (const n of skipped) if (n.isConnected) n.remove();
+        const o = document.createTextNode(open);
+        const c = document.createTextNode(close);
+        el.before(o);
+        el.after(c);
+        el.replaceWith(...el.childNodes);
+        // 이어진 텍스트 노드를 합친다. 입력 변환의 before는 커서가 든 텍스트 노드 안만 보므로, 닫는 글자를 다시 치면 `**굵게**`가 한 노드에 있어야 한다
+        const [node, offset] = joinText(c, c.length);
+        if (o.isConnected) joinText(o, 0);
+        editor.focus();
+        const r = document.createRange();
+        r.setStart(node, offset);
+        r.collapse(true);
+        getSelection()?.removeAllRanges();
+        getSelection()?.addRange(r);
+      };
+      if (getConfig().editRich?.(editor, edit)) return;
+      edit();
+    },
+    removeChar() {
+      const edit = () => {
+        for (const n of skipped) if (n.isConnected) n.remove();
+        // 요소 안 마지막 글자 뒤에 커서를 두고 지운다 (요소 뒤의 보이지 않는 글자가 아니라 보이는 글자를 지운다)
+        const last = lastText(el);
+        if (!last) return;
+        editor.focus();
+        const r = document.createRange();
+        r.setStart(last, last.length);
+        r.collapse(true);
+        getSelection()?.removeAllRanges();
+        getSelection()?.addRange(r);
+        if (document.execCommand('delete')) return;
+        // execCommand가 막힌 환경을 위한 대체 경로
+        last.deleteData(last.length - 1, 1);
+        editor.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward' }));
+      };
+      if (getConfig().editRich?.(editor, edit)) return;
+      edit();
+    },
+  };
+}
+
+/**
+ * 커서(node·offset) 바로 앞에서 끝나는 서식 요소와, 그 사이에 넘은 빈 텍스트 노드·보이지 않는 글자만 담은 span
+ * @param {HTMLElement} editor @param {Node} node @param {number} offset
+ * @returns {{ el: Element, skipped: Node[] } | null}
+ */
+function formatBeforeCaret(editor, node, offset) {
+  /** @type {Node[]} */
+  const skipped = [];
+  if (node.nodeType === Node.TEXT_NODE) {
+    const t = /** @type {Text} */ (node);
+    if (t.data.slice(offset).replaceAll(ZWSP, '')) return null;
+    if (t.data.slice(0, offset).replaceAll(ZWSP, '')) {
+      // 요소 안 글자 끝의 커서: 바깥으로 올라가며 커서가 끝에 있는 첫(가장 안쪽) 서식 요소
+      /** @type {Node} */
+      let cur = t;
+      while (cur.parentNode && cur.parentNode !== editor) {
+        let next = cur.nextSibling;
+        while (isBlankText(next)) next = /** @type {Node} */ (next).nextSibling;
+        if (next) return null;
+        const parent = cur.parentNode;
+        if (isFormat(parent)) return { el: parent, skipped };
+        if (!isInline(parent)) return null;
+        cur = parent;
+      }
+      return null;
+    }
+    // 커서 앞이 빈(보이지 않는 글자만 있는) 텍스트 노드: 그 노드 앞에서 찾는다
+    skipped.push(t);
+    offset = indexOf(t);
+    node = /** @type {Node} */ (t.parentNode);
+  }
+  for (;;) {
+    const prev = node.childNodes[offset - 1];
+    if (isBlankText(prev)) {
+      skipped.push(prev);
+      offset--;
+    } else if (!prev) {
+      // caretOutsideInline이 둔 span(보이지 않는 글자만 있다) 안 처음이면 그 앞으로
+      if (node === editor || node.nodeName !== 'SPAN' || visibleText(node) || /** @type {Element} */ (node).querySelector('img, br')) return null;
+      skipped.push(node);
+      offset = indexOf(node);
+      node = /** @type {Node} */ (node.parentNode);
+    } else if (isFormat(prev)) {
+      // 겹친 서식이면 커서에 가장 가까운 안쪽 요소
+      let el = prev;
+      for (;;) {
+        let last = el.lastChild;
+        while (isBlankText(last)) last = /** @type {Node} */ (last).previousSibling;
+        if (!isFormat(last)) break;
+        el = last;
+      }
+      return { el, skipped };
+    } else {
+      return null;
+    }
+  }
+}
+
+/**
+ * 텍스트 노드를 앞뒤로 이어진 텍스트 노드와 합친다. 그 노드 안 offset이 합친 노드에서 어디가 되는지 함께 돌려준다
+ * @param {Text} t @param {number} offset @returns {[Text, number]}
+ */
+function joinText(t, offset) {
+  while (t.previousSibling?.nodeType === Node.TEXT_NODE) {
+    const p = /** @type {Text} */ (t.previousSibling);
+    offset += p.length;
+    t.insertData(0, p.data);
+    p.remove();
+  }
+  while (t.nextSibling?.nodeType === Node.TEXT_NODE) {
+    const n = /** @type {Text} */ (t.nextSibling);
+    t.appendData(n.data);
+    n.remove();
+  }
+  return [t, offset];
+}
+
+/** 요소 안에서 보이는 글자가 있는 마지막 텍스트 노드 (끝의 보이지 않는 글자는 지운다) @param {Element} el @returns {Text | null} */
+function lastText(el) {
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  /** @type {Text | null} */
+  let last = null;
+  for (let n = /** @type {Text | null} */ (walker.nextNode()); n; n = /** @type {Text | null} */ (walker.nextNode())) if (n.data.replaceAll(ZWSP, '')) last = n;
+  if (last) while (last.data.endsWith(ZWSP)) last.deleteData(last.length - 1, 1);
+  return last;
+}
+
 /** 지우기를 기다리는 보이지 않는 글자의 정리 신호 @type {AbortController | null} */
 let zwspPending = null;
 

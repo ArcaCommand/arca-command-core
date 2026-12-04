@@ -22,7 +22,9 @@ describe('입력 변환 프록시', () => {
     expect(proxy.triggers).toEqual(['>']);
     const r = await proxy.transform({ before: 'a->', lineStart: true, lineEnd: false, rich: true, data: '>', block: 'p' });
     expect(r).toEqual({ length: 2, write: '→' });
-    expect(transform).toHaveBeenCalledWith({ before: 'a->', lineStart: true, lineEnd: false, rich: true, data: '>', block: 'p' });
+    // 옛 아카커맨드처럼 inputType이 없으면 insert, inline은 null
+    expect(transform).toHaveBeenCalledWith({ before: 'a->', lineStart: true, lineEnd: false, rich: true, data: '>', block: 'p', inputType: 'insert', inline: null });
+    expect(proxy.deletes).toBe(false);
     // 정리하면 엔진에서 빠진다
     ac.abort();
     await tick();
@@ -45,6 +47,41 @@ describe('입력 변환 프록시', () => {
     expect(transform).toHaveBeenLastCalledWith(expect.objectContaining({ block: null }));
   });
 
+  it('지우기 표시(deletes)를 넘기고, inputType·inline의 모양을 맞춘다', async () => {
+    h.host();
+    const c = h.client();
+    const transform = vi.fn(({ inputType, inline }) => (inputType === 'delete' && inline?.tag === 'strong' ? { unwrap: { open: '**', close: '*' } } : null));
+    c.registerTransform({ places: ['body'], triggers: ['*'], deletes: true, transform }, new AbortController().signal);
+    await c.ready;
+    expect(c.supports('transformUnwrap')).toBe(true);
+    const [proxy] = listTransforms(true);
+    expect(proxy.deletes).toBe(true);
+    const base = { before: '굵게', lineStart: true, lineEnd: true, rich: true, data: '', block: 'p' };
+    expect(await proxy.transform({ ...base, inputType: 'delete', inline: { tag: 'strong', text: '굵게', href: 'x' } })).toEqual({ unwrap: { open: '**', close: '*' } });
+    // href는 링크에만
+    expect(transform).toHaveBeenLastCalledWith({ ...base, inputType: 'delete', inline: { tag: 'strong', text: '굵게' } });
+    await proxy.transform({ ...base, inputType: 'delete', inline: { tag: 'a', text: '링크', href: 'https://a.b' } });
+    expect(transform).toHaveBeenLastCalledWith(expect.objectContaining({ inline: { tag: 'a', text: '링크', href: 'https://a.b' } }));
+    // 틀린 모양: 모르는 태그·글자가 아님은 null, 모르는 inputType은 insert(그때 inline은 늘 null)
+    await proxy.transform({ ...base, inputType: 'delete', inline: { tag: 'script', text: 'x' } });
+    expect(transform).toHaveBeenLastCalledWith(expect.objectContaining({ inputType: 'delete', inline: null }));
+    await proxy.transform({ ...base, inputType: 'delete', inline: { tag: 'em', text: 3 } });
+    expect(transform).toHaveBeenLastCalledWith(expect.objectContaining({ inline: null }));
+    await proxy.transform({ ...base, inputType: 'remove', inline: { tag: 'em', text: 'x' } });
+    expect(transform).toHaveBeenLastCalledWith(expect.objectContaining({ inputType: 'insert', inline: null }));
+  });
+
+  it('지우기를 모르는 아카커맨드처럼 transformUnwrap을 숨기면 deletes를 무시한다', async () => {
+    localStorage.setItem('arca-command:debug-hide-service', 'transformUnwrap');
+    h.host();
+    const c = h.client();
+    c.registerTransform({ places: ['body'], deletes: true, transform: () => null }, new AbortController().signal);
+    await c.ready;
+    expect(c.supports('transformUnwrap')).toBe(false);
+    expect(c.supports('transform')).toBe(true);
+    expect(listTransforms(true)[0].deletes).toBe(false);
+  });
+
   it('쓸 곳·triggers의 틀린 값은 버린다', async () => {
     h.host();
     const c = h.client();
@@ -54,6 +91,7 @@ describe('입력 변환 프록시', () => {
     const [proxy] = listTransforms(true);
     expect(proxy.places).toEqual(['body']);
     expect(proxy.triggers).toEqual(['*']);
+    expect(proxy.deletes).toBe(false);
     h.raw.toHost({ t: 'untransform', c: 'raw-1', k: '1' });
     await tick();
     expect(listTransforms(true)).toEqual([]);

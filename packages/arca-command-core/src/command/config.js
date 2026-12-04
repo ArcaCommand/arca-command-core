@@ -12,7 +12,7 @@
  *   removeFirst: 고른 글자를 먼저 지우고 그 상태도 실행 취소 단계로 남긴다 (명령어 결과. Ctrl+Z 한 번에 명령어를 치기 전으로)
  *   settle: 넣은 뒤 엔진이 커서 자리를 정리하는 함수 (인라인 요소 밖으로 빼기 등). 넣고 나서, 마지막 실행 취소 단계를 남기기 전에 부른다
  * @property {((field: HTMLElement, edit: () => void) => boolean) | null} editRich
- *   rich 칸을 엔진이 직접 고칠 때(입력 변환의 exit) edit를 사이트 에디터의 실행 취소 단계로 감싸 부른다(앞뒤로 단계를 남긴다).
+ *   rich 칸을 엔진이 직접 고칠 때(입력 변환의 exit·unwrap, 지우기에서 결과가 없을 때 엔진이 지우는 한 글자) edit를 사이트 에디터의 실행 취소 단계로 감싸 부른다(앞뒤로 단계를 남긴다).
  *   처리하지 않았으면 edit를 부르지 않고 false를 돌려주고, 엔진이 그냥 부른다
  *
  * @typedef {object} About

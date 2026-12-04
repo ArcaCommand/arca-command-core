@@ -7,6 +7,7 @@ import { client } from '../client.js';
  * - 줄 처음의 `# ` → 그 줄을 제목(h1)으로 (본문만), `- ` → 목록(ul)으로 (본문만)
  * - 줄에 `::: `만 치면 → 그 줄을 접기(<details>)로, 커서는 접기 제목에 (본문만. line 결과)
  * - 줄 처음의 ``` → 그 줄을 코드 블록(pre)으로, 코드 블록 안의 빈 줄에서 ``` → 코드 블록 뒤 새 줄로 (본문만. block 문맥·exit 결과)
+ * - 굵은 글씨 끝에서 Backspace → `**글자*`로 풀고, 링크 끝에서는 `[글자](주소`로 (본문만. deletes·inline 문맥·unwrap 결과)
  * 명령어로 켜 두는 기능이라 설정 화면에서 명령어를 끄면 모드도 끈다.
  * @param {AbortSignal} signal
  */
@@ -26,7 +27,13 @@ export default function transformCommand(signal) {
       {
         places: ['body', 'comment'],
         triggers: [' ', '*', '`'],
-        transform({ before, lineStart, lineEnd, rich, block }) {
+        deletes: true,
+        transform({ before, lineStart, lineEnd, rich, block, inputType, inline }) {
+          if (inputType === 'delete') {
+            if (inline?.tag === 'strong') return { unwrap: { open: '**', close: '*' } };
+            if (inline?.tag === 'a') return { unwrap: { open: '[', close: `](${inline.href ?? ''}` } };
+            return null;
+          }
           const bold = before.match(/\*\*([^*\s][^*]*)\*\*$/);
           if (bold) return { length: bold[0].length, write: { html: `<strong data-test="tmd">${escapeHtml(bold[1])}</strong>`, text: `[${bold[1]}]` } };
           if (rich && lineStart && lineEnd && before === '::: ') {

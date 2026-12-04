@@ -14,6 +14,7 @@
  * @typedef {object} TransformDef
  * @property {TransformPlace[]} places  쓸 곳
  * @property {string[]} [triggers]  이 글자를 쳤을 때만 transform을 부른다 (한 글자씩. 없으면 친 글자마다)
+ * @property {boolean} [deletes]  본문에서 인라인 서식(굵게·기울임·취소선·링크) 끝의 커서로 Backspace를 쳤을 때도 부른다 (inputType 'delete'. triggers와 상관없이)
  * @property {(ctx: TransformContext) => TransformResult | Promise<TransformResult>} transform
  *
  * @typedef {object} TransformContext
@@ -27,6 +28,16 @@
  * @property {string} data       방금 친 글자
  * @property {string | null} block 커서가 든 줄 요소의 태그 (소문자. 'p'·'div'·'li'·'h1'~'h6'·'blockquote'·'pre'·'summary').
  *   줄 요소 밖(칸 바로 아래 글자)이거나 plain 칸(댓글창)이면 null
+ * @property {'insert' | 'delete'} inputType  글자를 쳤으면 'insert', 인라인 서식 끝에서 Backspace를 쳤으면 'delete'(deletes인 변환만, 본문만).
+ *   delete면 before는 그 줄 처음부터 커서까지의 글자(줄 안의 서식 요소를 넘어, 길면 뒤의 MAX_BEFORE자만), data는 ''
+ * @property {InlineInfo | null} inline  delete일 때 커서 바로 앞에서 끝나는 인라인 서식 요소 (겹쳤으면 커서에 가장 가까운 안쪽 요소). insert면 null
+ *
+ * @typedef {object} InlineInfo
+ * @property {InlineTag} tag  b는 strong, i는 em, strike·del은 s로 맞춘다
+ * @property {string} text    요소 안의 글자
+ * @property {string} [href]  링크(a)의 href 속성 값 (a에만)
+ *
+ * @typedef {'strong' | 'em' | 's' | 'a'} InlineTag
  *
  * 변환 결과. 없으면(null·undefined) 바꾸지 않는다
  * - write: before 끝의 length자를 바꿔 쓴다. 문자열은 글자, { html, text }는 rich 칸에 html·plain 칸에 text.
@@ -38,8 +49,10 @@
  * - exit: before 끝의 length자를 지우고 커서가 든 블록(pre, 목록 항목이면 그 목록, 그 밖의 줄은 그 줄) 바로 뒤의 빈 줄로 커서를 옮긴다
  *   (뒤에 빈 줄이 없으면 `<p><br></p>`를 둔다). 지워서 그 줄이 비면 줄도 없애고, 블록이 통째로 비면 블록도 지운다.
  *   rich 칸만, 줄 요소 안일 때만 (plain 칸·줄 요소 밖에서는 아무것도 하지 않는다)
+ * - unwrap: delete에서만 받는다. 커서 앞에서 끝나는 그 서식 요소(ctx.inline)를 벗기고(안의 자식 노드는 그대로) 앞에 open 글자, 뒤에 close 글자를 넣는다.
+ *   커서는 close 뒤에 둔다. 지운 한 글자는 close의 마지막 글자로 친다(예: strong → { open: '**', close: '*' })
  * @typedef {null | undefined | { length: number, write: string | { html: string, text: string } } | { length: number, block: BlockKind }
- *   | { line: { html: string, text: string } } | { length: number, exit: true }} TransformResult
+ *   | { line: { html: string, text: string } } | { length: number, exit: true } | { unwrap: { open: string, close: string } }} TransformResult
  *
  * @typedef {'p' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'blockquote' | 'pre' | 'ul' | 'ol'} BlockKind
  */
@@ -52,6 +65,9 @@ export const CARET_MARK = '<span data-caret></span>';
 
 /** transform에 넘기는 before의 최대 길이 */
 export const MAX_BEFORE = 500;
+
+/** unwrap 결과의 open·close 최대 길이 (링크 주소가 들어간다) */
+export const MAX_UNWRAP = 4096;
 
 /** @type {Set<TransformDef>} */
 const registry = new Set();
@@ -81,11 +97,16 @@ export const triggeredBy = (t, data) => !t.triggers?.length || t.triggers.includ
  * 변환 결과의 모양을 확인한다 (다른 스크립트가 메시지로 보낸 것이라 믿지 않는다). 틀렸으면 null
  * @param {unknown} r @param {number} max before의 길이 (length가 이보다 길면 틀림)
  * @returns {{ length: number, write: string | { html: string, text: string } } | { length: number, block: BlockKind } | { line: { html: string, text: string } }
- *   | { length: number, exit: true } | null}
+ *   | { length: number, exit: true } | { unwrap: { open: string, close: string } } | null}
  */
 export function readTransformResult(r, max) {
   if (!r || typeof r !== 'object') return null;
   const x = /** @type {Record<string, any>} */ (r);
+  if ('unwrap' in x) {
+    const u = x.unwrap;
+    const ok = (v) => typeof v === 'string' && v.length <= MAX_UNWRAP;
+    return u && typeof u === 'object' && ok(u.open) && ok(u.close) ? { unwrap: { open: u.open, close: u.close } } : null;
+  }
   if ('line' in x) {
     const l = x.line;
     return l && typeof l === 'object' && typeof l.html === 'string' && typeof l.text === 'string' ? { line: { html: l.html, text: l.text } } : null;

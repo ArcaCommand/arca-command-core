@@ -114,7 +114,7 @@ function dropTrailingBr() {
 }
 
 /**
- * 엔진이 본문 DOM을 직접 고칠 때 (startCommands의 editRich. 입력 변환의 exit). 앞뒤로 에디터의 실행 취소 단계를 남겨,
+ * 엔진이 본문 DOM을 직접 고칠 때 (startCommands의 editRich. 입력 변환의 exit·unwrap). 앞뒤로 에디터의 실행 취소 단계를 남겨,
  * Ctrl+Z 한 번에 고치기 전으로 돌아가게 한다. 그 칸이 이 에디터가 아니면 edit를 부르지 않고 false
  * @param {HTMLElement} field @param {() => void} edit
  */

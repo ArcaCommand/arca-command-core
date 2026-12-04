@@ -1,5 +1,5 @@
 import { error } from '../../platform/log.js';
-import { readCaret, isCommandField } from './text-field.js';
+import { readCaret, isCommandField, readInlineEnd } from './text-field.js';
 import { listTransforms, triggeredBy, readTransformResult, MAX_BEFORE } from '../transforms.js';
 
 /**
@@ -11,6 +11,7 @@ import { listTransforms, triggeredBy, readTransformResult, MAX_BEFORE } from '..
  * - 명령어 목록·후보가 열려 있는 동안(busy)은 부르지 않는다(`/명령어` 글자를 바꾸지 않게).
  * - 결과가 늦게 와도(다른 스크립트의 변환) 그 사이 커서·글자가 바뀌었으면 바꾸지 않는다.
  * - 여기서 바꿔 쓰며 생긴 input은 보지 않는다.
+ * - 지우기: 본문에서 커서 바로 앞이 인라인 서식 요소의 끝일 때 친 Backspace는 deletes인 변환을 부른다(onDelete).
  *
  * @param {AbortSignal} signal
  * @param {() => boolean} busy 명령어 목록·후보가 열려 있는지
@@ -36,6 +37,77 @@ export function setupFieldTransforms(signal, busy) {
   }
 
   /**
+   * 본문에서 인라인 서식 끝의 커서로 친 Backspace. deletes인 변환을 불러 unwrap 결과면 서식을 벗겨 마크다운 글자로 푼다.
+   * 변환은 메시지로 불러 결과가 늦게 오므로 기본 지우기는 그 자리에서 막고, 결과가 없으면 엔진이 서식의 마지막 글자를 지운다(평소 지우기와 같게).
+   * 사이트 에디터(Froala)는 keydown에서 지우기를 직접 처리하기도 해(그러면 beforeinput이 오지 않는다) 에디터보다 먼저 keydown(window capture)에서 받는다.
+   * keydown이 Backspace로 오지 않는 환경(화상 키보드 등)을 위해 beforeinput(deleteContentBackward)도 받는다
+   * @param {Event} e
+   */
+  function onDelete(e) {
+    if (applying || !isCommandField(e.target)) return;
+    if (e instanceof KeyboardEvent) {
+      if (e.key !== 'Backspace' || e.isComposing || e.ctrlKey || e.altKey || e.metaKey || e.defaultPrevented) return;
+    } else {
+      const ie = /** @type {InputEvent} */ (e);
+      if (ie.inputType !== 'deleteContentBackward' || ie.isComposing || e.defaultPrevented) return;
+    }
+    if (busy()) return;
+    const transforms = listTransforms(true).filter((t) => t.deletes);
+    if (!transforms.length) return;
+    const at = readInlineEnd();
+    if (!at) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const id = ++seq;
+    /** @type {import('../transforms.js').TransformContext} */
+    const ctx = {
+      before: plainSpaces(at.before.length > MAX_BEFORE ? at.before.slice(-MAX_BEFORE) : at.before),
+      lineStart: at.before.length <= MAX_BEFORE,
+      lineEnd: at.lineEnd,
+      rich: true,
+      data: '',
+      block: at.block,
+      inputType: 'delete',
+      inline: at.inline,
+    };
+    runDelete(id, at, ctx, transforms).catch((x) => error('입력 변환 오류', x));
+  }
+
+  /**
+   * @param {number} id @param {import('./text-field.js').InlineEnd} at @param {import('../transforms.js').TransformContext} ctx
+   * @param {import('../transforms.js').TransformDef[]} transforms
+   */
+  async function runDelete(id, at, ctx, transforms) {
+    /** @type {{ open: string, close: string } | null} */
+    let unwrap = null;
+    for (const t of transforms) {
+      let raw;
+      try {
+        raw = await t.transform(ctx);
+      } catch (x) {
+        error('입력 변환 오류', x);
+        continue;
+      }
+      if (signal.aborted) return;
+      const r = readTransformResult(raw, ctx.before.length);
+      // 지우기에서는 unwrap만 받는다
+      if (r && 'unwrap' in r) {
+        unwrap = r.unwrap;
+        break;
+      }
+    }
+    // 그 사이 글자를 쳤거나 커서를 옮겼으면 아무것도 하지 않는다
+    if (id !== seq || signal.aborted || !at.intact()) return;
+    applying = true;
+    try {
+      if (unwrap) at.unwrap(unwrap.open, unwrap.close);
+      else at.removeChar();
+    } finally {
+      applying = false;
+    }
+  }
+
+  /**
    * 변환을 차례로 불러 처음 결과를 돌려준 것대로 바꾼다
    * @param {number} id @param {import('./text-field.js').Spot} spot @param {import('../transforms.js').TransformContext} ctx
    * @param {import('../transforms.js').TransformDef[]} transforms
@@ -51,7 +123,8 @@ export function setupFieldTransforms(signal, busy) {
       }
       if (id !== seq || signal.aborted) return;
       const r = readTransformResult(raw, ctx.before.length);
-      if (!r) continue;
+      // unwrap은 지우기에서만 받는다
+      if (!r || 'unwrap' in r) continue;
       // 그 사이 커서를 옮겼거나 글자를 고쳤으면 바꾸지 않는다
       const now = readCaret();
       if (!now || !now.same(spot) || now.caret !== spot.caret || plainSpaces(spot.text(spot.caret - ctx.before.length, spot.caret) ?? '') !== ctx.before) return;
@@ -89,6 +162,8 @@ export function setupFieldTransforms(signal, busy) {
   }
 
   document.addEventListener('input', onInput, { capture: true, signal });
+  window.addEventListener('keydown', onDelete, { capture: true, signal });
+  window.addEventListener('beforeinput', onDelete, { capture: true, signal });
 }
 
 /** 본문(contenteditable)은 친 공백을 nbsp로 두기도 한다. 변환이 공백으로 보게 바꾼다 (한 글자씩이라 길이는 같다) @param {string} s */
@@ -124,5 +199,7 @@ function contextOf(spot, data) {
     rich: spot.rich,
     data: plainSpaces(data),
     block: spot.lineKind(),
+    inputType: 'insert',
+    inline: null,
   };
 }

@@ -403,6 +403,7 @@ async function transformBody(page, where, focus, read, { editor = false } = {}) 
   })) ?? (await read());
   check(`${where}: 커서 뒤에 글자가 있으면 접기로 바꾸지 않음`, /:::(\s|&nbsp;)뒤/.test(mid) && (mid.match(/<details/g) ?? []).length === 1, mid.slice(-200));
   await codeBlockExit(page, where, focus, read, { editor });
+  await unwrapBack(page, where, focus, read, { editor });
   if (editor) {
     // 에디터는 Ctrl+Z를 자기 실행 취소 단계로 처리한다. 바꾼 뒤 되돌리면 친 문법이 돌아온다
     await focus();
@@ -453,6 +454,39 @@ async function transformBody(page, where, focus, read, { editor = false } = {}) 
     return h.includes('그대로**') ? h : null;
   })) ?? (await read());
   check(`${where}: 끈 뒤에는 바꾸지 않음`, plain.includes('**그대로**') && !plain.includes('data-test="tmd"'), plain.slice(0, 200));
+}
+
+/**
+ * 지우기로 서식 풀기(deletes·unwrap): 굵은 글씨 끝에서 Backspace → `**글자*`, 이어 `*`를 치면 다시 굵게.
+ * 에디터면 실행 취소 한 번에 풀기 전(굵은 글씨)으로 돌아가는지도 본다. 에디터(Froala)가 Backspace를 먼저 처리하지 않는지도 이것으로 본다
+ * @param {any} page @param {string} where @param {() => Promise<void>} focus @param {() => Promise<string>} read @param {{ editor?: boolean }} opts
+ */
+async function unwrapBack(page, where, focus, read, { editor = false }) {
+  await focus();
+  await page.keyboard.type('가 **풀기**');
+  await until(async () => ((await read()).includes('>풀기</strong>') ? true : null));
+  await page.keyboard.press('Backspace');
+  const un = (await until(async () => {
+    const h = await read();
+    return h.includes('**풀기*') ? h : null;
+  }, { timeout: 1500 })) ?? (await read());
+  check(`${where}: 굵은 글씨 끝에서 Backspace → **풀기*`, /가(\s|&nbsp;)\*\*풀기\*(<|$)/.test(un) && !un.includes('>풀기</strong>') && !un.includes('​'), JSON.stringify(un.slice(0, 200)));
+  await page.keyboard.type('*');
+  const again = (await until(async () => {
+    const h = await read();
+    return h.includes('>풀기</strong>') ? h : null;
+  }, { timeout: 1500 })) ?? (await read());
+  check(`${where}: 푼 뒤 * → 다시 굵은 글씨`, again.includes('>풀기</strong>') && !again.includes('**'), JSON.stringify(again.slice(0, 200)));
+  if (editor) {
+    await page.keyboard.press('Backspace');
+    await until(async () => ((await read()).includes('**풀기*') ? true : null), { timeout: 1500 });
+    await undoOnce(page);
+    const undone = (await until(async () => {
+      const h = await read();
+      return h.includes('>풀기</strong>') ? h : null;
+    }, { timeout: 1500 })) ?? (await read());
+    check(`${where}: 풀고 ${firefox ? '실행 취소(에디터)' : 'Ctrl+Z'} 한 번 → 굵은 글씨로`, undone.includes('>풀기</strong>') && !undone.includes('**풀기'), JSON.stringify(undone.slice(0, 200)));
+  }
 }
 
 /**

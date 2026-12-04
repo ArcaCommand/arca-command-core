@@ -103,6 +103,27 @@ client.registerTransform({
 `ctx.block`(커서가 든 줄 요소의 태그)과 `{ length, exit: true }` 결과는 `client.supports('transformExit')`가 참인 아카커맨드에서만 쓸 수 있다.
 코드 블록(`pre`) 안에서는 `before`·`lineStart`·`lineEnd`가 그 안의 지금 줄(앞의 줄바꿈 뒤) 기준이다.
 
+정의에 `deletes: true`를 적으면 본문에서 인라인 서식(굵게·기울임·취소선·링크) 끝에 커서를 두고 Backspace를 쳤을 때도 부른다(`triggers`와 상관없이).
+그때 `ctx.inputType`은 `'delete'`(글자를 칠 때는 `'insert'`), `ctx.inline`은 커서 바로 앞에서 끝나는 서식 요소 `{ tag: 'strong' | 'em' | 's' | 'a', text, href? }`
+(겹친 서식이면 가장 안쪽 하나, `b`·`i`·`strike`·`del`은 `strong`·`em`·`s`로 맞춘다)다. `{ unwrap: { open, close } }`를 돌려주면 그 요소를 벗기고(안쪽 서식은 그대로)
+앞뒤에 글자를 넣어 마크다운 글자로 푼다. 지운 한 글자는 `close`의 마지막 글자로 친다. 실행 취소 한 번에 벗기기 전으로 돌아가고, 결과가 없으면 평소처럼 한 글자를 지운다.
+
+```js
+client.registerTransform({
+  places: ['body'],
+  triggers: ['*'],
+  deletes: true,
+  transform({ inputType, inline }) {
+    if (inputType === 'delete' && inline?.tag === 'strong') return { unwrap: { open: '**', close: '*' } }; // <strong>굵게</strong>| → **굵게*|
+    if (inputType === 'delete' && inline?.tag === 'a') return { unwrap: { open: '[', close: `](${inline.href}` } };
+    // ... 글자를 칠 때의 변환
+    return null;
+  },
+}, signal);
+```
+
+`deletes`·`inputType`·`inline`·`unwrap`은 `client.supports('transformUnwrap')`가 참인 아카커맨드에서만 쓸 수 있다. 옛 아카커맨드는 `deletes`를 무시해 지우기에서 부르지 않는다.
+
 ## 라이브러리: 스크립트끼리 기능 주고받기
 
 한 스크립트가 서비스를 제공(`provide`)하고 다른 스크립트가 그것을 호출해 쓴다(`use`). 메시지는 늘 아카커맨드를 거친다.
