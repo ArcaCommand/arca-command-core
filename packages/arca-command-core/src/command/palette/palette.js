@@ -1,8 +1,7 @@
 import css from './style.css?inline';
-import { THEME_CSS, KEY_HINT_CSS, renderKeyHint } from 'arca-command-client/theme';
+import { THEME_CSS, KEY_HINT_CSS, renderKeyHint, stopKeyLeaks } from 'arca-command-client/theme';
 import { createKeyRouter } from '../../platform/ime-keys.js';
 import { createHost, applyHostTheme } from '../config.js';
-import { stopKeyLeaks } from '../../platform/dom.js';
 import { listCommands, matchCommands, parseCommandLine, readSuggest } from '../registry.js';
 import { parseArgs, remainingFlags, flagLine, flagText, argsText } from '../command-line.js';
 import { FLAG_LINE_CSS, createFlagLine, renderFlagLine } from '../ui/flag-line.js';
@@ -92,7 +91,7 @@ export class Palette {
       else this.render();
     });
     // 팔레트의 키 입력이 사이트·다른 확장의 단축키로 새지 않게 window에서 먼저 받는다.
-    // 그래서 팔레트의 keydown도 입력 요소가 아니라 여기서 처리한다 (platform/dom.js 설명 참고)
+    // 그래서 팔레트의 keydown도 입력 요소가 아니라 여기서 처리한다 (arca-command-client의 stopKeyLeaks 설명 참고)
     this.releaseKeys = stopKeyLeaks(this.host, (e) => {
       if (e.composedPath()[0] === this.input && !e.ctrlKey && !e.altKey && !e.metaKey) keys.onKeyDown(e);
     });

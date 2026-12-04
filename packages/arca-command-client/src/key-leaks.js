@@ -1,21 +1,17 @@
-/** 포커스가 있는 요소. Shadow DOM 안(다른 확장·이 스크립트의 팝업)까지 따라 들어간다 */
-export function deepActiveElement() {
-  let el = document.activeElement;
-  while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
-  return el;
-}
-
 /**
- * 키 입력 등이 사용자가 글자를 치는 곳(입력 필드·에디터 등)에서 일어났는지.
- * Shadow DOM 안(다른 확장·이 스크립트의 팝업)의 입력 필드도 본다
- * @param {Event} e
+ * 화면의 키 격리 (공개 프로토콜). 아카커맨드의 팔레트·피커·설정 화면과, 기능이 띄우는 화면(대화상자 등)이
+ * 같은 방법으로 키를 막게 여기 한 곳에 둔다. `arca-command-client`와 `arca-command-client/theme`에서 가져온다.
+ *
+ * ```js
+ * host.setAttribute(client.hostAttribute, 'my-dialog');
+ * const root = host.attachShadow({ mode: 'open' });
+ * const release = stopKeyLeaks(host, (e) => {
+ *   const target = e.composedPath()[0]; // 안쪽 요소에 keydown 핸들러를 달지 않고 여기서 대상을 구분한다
+ *   if (e.key === 'Escape') close();
+ * });
+ * // 닫을 때 release()
+ * ```
  */
-export function isTypingTarget(e) {
-  const el = e.composedPath()[0];
-  if (!(el instanceof Element)) return false;
-  if (el.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return true;
-  return el instanceof HTMLElement && el.isContentEditable;
-}
 
 /** 밖으로 새지 않게 막는 키 이벤트 */
 const KEY_EVENTS = ['keydown', 'keyup', 'keypress'];
@@ -31,7 +27,7 @@ const KEY_EVENTS = ['keydown', 'keyup', 'keypress'];
  * 호스트에서 전파를 끊으면 버블 단계 핸들러만 막히고, document에 capture로 붙은 핸들러는 이벤트가 안으로 들어가기 전에 받는다.
  * capture 단계는 항상 window → document 순서이므로, window capture에서 끊으면 붙인 순서와 상관없이 document의 핸들러보다 먼저다.
  * 다만 이렇게 끊으면 이벤트가 안쪽 요소까지 내려가지 않으므로, 안에서 처리할 keydown은 여기서 onKeyDown으로 직접 호출한다.
- * 글자 입력(기본 동작)은 그대로 일어난다.
+ * 글자 입력(기본 동작)은 그대로 일어난다. 버튼의 Enter·Space는 Firefox가 기본 동작을 하지 않으므로 onKeyDown에서 click()한다.
  *
  * @param {HTMLElement} host
  * @param {(e: KeyboardEvent) => void} [onKeyDown] 호스트 안에서 눌린 keydown. 안쪽 요소의 keydown 핸들러 대신 쓴다

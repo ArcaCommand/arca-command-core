@@ -1,7 +1,6 @@
 import css from './style.css?inline';
-import { THEME_CSS, KEY_HINT_CSS, renderKeyHint } from 'arca-command-client/theme';
+import { THEME_CSS, KEY_HINT_CSS, renderKeyHint, stopKeyLeaks } from 'arca-command-client/theme';
 import { createKeyRouter } from '../../../platform/ime-keys.js';
-import { stopKeyLeaks } from '../../../platform/dom.js';
 import { twemoji } from '../twemoji.js';
 import { FLAG_LINE_CSS, createFlagLine, renderFlagLine } from '../flag-line.js';
 import { createHost, applyHostTheme } from '../../config.js';
@@ -114,7 +113,7 @@ export class Picker {
     this.input.addEventListener('input', () => this.handlers.onQuery(this.input.value));
     this.input.addEventListener('compositionend', () => keys.onCompositionEnd());
     // 피커 안의 키 입력이 사이트·다른 확장의 단축키로 새지 않게 window에서 먼저 받는다.
-    // 그래서 검색창의 keydown도 검색창이 아니라 여기서 처리한다 (platform/dom.js 설명 참고)
+    // 그래서 검색창의 keydown도 검색창이 아니라 여기서 처리한다 (arca-command-client의 stopKeyLeaks 설명 참고)
     this.releaseKeys = stopKeyLeaks(this.host, (e) => {
       if (e.composedPath()[0] === this.input && !e.ctrlKey && !e.altKey && !e.metaKey) keys.onKeyDown(e);
     });

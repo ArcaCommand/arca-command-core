@@ -1,6 +1,5 @@
-import { THEME_CSS, NOTICE_CSS, NOTICE_ICONS } from 'arca-command-client/theme';
+import { THEME_CSS, NOTICE_CSS, NOTICE_ICONS, stopKeyLeaks } from 'arca-command-client/theme';
 import { parseVersion } from 'arca-command-client/protocol';
-import { stopKeyLeaks } from '../platform/dom.js';
 import { createStore } from '../platform/storage.js';
 import { createHost, applyHostTheme } from './config.js';
 

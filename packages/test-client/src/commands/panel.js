@@ -1,6 +1,5 @@
 import { client, PAGE } from '../client.js';
-import { THEME_CSS, KEY_HINT_CSS, renderKeyHint } from 'arca-command-client';
-import { stopKeyLeaks } from '../platform/dom.js';
+import { THEME_CSS, KEY_HINT_CSS, renderKeyHint, stopKeyLeaks } from 'arca-command-client';
 
 const CSS = `
 .panel {

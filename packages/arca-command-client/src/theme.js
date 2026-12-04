@@ -128,3 +128,4 @@ export const NOTICE_ICONS = {
 };
 
 export { KEY_HINT_CSS, renderKeyHint } from './key-hint.js';
+export { stopKeyLeaks } from './key-leaks.js';

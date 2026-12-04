@@ -1,6 +1,5 @@
 import css from './style.css?inline';
-import { THEME_CSS } from 'arca-command-client/theme';
-import { stopKeyLeaks } from '../../platform/dom.js';
+import { THEME_CSS, stopKeyLeaks } from 'arca-command-client/theme';
 import { error } from '../../platform/log.js';
 import { createHost, applyHostTheme, getConfig } from '../config.js';
 import { PROTOCOL } from 'arca-command-client/protocol';

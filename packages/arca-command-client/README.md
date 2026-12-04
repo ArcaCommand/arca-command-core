@@ -25,9 +25,9 @@ client.registerCommand({
 
 | 가져오는 곳 | 내용 |
 | --- | --- |
-| `arca-command-client` | `createClient`·`setupClientMenu`·`setupClientNotice`·`THEME_CSS`·`KEY_HINT_CSS`·`renderKeyHint`·`PAGE`, 명령어·설정 스펙 타입(JSDoc) |
+| `arca-command-client` | `createClient`·`setupClientMenu`·`setupClientNotice`·`THEME_CSS`·`KEY_HINT_CSS`·`renderKeyHint`·`stopKeyLeaks`·`PAGE`, 명령어·설정 스펙 타입(JSDoc) |
 | `arca-command-client/protocol` | 메시지 프로토콜(이벤트 이름·프로토콜 버전 등) |
-| `arca-command-client/theme` | 아카커맨드 화면과 같은 색 변수(`THEME_CSS`)·키 안내(`KEY_HINT_CSS`·`renderKeyHint`) |
+| `arca-command-client/theme` | 아카커맨드 화면과 같은 색 변수(`THEME_CSS`)·키 안내(`KEY_HINT_CSS`·`renderKeyHint`)·키 격리(`stopKeyLeaks`) |
 
 스펙은 `src/index.js`의 JSDoc에 있다. 사용자의 브라우저에 아카커맨드가 설치되어 있어야 동작한다.
 
@@ -45,6 +45,28 @@ renderKeyHint(el, hint, { compact: true }); // 좁은 곳: 키 이름 대신 기
 ```
 
 `Ctrl+Enter`(함께)·`Tab·↑↓`(둘 중 하나)는 키마다 따로 그린다. 명령어의 `usage`나 `suggest`의 `{ hint }`에 같은 키 이름(`Enter`·`Tab`·`Esc`·`Ctrl+Enter`·`↑↓` 등)을 쓰면 아카커맨드의 상태 표시줄에서도 키 모양이 된다.
+
+### 화면의 키 격리
+
+사이트 위에 띄우는 화면은 Shadow DOM 안에 만들고, 호스트에 `client.hostAttribute`와 `stopKeyLeaks`를 건다.
+화면 안에서 친 키가 사이트·다른 확장의 단축키에 닿지 않게 window capture에서 끊고, keydown은 `onKeyDown`으로 넘긴다.
+
+```js
+import { THEME_CSS, stopKeyLeaks } from 'arca-command-client';
+
+host.setAttribute(client.hostAttribute, 'my-dialog'); // 열려 있는 동안 아카커맨드가 사이트 테마에 맞춰 data-theme을 바꾼다
+host.dataset.theme = client.isDark() ? 'dark' : 'light';
+const root = host.attachShadow({ mode: 'open' });
+root.innerHTML = `<style>${THEME_CSS}${css}</style>…`;
+const release = stopKeyLeaks(host, (e) => {
+  const target = e.composedPath()[0]; // 누른 곳
+  if (e.key === 'Escape') close();
+});
+// 닫을 때 release()
+```
+
+키 이벤트가 안쪽 요소까지 내려가지 않으므로 Shadow DOM 안 요소에 keydown 핸들러를 달지 않고 `onKeyDown`에서 `e.composedPath()[0]`로 구분한다.
+글자 입력은 그대로 되지만, 버튼의 Enter·Space는 Firefox가 기본 동작을 하지 않으므로 `onKeyDown`에서 `click()`한다.
 
 ### 명령어로 켜 두는 기능
 
