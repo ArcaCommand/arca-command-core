@@ -1,6 +1,6 @@
 import { log, error } from '../../platform/log.js';
 import { createKeyRouter } from '../../platform/ime-keys.js';
-import { readCaret, isCommandField, leaveSummary, inSummary } from './text-field.js';
+import { readCaret, isCommandField, leaveSummary, leaveDetailsAfterDown, inSummary } from './text-field.js';
 import { isTypedSlash, keepTypedSlash, forgetTypedSlash } from './typed-slash.js';
 import { listFieldCommands, namesOf, onCommandRefresh, readSuggest } from '../registry.js';
 import { readFieldCommand, parseArgs, remainingFlags, flagLine, flagText, usageText } from '../command-line.js';
@@ -483,8 +483,12 @@ export function setupFieldCommands(signal) {
   /** 처리했으면 true @param {string} key @param {boolean} shift */
   function handleKey(key, shift) {
     if (!picker.isOpen || !view) {
-      // 접기 제목에서 ↓는 내용 첫 줄로 (Firefox는 제목에 머문다)
-      if (key === 'ArrowDown' && !shift && !ctrlHeld) return leaveSummary();
+      // 접기 제목에서 ↓는 내용 첫 줄로 (Firefox는 제목에 머문다). 내용 마지막 줄에서 브라우저가 옮기지 못하면 접기 뒤 줄로
+      if (key === 'ArrowDown' && !shift && !ctrlHeld) {
+        if (leaveSummary()) return true;
+        leaveDetailsAfterDown();
+        return false;
+      }
       // 목록이 닫혀 있어도(옵션 없는 `/d` 등) 이름 뒤 Enter는 그 명령어의 enter다
       if (key !== 'Enter' || shift || ctrlHeld) return false;
       const now = read();

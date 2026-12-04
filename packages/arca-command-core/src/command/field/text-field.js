@@ -292,6 +292,39 @@ export function leaveSummary() {
   return true;
 }
 
+/**
+ * 접기 내용의 마지막 줄에서 ↓를 쳤을 때 브라우저가 커서를 옮기지 않으면(Firefox는 접기 밖으로 나가지 못한다) 접기 뒤 줄로 옮긴다.
+ * keydown에서 부르고 기본 동작은 막지 않는다. 브라우저가 옮겼으면(Chrome) 아무것도 하지 않는다. 접기 뒤에 줄이 없으면 빈 줄을 만든다
+ */
+export function leaveDetailsAfterDown() {
+  const rich = richSelector();
+  const sel = getSelection();
+  if (!rich || !sel?.rangeCount || !sel.isCollapsed || !sel.focusNode) return;
+  const node = sel.focusNode;
+  const offset = sel.focusOffset;
+  const at = node.nodeType === Node.ELEMENT_NODE ? /** @type {Element} */ (node) : node.parentElement;
+  const details = at?.closest('details');
+  if (!details || at?.closest('summary') || !details.closest(rich)) return;
+  // 접기의 마지막 블록 안일 때만 (그 위 줄에서는 브라우저가 접기 안에서 옮긴다)
+  const last = details.lastElementChild;
+  if (!last || !last.contains(node)) return;
+  setTimeout(() => {
+    const now = getSelection();
+    if (!now || now.focusNode !== node || now.focusOffset !== offset || !details.isConnected) return;
+    let next = details.nextSibling;
+    if (!next) {
+      next = document.createElement('p');
+      next.appendChild(document.createElement('br'));
+      details.after(next);
+    }
+    const r = document.createRange();
+    r.setStart(next, 0);
+    r.collapse(true);
+    now.removeAllRanges();
+    now.addRange(r);
+  }, 0);
+}
+
 /** 커서가 접기 제목 안에 있는지 (leaveSummary가 처리할지) */
 export function inSummary() {
   const sel = getSelection();

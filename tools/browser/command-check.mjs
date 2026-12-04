@@ -377,7 +377,17 @@ async function transformBody(page, where, focus, read, { editor = false } = {}) 
   // 줄에 다른 글자가 있으면(커서 뒤) 바꾸지 않는다
   await page.keyboard.press('ArrowDown');
   await page.keyboard.type('뒤');
-  await page.keyboard.press('Home');
+  // 커서를 '뒤' 앞으로 (테스트 Firefox에서는 ←·Home 같은 커서 이동 키가 먹지 않아 스크립트로 옮긴다)
+  await page.evaluate(() => {
+    const sel = getSelection();
+    const n = sel?.focusNode;
+    if (!sel || !n) return;
+    const r = document.createRange();
+    r.setStart(n, 0);
+    r.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(r);
+  });
   await page.keyboard.type('::: ');
   const mid = (await until(async () => {
     const h = await read();
