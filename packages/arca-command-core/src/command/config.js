@@ -7,6 +7,9 @@
  * @property {() => boolean} isDark  사이트가 어두운 테마인지. 화면을 열 때마다 묻는다
  * @property {string} hostAttribute  엔진이 페이지에 붙이는 섀도 호스트에 달 속성 이름 (값은 화면 이름)
  * @property {About} about           설정 화면의 정보 보기에 보일 엔진 자신 (이름·버전·링크·새 버전 확인)
+ * @property {((field: HTMLElement, html: string, opts: { removeFirst: boolean }) => boolean) | null} insertRich
+ *   rich 칸의 지금 선택 영역을 html로 바꾼다 (사이트 에디터로 넣을 때). 처리하지 않았으면 false를 돌려주고, 엔진이 execCommand로 넣는다.
+ *   removeFirst: 고른 글자를 먼저 지우고 그 상태도 실행 취소 단계로 남긴다 (명령어 결과. Ctrl+Z 한 번에 명령어를 치기 전으로)
  *
  * @typedef {object} About
  * @property {string} name
@@ -24,6 +27,7 @@ const config = {
   isDark: () => false,
   hostAttribute: 'data-command-ui',
   about: { name: '명령어 엔진', version: '', debug: false },
+  insertRich: null,
 };
 
 /** @param {Partial<CommandConfig>} next */

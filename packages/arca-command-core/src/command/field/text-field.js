@@ -31,8 +31,10 @@ export function isCommandField(el) {
  * @property {(start: number, end: number) => DOMRect} rect        그 범위의 화면 위치
  * @property {boolean} rich        HTML을 넣을 수 있는 칸인지 (rich 칸은 true, plain 칸은 false)
  * @property {(start: number, end: number, text: string) => void} replace  범위를 바꾼다 (실행 취소 가능)
- * @property {(start: number, end: number, content: { html: string, text: string }) => void} replaceRich
- *   범위를 바꾼다. HTML을 넣을 수 있는 칸(본문)에는 html을, 아닌 칸(댓글창)에는 text를 넣는다
+ * @property {(start: number, end: number, content: string | { html: string, text: string }, opts?: { removeFirst?: boolean }) => void} write
+ *   명령어·입력 변환의 결과(write)로 범위를 바꾼다 (실행 취소 가능). 문자열은 글자, { html, text }는 HTML을 넣을 수 있는 칸(본문)에 html을, 아닌 칸(댓글창)에 text를.
+ *   본문은 사이트 에디터가 있으면(config의 insertRich) 그것으로 넣는다(글자도 HTML로 바꿔서).
+ *   removeFirst면 범위를 먼저 지운 상태도 실행 취소 단계로 남긴다 (Ctrl+Z 한 번에 명령어를 치기 전으로)
  * @property {(start: number, end: number) => void} remove  범위를 지우고 커서를 그 자리에 둔다 (실행 취소 가능).
  *   본문에서 그 줄이 비면 에디터가 빈 줄에 두는 `<br>`을 되살려 이어 쓰거나 붙여넣을 수 있게 한다
  * @property {(text: string) => void} insert  지금 커서 자리에 넣는다
@@ -91,10 +93,16 @@ function richSpot(editor, node, offset) {
       select(start, end);
       insertText(editor, text);
     },
-    replaceRich(start, end, { html }) {
+    write(start, end, content, { removeFirst = false } = {}) {
       editor.focus();
       select(start, end);
-      insertHtml(editor, html);
+      if (typeof content !== 'string') {
+        insertHtml(editor, content.html, removeFirst);
+        return;
+      }
+      if (getConfig().insertRich?.(editor, textHtml(content), { removeFirst })) return;
+      if (removeFirst) insertText(editor, '');
+      insertText(editor, content);
     },
     remove(start, end) {
       editor.focus();
@@ -205,10 +213,11 @@ function textareaSpot(ta) {
       ta.setSelectionRange(start, end);
       insertText(ta, text);
     },
-    replaceRich(start, end, { text }) {
+    write(start, end, content, { removeFirst = false } = {}) {
       ta.focus();
       ta.setSelectionRange(start, end);
-      insertText(ta, text);
+      if (removeFirst) insertText(ta, '');
+      insertText(ta, typeof content === 'string' ? content : content.text);
     },
     remove(start, end) {
       ta.focus();
@@ -248,8 +257,14 @@ function insertText(field, text) {
   field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
 }
 
-/** 본문(contenteditable)의 지금 선택 영역을 html로 바꾼다. 실행 취소가 되도록 insertHTML을 쓴다 */
-function insertHtml(editor, html) {
+/**
+ * 본문(contenteditable)의 지금 선택 영역을 html로 바꾼다. 사이트 에디터가 넣어 주면(config의 insertRich) 그것으로,
+ * 아니면 실행 취소가 되도록 insertHTML을 쓴다 (Chrome은 넣은 요소에 인라인 스타일을 덧붙이기도 한다)
+ */
+function insertHtml(editor, html, removeFirst = false) {
+  if (getConfig().insertRich?.(editor, html, { removeFirst })) return;
+  // 먼저 지우면 브라우저의 실행 취소 단계도 지운 상태에 하나 남는다
+  if (removeFirst) document.execCommand('insertText', false, '');
   if (document.execCommand('insertHTML', false, html)) return;
   // execCommand가 막힌 환경을 위한 대체 경로
   const sel = getSelection();
@@ -264,6 +279,14 @@ function insertHtml(editor, html) {
   sel.addRange(range);
   editor.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertHTML' }));
 }
+
+/** 글자를 본문에 넣을 HTML로 (공백이 접히지 않게: 이어진 공백·끝 공백은 &nbsp;) @param {string} text */
+const textHtml = (text) =>
+  text
+    .replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c] ?? c)
+    .replace(/ {2}/g, ' &nbsp;')
+    .replace(/^ | $/g, '&nbsp;')
+    .replace(/\n/g, '<br>');
 
 /** 거울 요소에 옮겨 적을 textarea 스타일 (글자가 놓이는 위치에 영향을 주는 것) */
 const MIRROR_PROPS = [

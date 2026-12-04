@@ -4,7 +4,7 @@ import { detectPage, PAGE } from './site/page.js';
 import { followSiteTheme, isDarkPage, HOST_ATTRIBUTE } from './site/theme.js';
 import { RICH_EDITOR, COMMENT_BOX } from './site/fields.js';
 import { uploadAll } from './site/upload.js';
-import { insertHtml, saveUndo } from './site/editor.js';
+import { insertHtml, saveUndo, replaceSelectionHtml } from './site/editor.js';
 import { showToast, removeToast } from './ui/toast.js';
 import { startCommands, openSettings, fromWire, PROTOCOL } from './command/index.js';
 import { httpGet } from './platform/http.js';
@@ -15,6 +15,7 @@ import { parseVersion, versionText } from 'arca-command-client/protocol';
  * 명령어를 등록하는 스크립트(command-client)에는 프로토콜로 준다:
  * - 페이지 종류·테마: ready에 싣고, 테마가 바뀌면 알린다 (client.page·client.isDark())
  * - 섀도 호스트 속성: 그 속성이 달린 요소는 여기서 사이트 테마를 따라가게 한다 (client.hostAttribute)
+ * - 엔진이 본문에 HTML을 넣을 때(명령어·입력 변환의 write.html)는 글쓰기 에디터로 넣게 한다 (insertRich)
  * - 토스트·이미지 업로드·본문 넣기·실행 취소 단계: services로 호출하게 한다 (client.toast·upload·insertHtml·saveUndo)
  * @param {AbortSignal} signal abort되면(HMR) 엔진과 핸들러를 거둔다
  */
@@ -25,6 +26,8 @@ export function startHost(signal) {
     plainFields: [COMMENT_BOX],
     isDark: isDarkPage,
     hostAttribute: HOST_ATTRIBUTE,
+    // 본문에 HTML을 넣을 때는 글쓰기 에디터로 (군더더기 스타일 없이, 에디터의 실행 취소 단계로)
+    insertRich: replaceSelectionHtml,
     about: {
       name: '아카커맨드',
       version: __BUILD_VERSION__,

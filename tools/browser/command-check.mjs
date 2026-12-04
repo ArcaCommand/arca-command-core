@@ -339,8 +339,10 @@ async function toggleTmd(page, focus) {
 /**
  * 본문에서 입력 변환을 본다: 친 `**굵게**`가 굵은 글씨로, 줄 처음의 `# `가 제목 줄로. 모드를 끄면 바꾸지 않는다
  * @param {any} page @param {string} where 결과 이름 앞에 붙일 곳 @param {() => Promise<void>} focus 본문을 비우고 커서를 둔다 @param {() => Promise<string>} read 본문 HTML
+ * @param {{ editor?: boolean }} [opts] editor: 사이트 에디터(Froala)로 넣는지. 넣은 HTML에 인라인 스타일이 없고 Ctrl+Z로 되돌아가는지도 본다
+ *   (에디터가 없는 하네스는 execCommand로 넣어 Chrome이 스타일을 덧붙인다)
  */
-async function transformBody(page, where, focus, read) {
+async function transformBody(page, where, focus, read, { editor = false } = {}) {
   const on = await toggleTmd(page, focus);
   check(`${where}: /tmd → 마크다운 입력 모드 켬`, on.includes('켬'), on);
   await page.keyboard.type('가 **굵게** 이어');
@@ -350,6 +352,7 @@ async function transformBody(page, where, focus, read) {
   })) ?? (await read());
   check(`${where}: **굵게** 뒤 공백 → <strong>`, /<strong data-test="tmd"[^>]*>굵게<\/strong>/.test(b) && !b.includes('**'), b.slice(0, 200));
   check(`${where}: 이어 친 글자는 굵은 글씨 밖`, !/이어\s*<\/strong>/.test(b), b.slice(0, 200));
+  if (editor) check(`${where}: 넣은 HTML에 인라인 스타일 없음 (에디터로 넣음)`, !/style=/.test(b), b.slice(0, 200));
   await page.keyboard.press('Enter');
   await page.keyboard.type('# 제목');
   const h1 = (await until(async () => {
@@ -357,6 +360,19 @@ async function transformBody(page, where, focus, read) {
     return /<h1[^>]*>제목/.test(h) ? h : null;
   })) ?? (await read());
   check(`${where}: 줄 처음 # → 제목 줄(h1)`, /<h1[^>]*>제목/.test(h1) && !h1.includes('# '), h1.slice(0, 300));
+  if (editor) {
+    // 에디터는 Ctrl+Z를 자기 실행 취소 단계로 처리한다. 바꾼 뒤 되돌리면 친 문법이 돌아온다
+    await focus();
+    await page.keyboard.type('**되돌림** ');
+    await until(async () => ((await read()).includes('>되돌림</strong>') ? true : null));
+    // 한 번에 바꾸기 전 글자(친 문법)로 돌아간다 (명령어와 달리 지운 상태로 가지 않는다)
+    await undoOnce(page);
+    const undone = (await until(async () => {
+      const h = await read();
+      return h.includes('**되돌림**') ? h : null;
+    }, { timeout: 1500 })) ?? (await read());
+    check(`${where}: ${firefox ? '실행 취소(에디터)' : 'Ctrl+Z'} 한 번 → 바꾸기 전 글자로`, undone.includes('**되돌림**') && !undone.includes('<strong'), undone.slice(0, 200));
+  }
   const off = await toggleTmd(page, focus);
   check(`${where}: /tmd → 끔`, off.includes('끔'), off);
   await page.keyboard.type('**그대로**');
@@ -850,6 +866,17 @@ const bodyUntil = (page, cond, timeout = 3000) => until(async () => {
   return cond(h) ? h : null;
 }, { timeout }).then(async (h) => h ?? bodyHtml(page));
 
+/** 본문 에디터의 실행 취소 한 번. 테스트 Firefox에서는 Ctrl+Z가 에디터에 닿지 않아(그냥 친 글자도 되돌아가지 않는다) 에디터의 실행 취소를 직접 부른다 */
+async function undoOnce(page) {
+  if (firefox) {
+    await page.evaluate(() => /** @type {any} */ (window).editorCtx.undo.run());
+    return;
+  }
+  await page.keyboard.down('Control');
+  await page.keyboard.press('z');
+  await page.keyboard.up('Control');
+}
+
 async function smoke(browser) {
   const page = await openPage(browser);
   handleDialogs(page);
@@ -886,6 +913,26 @@ async function smoke(browser) {
       await page.keyboard.press('Enter');
       const h1 = await bodyUntil(page, (h) => h.includes('data-test="tlist">사과 apple'));
       check('고르면 본문에 HTML (write.html)', h1.includes('data-test="tlist">사과 apple'), h1.slice(0, 200));
+      // write.html은 에디터로 넣는다 (config.insertRich): 이어 친 글자는 넣은 요소 밖에, Chrome의 인라인 스타일은 붙지 않는다
+      await page.keyboard.type('가 /tlist 사');
+      await pickerUntil(page, (p) => p.items.some((o) => o.includes('사과')));
+      await page.keyboard.press('Enter');
+      const h2 = await bodyUntil(page, (h) => (h.match(/data-test="tlist"/g) ?? []).length === 2);
+      check('write.html 뒤에 친 글자는 넣은 요소 밖', /<\/b>(&nbsp;|\s)가/.test(h2), h2.slice(0, 300));
+      check('줄 중간의 write.html → 인라인 스타일 없음', (h2.match(/data-test="tlist"/g) ?? []).length === 2 && !/style=/.test(h2), h2.slice(0, 300));
+      // 명령어 결과는 실행 취소 한 번에 명령어를 치기 전으로, 한 번 더 하면 명령어 글자가 있던 때로 돌아간다
+      await clearBody(page);
+      await page.keyboard.type('앞 /tlist 사');
+      await pickerUntil(page, (p) => p.items.some((o) => o.includes('사과')));
+      await page.keyboard.press('Enter');
+      await bodyUntil(page, (h) => h.includes('data-test="tlist"'));
+      await undoOnce(page);
+      const u1 = await bodyUntil(page, (h) => !h.includes('tlist'), 1500);
+      check(`명령어 결과 ${firefox ? '실행 취소(에디터)' : 'Ctrl+Z'} 한 번 → 명령어를 치기 전으로`, u1.includes('앞') && !u1.includes('tlist'), u1.slice(0, 200));
+      await undoOnce(page);
+      const u2 = await bodyUntil(page, (h) => h.includes('/tlist 사'), 1500);
+      check('한 번 더 → 명령어 글자가 있던 때로', u2.includes('/tlist 사') && !u2.includes('data-test'), u2.slice(0, 200));
+      await closePicker(page);
       await clearBody(page);
 
       // 후보 이미지: 사이트 CSP 아래에서도 그려지는지 (그리드 모양은 ui가 본다)
@@ -918,7 +965,7 @@ async function smoke(browser) {
       check('/tb (두 번째 스크립트) → 본문에', (await bodyUntil(page, (h) => h.includes('data-test="tb"'))).includes('data-test="tb"'));
 
       // 입력 변환 (/tmd): 사이트 에디터에서 굵은 글씨·제목 줄 바꾸기
-      await transformBody(page, '입력 변환(본문 에디터)', () => clearBody(page), () => bodyHtml(page));
+      await transformBody(page, '입력 변환(본문 에디터)', () => clearBody(page), () => bodyHtml(page), { editor: true });
       await clearBody(page);
 
       // 이미지 업로드 (테스트 브라우저는 아카라이브 쓰기 요청을 막으므로 "올리지 못함"까지 온다)

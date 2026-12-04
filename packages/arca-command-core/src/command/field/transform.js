@@ -70,10 +70,9 @@ export function setupFieldTransforms(signal, busy) {
     try {
       if ('block' in r) {
         if (spot.rich) spot.block(start, spot.caret, r.block);
-      } else if (typeof r.write === 'string') {
-        spot.replace(start, spot.caret, r.write);
       } else {
-        spot.replaceRich(start, spot.caret, r.write);
+        // 실행 취소 한 번에 바꾸기 전 글자(사용자가 친 문법)로 돌아간다
+        spot.write(start, spot.caret, r.write);
       }
     } finally {
       applying = false;

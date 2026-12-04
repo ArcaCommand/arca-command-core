@@ -391,8 +391,8 @@ export function setupFieldCommands(signal) {
    */
   function write(cmd, content) {
     if (!isIntact(cmd)) return false;
-    if (typeof content === 'string') cmd.spot.replace(cmd.start, cmd.end, content);
-    else cmd.spot.replaceRich(cmd.start, cmd.end, content);
+    // 실행 취소 한 번에 명령어를 치기 전으로 돌아가게 명령어 글자를 지운 상태도 단계로 남긴다
+    cmd.spot.write(cmd.start, cmd.end, content, { removeFirst: true });
     return true;
   }
 
