@@ -11,8 +11,9 @@ packages/
 │  ├─ store.js          # 명령어·공통 설정 값 저장 (storage에 명령어 이름·`common:<섹션>` 키로, 기본값과 다른 것만)
 │  ├─ menu.js           # setupClientMenu: Tampermonkey 메뉴를 연결 상태에 따라 `설정`·`⚠ 아카커맨드 필요`·`⚠ 아카커맨드 버전이 맞지 않음`으로
 │  ├─ notice.js         # setupClientNotice: 아카커맨드가 없을 때(아카커맨드 설치 카드)·프로토콜 버전이 맞지 않거나 이어지지 못했을 때(스크립트별 목록 카드, [다시 연결]) 화면 아래 안내 (스크립트가 여럿이어도 하나)
-│  ├─ theme.js          # THEME_CSS (arca-command-client/theme): 모든 화면이 함께 쓰는 색 변수와 all: initial·color-scheme. NOTICE_CSS, key-hint.js를 다시 내보낸다
+│  ├─ theme.js          # THEME_CSS (arca-command-client/theme): 모든 화면이 함께 쓰는 색 변수와 all: initial·color-scheme. NOTICE_CSS, key-hint.js·key-leaks.js를 다시 내보낸다
 │  ├─ key-hint.js       # 키 안내 (renderKeyHint·KEY_HINT_CSS): 팔레트·피커 상태 표시줄과 기능의 화면 안내문이 함께 쓰는 키 모양(kbd)
+│  ├─ key-leaks.js      # 키 격리 (stopKeyLeaks): 아카커맨드와 기능의 화면이 함께 쓰는, Shadow DOM 호스트 안의 키가 사이트에 새지 않게 하는 도우미
 │  ├─ protocol.js       # 메시지 프로토콜 (arca-command-client/protocol): 이벤트 이름·메시지 종류·프로토콜 버전, 파일 싣기(toWire·fromWire), PAGE, 라이브러리 이름·버전 비교(serviceScript·satisfies). compat.js를 다시 내보낸다
 │  └─ compat.js         # 호환 층 (고정): announce 보내기·받기(sendAnnounce·listenAnnounce·readAnnounce), 안내 배너의 속성·줄 모양(readNoticeEntries)
 ├─ arca-command-core/src/ # 아카커맨드
@@ -39,7 +40,7 @@ packages/
 │  │     ├─ flag-line.js # 옵션 바: 목록과 상태 표시줄 사이에 명령어 옵션(플래그)을 칩으로 (내용은 command-line.js의 flagLine)
 │  │     ├─ picture.js  # 후보 이미지: 후보의 picture 키로 명령어의 picture(key)에서 이미지(Blob)를 받아 동그란 canvas로 (받기 전에는 twemoji)
 │  │     └─ twemoji.js  # 이모지 → 인라인 SVG (twemoji). CSP 때문에 <img>를 쓰지 않는다
-│  ├─ platform/         # log·dom·ime-keys·http·local-cache·debug-gate·storage
+│  ├─ platform/         # log·dom(deepActiveElement·isTypingTarget)·ime-keys·http·local-cache·debug-gate·storage
 │  ├─ site/             # 아카라이브에 대한 지식. 사이트가 바뀌면 여기를 고친다
 │  │  ├─ page.js        # 페이지 종류 판별
 │  │  ├─ theme.js       # 사이트 어두운 테마 판별 (isDarkPage), 섀도 호스트 속성(HOST_ATTRIBUTE = 공개 프로토콜 data-arca-command), 열린 화면 테마 따라가기 (followSiteTheme)

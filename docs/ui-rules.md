@@ -7,7 +7,7 @@
 ## Shadow DOM · 키 격리
 
 - 사이트 위에 띄우는 UI(팝업 등)는 Shadow DOM 안에 만들고, 스타일은 `import css from './style.css?inline'`로 문자열을 받아 그 안에 넣는다.
-- 호스트에는 반드시 `stopKeyLeaks(host, onKeyDown)`(`platform/dom.js`)를 건다.
+- 호스트에는 반드시 `stopKeyLeaks(host, onKeyDown)`를 건다. **`arca-command-client`의 것 한 곳만** 쓴다(`packages/arca-command-client/src/key-leaks.js`. 아카커맨드는 `arca-command-client/theme`에서, 기능 쪽은 `arca-command-client`에서 가져온다). `platform/`에 복사본을 두지 않는다.
 - 이 헬퍼는 `keydown`·`keyup`·`keypress`를 window capture에서 끊는다. 대신 이벤트가 안쪽 요소까지 내려가지 않으므로 **Shadow DOM 안 요소에 keydown 핸들러를 붙이지 말고** `onKeyDown`에서 `e.composedPath()[0]`로 대상을 구분해 처리한다. 버린 뒤에는 돌려받은 함수를 호출해 핸들러를 뗀다.
 
 ## 색·글꼴
