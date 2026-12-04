@@ -34,6 +34,9 @@
 - 사용자는 `https://github.com/ArcaCommand/arca-command-core/releases/latest/download/<파일>`로 설치·업데이트한다. 그래서 새 Release가 곧 최신 버전이 된다. Release를 손으로 만들거나 지우지 않는다.
 - `arca-command-client`는 `.github/workflows/publish-client.yml`이 `main`에 그 패키지가 바뀌어 올라올 때 `packages/arca-command-client/package.json`의 버전을 보고, npm에 그 버전이 없으면 올린다. 버전에 `-`가 들어가면(`0.2.0-beta.1`) `latest`가 아니라 `next` 태그로 올린다.
   - 인증은 npm의 Trusted Publisher(OIDC)로 하고 토큰을 두지 않는다. npm 패키지 설정에 등록한 워크플로 파일 이름과 같아야 하므로 `publish-client.yml`의 이름을 바꾸면 npm 쪽 설정도 바꾼다.
+- `create-arca-command`도 같은 방식으로 `.github/workflows/publish-create.yml`이 `packages/create-arca-command/package.json`의 버전을 보고 npm에 올린다. Trusted Publisher는 npm에 이미 있는 패키지에만 등록할 수 있으므로 첫 버전만 사용자가 손으로 올린 뒤 등록한다.
+  - `arca-command-client` 버전을 올리면 `packages/create-arca-command/src/generate.js`의 `VERSIONS['arca-command-client']`도 같은 커밋에서 올리고, 템플릿이 바뀌었으면 `create-arca-command` 버전도 올린다.
+  - 템플릿을 고치면 유닛 테스트(`packages/create-arca-command/test/`) 말고도, 만든 프로젝트를 실제로 설치·`test`·`build`해 본다(pnpm·npm). 화면 예제를 고쳤으면 만든 프로젝트를 `tools/siblings.local.json`에 적고 헤더에 하네스 주소(`include`)를 잠깐 더해 하네스에서 확인한다(템플릿에는 넣지 않는다).
   - 손으로 `npm publish`하지 않는다. 같은 버전은 다시 올릴 수 없다.
   - 메시지 프로토콜을 하위 호환되지 않게 바꾸면(`PROTOCOL`을 올리면) major(0.x 동안은 minor)를 올린다.
 - 배포 시점은 사용자가 정한다.

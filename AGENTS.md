@@ -36,6 +36,7 @@
 | `packages/arca-command-client` | `arca-command-client` (npm) | 명령어·설정·라이브러리 클라이언트, 프로토콜, `THEME_CSS` |
 | `packages/arca-command-core` | `ArcaCommand.user.js` | 명령어 엔진(`command/`), 아카라이브 지식(`site/`), 토스트(`ui/`), 호스트(`host.js`) |
 | `packages/test-client` | 테스트 스크립트 A·B (미배포) | 프로토콜/UI 검증용 클라이언트 |
+| `packages/create-arca-command` | `create-arca-command` (npm) | 클라이언트를 쓰는 새 스크립트 프로젝트 만들기(`templates/`) |
 
 ```
 아카커맨드:  platform · arca-command-client/protocol · theme  ←  command
@@ -46,6 +47,7 @@
 - **스크립트 간 격리**: 다른 스크립트는 아카커맨드를 import하지 않고 `arca-command-client` 메시지로만 통신한다. 아카커맨드의 bare import는 `$`(GM API), `arca-command-client/protocol`, `arca-command-client/theme`뿐이다.
 - **공용 패키지(`shared`) 금지**: `platform/`은 각 저장소에 복사 관리한다.
 - **`arca-command-client` 독립성**: 자기 패키지 밖(`platform/` 포함)을 import하지 않는다.
+- **`create-arca-command`**: 의존성 없는 Node 스크립트로 두고 자기 패키지 밖을 import하지 않는다. 템플릿(`templates/`)은 이 문서와 [docs/ui-rules.md](docs/ui-rules.md)의 기능 쪽 규칙을 따르고, 패키지 매니저는 만드는 사람이 고르므로 pnpm 전용 문법을 쓰지 않는다. 템플릿이 받는 클라이언트 버전(`src/generate.js`의 `VERSIONS`)은 클라이언트 버전과 함께 올린다(`pnpm test`가 확인).
 - **엔진(`command/`) 격리**: `platform/`과 `arca-command-client/protocol`·`theme`만 import한다. 사이트가 바뀌면 깨지는 코드(선택자·DOM 구조·주소 판별·에디터·업로드)와 멤버 지식은 엔진에 두지 않고, `host.js`가 `startCommands`나 콜백(`picture` 등)으로 넘긴다.
 - **단일 진입점**: `command/` 밖에서는 `command/index.js`만 import한다.
 - **공용 코드·빈 파일**: 빈 파일을 미리 만들지 않는다. 공용 코드는 필요 시 `command/`(또는 프로토콜)로 올린다.
