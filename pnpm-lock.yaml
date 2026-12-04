@@ -213,6 +213,8 @@ importers:
         specifier: ^8.1.1
         version: 8.1.1(postcss@8.5.34)(vite@8.4.0(@types/node@26.6.11))
 
+  packages/create-arca-command: {}
+
   packages/test-client:
     dependencies:
       arca-command-client:

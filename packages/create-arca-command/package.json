@@ -1,0 +1,26 @@
+{
+  "name": "create-arca-command",
+  "version": "0.1.0",
+  "description": "아카커맨드(아카라이브 / 명령어 엔진)에 명령어를 더하는 유저스크립트 프로젝트 만들기",
+  "author": "LeKAKiD",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ArcaCommand/arca-command-core.git",
+    "directory": "packages/create-arca-command"
+  },
+  "homepage": "https://github.com/ArcaCommand/arca-command-core#readme",
+  "bugs": "https://github.com/ArcaCommand/arca-command-core/issues",
+  "keywords": ["userscript", "tampermonkey", "arca.live", "arca-command", "create"],
+  "bin": {
+    "create-arca-command": "index.js"
+  },
+  "files": ["index.js", "src", "templates", "README.md", "LICENSE"],
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

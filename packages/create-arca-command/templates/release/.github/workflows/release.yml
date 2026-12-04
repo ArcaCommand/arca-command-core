@@ -1,0 +1,114 @@
+# main에 올라왔을 때 버전(package.json)이 올라갔으면 배포한다.
+# "올라갔다" = 그 버전의 Release(태그 v<버전>)가 아직 없다. 이미 있으면 아무것도 하지 않는다.
+# Release에는 {{scriptName}}.user.js(설치·downloadURL)·{{scriptName}}.meta.js(updateURL)·LICENSE를 올린다.
+# 사용자는 …/releases/latest/download/<파일>로 받으므로 새 Release가 곧 최신판이 된다.
+name: release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 버전 확인
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "v$version Release가 이미 있다 → 배포하지 않음"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "새 버전 v$version → 배포"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+{{#pnpm}}
+
+      # pnpm 버전은 package.json의 packageManager를 따른다
+      - uses: pnpm/action-setup@v4
+        if: steps.version.outputs.publish == 'true'
+{{^pmVersion}}
+        with:
+          version: latest
+{{/pmVersion}}
+
+      - uses: actions/setup-node@v4
+        if: steps.version.outputs.publish == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: 빌드
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+{{/pnpm}}
+{{#npm}}
+
+      - uses: actions/setup-node@v4
+        if: steps.version.outputs.publish == 'true'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: 빌드
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          npm ci
+          npm run build
+{{/npm}}
+{{#yarn}}
+
+      - uses: actions/setup-node@v4
+        if: steps.version.outputs.publish == 'true'
+        with:
+          node-version: 22
+
+      # Yarn 버전은 package.json의 packageManager를 따른다 (corepack)
+      - name: 빌드
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          corepack enable
+          yarn install --immutable
+          yarn build
+{{/yarn}}
+{{#bun}}
+
+      - uses: oven-sh/setup-bun@v2
+        if: steps.version.outputs.publish == 'true'
+
+      - name: 빌드
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+{{/bun}}
+
+      - name: Release 만들기
+        if: steps.version.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "v$VERSION" \
+            dist/{{scriptName}}.user.js \
+            dist/{{scriptName}}.meta.js \
+            LICENSE \
+            --target "$GITHUB_SHA" \
+            --title "{{displayName}} v$VERSION" \
+            --generate-notes
