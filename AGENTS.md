@@ -56,7 +56,7 @@
 
 ## 명령어 · UI · 코드 핵심 규칙
 
-- **명령어**: 기능은 입력 필드 키를 직접 받지 않고 `CommandDef` 콜백·JSON 직렬화 값만 주고받는다. 플래그 파싱은 `command/command-line.js` 한 곳에서만 처리한다. (상세: [docs/command-spec.md](docs/command-spec.md))
+- **명령어**: 기능은 입력 필드 키를 직접 받지 않고 `CommandDef` 콜백·JSON 직렬화 값만 주고받는다. 친 글자를 그 자리에서 바꾸는 기능(마크다운 입력 모드 등)은 `registerTransform`으로 등록한다. 플래그 파싱은 `command/command-line.js` 한 곳에서만 처리한다. (상세: [docs/command-spec.md](docs/command-spec.md))
 - **UI**: 모든 팝업·화면은 Shadow DOM 안에 만들고 `THEME_CSS`(`--acc-*` 변수)를 붙인다. 호스트에는 `data-arca-command` 속성(`client.hostAttribute`)과 `stopKeyLeaks(host, onKeyDown)`(`arca-command-client`의 것)를 반드시 걸고, 안쪽 요소에 `keydown` 핸들러를 직접 달지 않는다. (상세: [docs/ui-rules.md](docs/ui-rules.md))
 - **패키지 매니저**: **pnpm만 사용**한다(`npm install`·`npx` 대신 `pnpm`·`pnpm exec`).
 - **GM API·빌드**: `GM_*`는 전역이 아니라 `import { ... } from '$'`로 가져오고, `@grant`는 `autoGrant`에 맡긴다. 메타데이터 수정은 `userscript.meta.js`만 고친다. 빌드 타겟은 `chrome117`·`firefox130`.
