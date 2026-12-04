@@ -38,10 +38,11 @@ export function insertHtml(html) {
  * 이 에디터는 Ctrl+Z를 자기 실행 취소 단계로 처리하므로 에디터로 넣는다. 그 칸이 이 에디터가 아니면 false.
  * (Firefox에서는 unsafeWindow의 요소와 이쪽 요소를 ===로 견줄 수 없어 선택자로 본다)
  * removeFirst면 고른 글자를 먼저 지우고 그 상태도 실행 취소 단계로 남긴다. Ctrl+Z 한 번에 고른 글자(명령어)를 치기 전으로,
- * 한 번 더 누르면 고른 글자가 있던 때로 돌아간다
- * @param {HTMLElement} field 엔진이 넣으려는 칸 @param {string} html @param {{ removeFirst?: boolean }} [opts]
+ * 한 번 더 누르면 고른 글자가 있던 때로 돌아간다. settle(엔진이 커서 자리를 정리)은 넣은 뒤, 마지막 실행 취소 단계 전에 부른다
+ * (에디터의 html.insert는 넣는 html의 보이지 않는 글자(\u200B)를 지우므로, 커서를 인라인 요소 밖에 두는 일은 넣은 뒤 엔진이 DOM으로 한다)
+ * @param {HTMLElement} field 엔진이 넣으려는 칸 @param {string} html @param {{ removeFirst?: boolean, settle?: () => void }} [opts]
  */
-export function replaceSelectionHtml(field, html, { removeFirst = false } = {}) {
+export function replaceSelectionHtml(field, html, { removeFirst = false, settle } = {}) {
   const editor = /** @type {any} */ (unsafeWindow).editorCtx;
   if (!editor?.html?.insert || !field.matches(RICH_EDITOR)) return false;
   editor.undo?.saveStep?.();
@@ -49,12 +50,13 @@ export function replaceSelectionHtml(field, html, { removeFirst = false } = {}) 
     editor.selection.remove();
     editor.undo?.saveStep?.();
   }
-  // 커서 표시(line 결과의 `<span data-caret></span>`)는 에디터가 빈 span·빈 요소와 함께 지우므로 에디터의 커서 표시로 바꿔 넣는다
+  // 커서 표시(write·line 결과의 `<span data-caret></span>`)는 에디터가 빈 span·빈 요소와 함께 지우므로 에디터의 커서 표시로 바꿔 넣는다
   const caret = String(html).includes(CARET_MARK);
   editor.html.insert(caret ? String(html).replace(CARET_MARK, FR_MARKERS) : String(html));
   if (caret) editor.selection?.restore?.();
   dropTrailingBr();
   keepTrailingNbsp();
+  settle?.();
   editor.undo?.saveStep?.();
   return true;
 }
@@ -89,7 +91,7 @@ function keepTrailingNbsp() {
   setTimeout(() => ac.abort(), 1000);
 }
 
-/** 엔진이 line 결과의 html에 두는 커서 표시 (command/transforms.js의 CARET_MARK) */
+/** 엔진이 write·line 결과의 html에서 받는 커서 표시 (command/transforms.js의 CARET_MARK) */
 const CARET_MARK = '<span data-caret></span>';
 /** 에디터(Froala)의 커서 표시 (시작·끝). 넣은 뒤 selection.restore()가 이 자리에 커서를 둔다 */
 const FR_MARKERS =

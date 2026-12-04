@@ -337,7 +337,7 @@ async function toggleTmd(page, focus) {
 }
 
 /**
- * 본문에서 입력 변환을 본다: 친 `**굵게**`가 굵은 글씨로, 줄 처음의 `# `가 제목 줄로. 모드를 끄면 바꾸지 않는다
+ * 본문에서 입력 변환을 본다: 친 `**굵게**`가 굵은 글씨로(이어 친 글자는 그 밖에, 보이지 않는 글자는 남지 않게), 줄 처음의 `# `가 제목 줄로. 모드를 끄면 바꾸지 않는다
  * @param {any} page @param {string} where 결과 이름 앞에 붙일 곳 @param {() => Promise<void>} focus 본문을 비우고 커서를 둔다 @param {() => Promise<string>} read 본문 HTML
  * @param {{ editor?: boolean }} [opts] editor: 사이트 에디터(Froala)로 넣는지. 넣은 HTML에 인라인 스타일이 없고 Ctrl+Z로 되돌아가는지도 본다
  *   (에디터가 없는 하네스는 execCommand로 넣어 Chrome이 스타일을 덧붙인다)
@@ -350,8 +350,16 @@ async function transformBody(page, where, focus, read, { editor = false } = {}) 
     const h = await read();
     return h.includes('이어') ? h : null;
   })) ?? (await read());
-  check(`${where}: **굵게** 뒤 공백 → <strong>`, /<strong data-test="tmd"[^>]*>굵게<\/strong>/.test(b) && !b.includes('**'), b.slice(0, 200));
-  check(`${where}: 이어 친 글자는 굵은 글씨 밖`, !/이어\s*<\/strong>/.test(b), b.slice(0, 200));
+  check(`${where}: **굵게** → <strong>`, /<strong data-test="tmd"[^>]*>굵게<\/strong>/.test(b) && !b.includes('**'), b.slice(0, 200));
+  check(`${where}: 이어 친 글자는 굵은 글씨 밖`, /<\/strong>(\s|&nbsp;)이어/.test(b), b.slice(0, 200));
+  // 바로 문장부호를 쳐도 공백이 끼지 않고, 보이지 않는 글자(\u200B)가 남지 않는다
+  await page.keyboard.type(' **마침**.');
+  const dot = (await until(async () => {
+    const h = await read();
+    return h.includes('</strong>.') ? h : null;
+  })) ?? (await read());
+  check(`${where}: **마침**. → 굵은 글씨 바로 뒤에 마침표`, />마침<\/strong>\./.test(dot), dot.slice(0, 300));
+  check(`${where}: 보이지 않는 글자가 남지 않음`, !dot.includes('\u200B'), JSON.stringify(dot.slice(0, 300)));
   if (editor) check(`${where}: 넣은 HTML에 인라인 스타일 없음 (에디터로 넣음)`, !/style=/.test(b), b.slice(0, 200));
   await page.keyboard.press('Enter');
   await page.keyboard.type('# 제목');
@@ -397,7 +405,7 @@ async function transformBody(page, where, focus, read, { editor = false } = {}) 
   if (editor) {
     // 에디터는 Ctrl+Z를 자기 실행 취소 단계로 처리한다. 바꾼 뒤 되돌리면 친 문법이 돌아온다
     await focus();
-    await page.keyboard.type('**되돌림** ');
+    await page.keyboard.type('**되돌림**');
     await until(async () => ((await read()).includes('>되돌림</strong>') ? true : null));
     // 한 번에 바꾸기 전 글자(친 문법)로 돌아간다 (명령어와 달리 지운 상태로 가지 않는다)
     await undoOnce(page);
@@ -407,6 +415,35 @@ async function transformBody(page, where, focus, read, { editor = false } = {}) 
     }, { timeout: 1500 })) ?? (await read());
     check(`${where}: ${firefox ? '실행 취소(에디터)' : 'Ctrl+Z'} 한 번 → 바꾸기 전 글자로`, undone.includes('**되돌림**') && !undone.includes('<strong'), undone.slice(0, 200));
   }
+  // 굵게 뒤에 글자를 치지 않고 커서만 옮겨도 보이지 않는 글자가 남지 않는다 (에디터가 저장에 쓰는 html.get에도)
+  await focus();
+  await page.keyboard.type('앞 **떠남**');
+  const left = (await until(async () => {
+    const h = await read();
+    return h.includes('>떠남</strong>') ? h : null;
+  })) ?? (await read());
+  check(`${where}: **떠남** → 커서 자리에 보이지 않는 글자를 둠`, left.includes('</strong><span>\u200B</span>'), JSON.stringify(left.slice(0, 200)));
+  if (editor) {
+    const got = await page.evaluate(() => /** @type {any} */ (window).editorCtx.html.get());
+    check(`${where}: 에디터 html.get에 보이지 않는 글자 없음`, got.includes('>떠남</strong>') && !got.includes('\u200B'), JSON.stringify(got.slice(0, 200)));
+  }
+  await page.evaluate(() => {
+    // 본문 칸 안의 글자만 (하네스는 data-field="body", 사이트는 에디터)
+    const field = document.querySelector('[data-field="body"]') ?? document.querySelector('.fr-element');
+    if (!field) return;
+    const t = document.evaluate('.//text()[contains(., "앞")]', field, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+    if (!t) return;
+    const r = document.createRange();
+    r.setStart(t, 0);
+    r.collapse(true);
+    getSelection()?.removeAllRanges();
+    getSelection()?.addRange(r);
+  });
+  const gone = (await until(async () => {
+    const h = await read();
+    return h.includes('>떠남</strong>') && !h.includes('\u200B') ? h : null;
+  }, { timeout: 1500 })) ?? (await read());
+  check(`${where}: 커서가 떠나면 보이지 않는 글자를 지움`, gone.includes('>떠남</strong>') && !gone.includes('\u200B'), JSON.stringify(gone.slice(0, 200)));
   const off = await toggleTmd(page, focus);
   check(`${where}: /tmd → 끔`, off.includes('끔'), off);
   await page.keyboard.type('**그대로**');

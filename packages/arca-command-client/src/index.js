@@ -86,6 +86,8 @@ export { PAGE };
  * @property {unknown} value     JSON으로 옮길 수 있는 값
  * @property {Candidate[]} [options]
  *
+ * 명령어 결과. write.html 안의 `<span data-caret></span>` 자리에 커서를 둔다(없으면 넣은 것 뒤).
+ * html이 인라인 요소(<strong> 등)로 끝나면 이어 친 글자는 그 요소 밖에 들어간다
  * @typedef {void | { write: string | { html: string, text: string } } | { remove: true } | { open: 'list' | 'grid' }} ResultValue
  * @typedef {ResultValue | Promise<ResultValue>} Result
  *
@@ -123,7 +125,8 @@ export { PAGE };
  * @property {string} data       방금 친 글자
  *
  * 입력 변환 결과. 없으면 바꾸지 않는다
- * - { length, write }: before 끝의 length자를 바꿔 쓴다 (문자열은 글자, { html, text }는 본문에 html·댓글창에 text)
+ * - { length, write }: before 끝의 length자를 바꿔 쓴다 (문자열은 글자, { html, text }는 본문에 html·댓글창에 text).
+ *   html 안의 `<span data-caret></span>` 자리에 커서를 둔다(없으면 넣은 것 뒤). html이 인라인 요소(<strong> 등)로 끝나면 이어 친 글자는 그 요소 밖에 들어간다
  * - { length, block }: before 끝의 length자를 지우고 그 줄을 block 모양으로 바꾼다 (본문만)
  * - { line }: 커서가 있는 줄 전체를 본문은 line.html(블록 요소도 된다. 예: <details>)로, 댓글창은 line.text로 바꾼다.
  *   html 안의 `<span data-caret></span>` 자리에 커서를 둔다. 바꾼 블록이 본문의 마지막이면 뒤에 빈 줄을 둔다.

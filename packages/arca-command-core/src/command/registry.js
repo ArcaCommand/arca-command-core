@@ -73,7 +73,8 @@
  * @property {Candidate[]} candidates
  *
  * 입력 필드에서 enter·pick이 돌려줄 수 있는 것. 없으면 아무것도 하지 않는다. Promise여도 된다
- * - write: 명령어 글자(`/`부터 커서까지)를 바꿔 쓴다. 문자열은 글자, { html, text }는 rich 칸에 html·plain 칸에 text
+ * - write: 명령어 글자(`/`부터 커서까지)를 바꿔 쓴다. 문자열은 글자, { html, text }는 rich 칸에 html·plain 칸에 text.
+ *   html 안의 `<span data-caret></span>` 자리에 커서를 둔다(없으면 넣은 것 뒤). html이 인라인 요소로 끝나면 이어 친 글자는 그 요소 밖에 들어간다
  * - remove: 명령어 글자를 지운다
  * - open: 'list' 인자 없는 suggest 결과를 목록으로, 'grid' 검색창과 그리드를 연다 (enter에서)
  * 명령어 글자가 그 사이 바뀌었으면 쓰거나 지우지 않는다

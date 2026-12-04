@@ -1,5 +1,6 @@
 import { deepActiveElement } from '../../platform/dom.js';
 import { getConfig } from '../config.js';
+import { CARET_MARK } from '../transforms.js';
 
 /**
  * 명령어를 그 자리에서 바로 실행하는 입력 필드를 다룬다. 어느 칸인지는 startCommands()의 richFields·plainFields로 받는다.
@@ -34,6 +35,8 @@ export function isCommandField(el) {
  * @property {(start: number, end: number, content: string | { html: string, text: string }, opts?: { removeFirst?: boolean }) => void} write
  *   명령어·입력 변환의 결과(write)로 범위를 바꾼다 (실행 취소 가능). 문자열은 글자, { html, text }는 HTML을 넣을 수 있는 칸(본문)에 html을, 아닌 칸(댓글창)에 text를.
  *   본문은 사이트 에디터가 있으면(config의 insertRich) 그것으로 넣는다(글자도 HTML로 바꿔서).
+ *   html 안의 `<span data-caret></span>` 자리에 커서를 두고, 없으면 넣은 것 뒤에 둔다. html이 인라인 요소(<strong> 등)로 끝나면
+ *   이어 친 글자가 그 요소 밖에 들어가게 한다 (caretOutsideInline)
  *   removeFirst면 범위를 먼저 지운 상태도 실행 취소 단계로 남긴다 (Ctrl+Z 한 번에 명령어를 치기 전으로)
  * @property {(start: number, end: number) => void} remove  범위를 지우고 커서를 그 자리에 둔다 (실행 취소 가능).
  *   본문에서 그 줄이 비면 에디터가 빈 줄에 두는 `<br>`을 되살려 이어 쓰거나 붙여넣을 수 있게 한다
@@ -101,7 +104,11 @@ function richSpot(editor, node, offset) {
       editor.focus();
       select(start, end);
       if (typeof content !== 'string') {
-        insertHtml(editor, content.html, removeFirst);
+        const html = content.html;
+        const tag = html.includes(CARET_MARK) ? null : trailingInlineTag(html);
+        insertHtml(editor, html, removeFirst, () => {
+          if (!placeCaretMark(editor) && tag) caretOutsideInline(editor, tag);
+        });
         return;
       }
       if (getConfig().insertRich?.(editor, textHtml(content), { removeFirst })) return;
@@ -441,12 +448,17 @@ function insertText(field, text) {
 /**
  * 본문(contenteditable)의 지금 선택 영역을 html로 바꾼다. 사이트 에디터가 넣어 주면(config의 insertRich) 그것으로,
  * 아니면 실행 취소가 되도록 insertHTML을 쓴다 (Chrome은 넣은 요소에 인라인 스타일을 덧붙이기도 한다)
+ * settle은 넣은 뒤 커서 자리를 정리한다 (사이트 에디터는 마지막 실행 취소 단계를 남기기 전에 부른다)
+ * @param {HTMLElement} editor @param {string} html @param {boolean} [removeFirst] @param {() => void} [settle]
  */
-function insertHtml(editor, html, removeFirst = false) {
-  if (getConfig().insertRich?.(editor, html, { removeFirst })) return;
+function insertHtml(editor, html, removeFirst = false, settle = () => {}) {
+  if (getConfig().insertRich?.(editor, html, { removeFirst, settle })) return;
   // 먼저 지우면 브라우저의 실행 취소 단계도 지운 상태에 하나 남는다
   if (removeFirst) document.execCommand('insertText', false, '');
-  if (document.execCommand('insertHTML', false, html)) return;
+  if (document.execCommand('insertHTML', false, html)) {
+    settle();
+    return;
+  }
   // execCommand가 막힌 환경을 위한 대체 경로
   const sel = getSelection();
   const range = sel.getRangeAt(0);
@@ -458,7 +470,150 @@ function insertHtml(editor, html, removeFirst = false) {
   range.collapse(true);
   sel.removeAllRanges();
   sel.addRange(range);
+  settle();
   editor.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertHTML' }));
+}
+
+/** 커서를 인라인 요소 밖에 두려고 넣는 보이지 않는 글자 */
+export const ZWSP = '\u200B';
+
+/** 인라인 요소로 보지 않는 것 (줄·블록, 글자를 담지 않는 요소) */
+const NOT_INLINE = new Set([
+  'P', 'DIV', 'LI', 'UL', 'OL', 'DL', 'DT', 'DD', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'PRE', 'HR', 'ADDRESS', 'CENTER',
+  'TABLE', 'THEAD', 'TBODY', 'TFOOT', 'TR', 'TD', 'TH', 'CAPTION', 'DETAILS', 'SUMMARY', 'FIGURE', 'FIGCAPTION',
+  'SECTION', 'ARTICLE', 'ASIDE', 'HEADER', 'FOOTER', 'NAV', 'MAIN', 'FORM', 'FIELDSET',
+  'BR', 'IMG', 'INPUT', 'WBR', 'IFRAME', 'VIDEO', 'AUDIO', 'CANVAS', 'svg', 'SVG',
+]);
+
+/** @param {Node} n */
+const isInline = (n) => n.nodeType === Node.ELEMENT_NODE && !NOT_INLINE.has(/** @type {Element} */ (n).tagName.toUpperCase());
+
+/**
+ * html이 인라인 요소(<strong>·<em>·<code>·<a> 등)로 끝나면 그 마지막 닫는 태그 이름(대문자). 아니면 null
+ * @param {string} html
+ */
+export function trailingInlineTag(html) {
+  const m = /<\/([a-z][a-z0-9-]*)\s*>\s*$/i.exec(html);
+  if (!m) return null;
+  const tag = m[1].toUpperCase();
+  return NOT_INLINE.has(tag) ? null : tag;
+}
+
+/** el 안에서 offset 뒤로 글자를 담은 것이 없는지 (빈 텍스트 노드만 있는지) @param {Node} el @param {number} offset */
+const endsAt = (el, offset) => [...el.childNodes].slice(offset).every((n) => n.nodeType === Node.TEXT_NODE && !n.textContent);
+
+/** @param {Node} n */
+const indexOf = (n) => Array.prototype.indexOf.call(n.parentNode?.childNodes ?? [], n);
+
+/**
+ * 인라인 요소로 끝나는 html을 넣은 뒤 커서가 그 요소 안 끝(또는 요소 바로 뒤의 경계)에 있으면, 브라우저는 이어 친 글자를 요소 안에 넣는다.
+ * 요소 뒤에 보이지 않는 글자(ZWSP) 하나를 담은 텍스트 노드를 두고 커서를 그 글자 뒤에 둔다. 공백을 덧붙이지 않으므로 바로 문장부호를 쳐도 붙는다.
+ * 이 글자는 그 자리에 글자를 치거나 커서가 떠나면 지운다(dropZwspLater). 사이트 에디터(Froala)도 글자를 칠 때 지운다.
+ * 커서가 요소 끝이 아니면(사용자가 이미 옮겼으면) 아무것도 하지 않는다
+ * @param {HTMLElement} editor @param {string} tag 넣은 html의 마지막 닫는 태그 (trailingInlineTag). 커서 바깥쪽 인라인 요소 가운데 이 태그를 넘는다
+ * @returns {boolean} 커서를 옮겼는지
+ */
+export function caretOutsideInline(editor, tag) {
+  const sel = getSelection();
+  if (!sel?.rangeCount || !sel.isCollapsed || !sel.focusNode || !editor.contains(sel.focusNode)) return false;
+  /** @type {Node} */
+  let node = sel.focusNode;
+  let offset = sel.focusOffset;
+  /** 커서가 끝에 있는 인라인 요소 (안쪽부터) @type {Element[]} */
+  const passed = [];
+  while (node !== editor && node.parentNode) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      if (offset < /** @type {Text} */ (node).length) return false;
+    } else if (isInline(node) && endsAt(node, offset)) {
+      passed.push(/** @type {Element} */ (node));
+    } else {
+      break;
+    }
+    offset = indexOf(node) + 1;
+    node = node.parentNode;
+  }
+  // 커서가 요소 경계(줄 안, 인라인 요소 바로 뒤)에 있을 때
+  const prev = node.childNodes[offset - 1];
+  if (!passed.length && prev && isInline(prev)) passed.push(/** @type {Element} */ (prev));
+  const target = passed.find((el) => el.tagName.toUpperCase() === tag) ?? passed[0];
+  if (!target) return false;
+  // 빈 span으로 감싼다. 사이트 에디터(Froala)는 키를 뗄 때 커서가 든 요소에 보이지 않는 글자와 다른 글자가 함께 있으면
+  // 보이지 않는 글자를 지우고 커서를 요소 경계로 되돌린다(줄 요소 바로 아래에 두면 굵게 안으로 돌아간다). span 안에는 그 글자뿐이라 두고 간다
+  const box = document.createElement('span');
+  const t = document.createTextNode(ZWSP);
+  box.append(t);
+  target.after(box);
+  const r = document.createRange();
+  r.setStart(t, 1);
+  r.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(r);
+  dropZwspLater(box);
+  return true;
+}
+
+/** 지우기를 기다리는 보이지 않는 글자의 정리 신호 @type {AbortController | null} */
+let zwspPending = null;
+
+/**
+ * caretOutsideInline이 둔 보이지 않는 글자와 감싼 span을 지운다. 저장된 글에 남지 않게 한다.
+ * - span에 글자를 쳤으면(input) 보이지 않는 글자를 지우고 span을 벗긴 뒤 커서를 다시 둔다. 입력 변환이 보는 글자(before)에 섞이지 않게
+ *   엔진의 input 처리(document capture)보다 먼저 받는다(window capture).
+ * - 커서가 span을 떠났는데 보이지 않는 글자만 있으면 span을 지운다.
+ * - 한글 조합 중에는 건드리지 않는다(조합이 깨진다). 조합이 끝나면 지운다.
+ * @param {HTMLElement} box
+ */
+function dropZwspLater(box) {
+  zwspPending?.abort();
+  const ac = new AbortController();
+  zwspPending = ac;
+  const { signal } = ac;
+  let composing = false;
+  const done = () => {
+    ac.abort();
+    if (zwspPending === ac) zwspPending = null;
+  };
+  const clean = () => {
+    if (composing) return;
+    if (!box.isConnected) return done();
+    const sel = getSelection();
+    const focus = sel?.focusNode ?? null;
+    const inside = !!focus && box.contains(focus);
+    if (!(box.textContent ?? '').replaceAll(ZWSP, '') && !box.querySelector('img, br')) {
+      if (inside) return;
+      box.remove();
+      return done();
+    }
+    // 커서가 든 텍스트 노드와 위치를 기억해 두고 보이지 않는 글자를 지운다
+    let at = inside && focus?.nodeType === Node.TEXT_NODE ? /** @type {number} */ (sel?.focusOffset) : -1;
+    const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    for (let n = /** @type {Text | null} */ (walker.nextNode()); n; n = /** @type {Text | null} */ (walker.nextNode())) {
+      for (let i = n.data.indexOf(ZWSP); i >= 0; i = n.data.indexOf(ZWSP)) {
+        n.deleteData(i, 1);
+        if (n === focus && i < at) at--;
+      }
+    }
+    box.replaceWith(...box.childNodes);
+    // 커서를 다시 둔다. 커서가 든 글자를 지운 뒤 그대로 두면 Chrome에서 다음 Enter가 줄을 나누지 못한다
+    if (sel && focus && at >= 0 && focus.isConnected) {
+      const r = document.createRange();
+      r.setStart(focus, at);
+      r.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(r);
+    }
+    done();
+  };
+  window.addEventListener('input', (e) => {
+    const ie = /** @type {InputEvent} */ (e);
+    if (!ie.isComposing && ie.inputType !== 'insertCompositionText') clean();
+  }, { capture: true, signal });
+  window.addEventListener('compositionstart', () => (composing = true), { capture: true, signal });
+  window.addEventListener('compositionend', () => {
+    composing = false;
+    setTimeout(clean, 0);
+  }, { capture: true, signal });
+  document.addEventListener('selectionchange', clean, { signal });
 }
 
 /** 글자를 본문에 넣을 HTML로 (공백이 접히지 않게: 이어진 공백·끝 공백은 &nbsp;) @param {string} text */
@@ -504,7 +659,7 @@ function textareaRect(ta, start, end) {
   mirror.textContent = value.slice(0, start);
   const mark = document.createElement('span');
   // 빈 범위도 높이를 갖게 한다
-  mark.textContent = value.slice(start, end) || '​';
+  mark.textContent = value.slice(start, end) || '\u200B';
   mirror.append(mark);
   document.body.append(mirror);
   const m = mirror.getBoundingClientRect();

@@ -25,7 +25,8 @@
  * @property {string} data       방금 친 글자
  *
  * 변환 결과. 없으면(null·undefined) 바꾸지 않는다
- * - write: before 끝의 length자를 바꿔 쓴다. 문자열은 글자, { html, text }는 rich 칸에 html·plain 칸에 text
+ * - write: before 끝의 length자를 바꿔 쓴다. 문자열은 글자, { html, text }는 rich 칸에 html·plain 칸에 text.
+ *   html 안의 CARET_MARK 자리에 커서를 둔다(없으면 넣은 것 뒤). html이 인라인 요소로 끝나면 이어 친 글자는 그 요소 밖에 들어간다
  * - block: before 끝의 length자를 지우고 그 줄을 block 모양으로 바꾼다 (rich 칸만. plain 칸에서는 아무것도 하지 않는다)
  * - line: 커서가 있는 줄 전체를 rich 칸은 html(블록 요소도 된다. 예: <details>)로, plain 칸은 text로 바꾼다.
  *   html 안의 CARET_MARK(`<span data-caret></span>`) 자리에 커서를 둔다(없으면 넣은 것 뒤). 바꾼 블록이 칸의 마지막이면 뒤에 빈 줄을 둔다.
@@ -39,7 +40,7 @@
 /** 줄 모양으로 받는 것 */
 export const BLOCK_KINDS = Object.freeze(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'pre', 'ul', 'ol']);
 
-/** line 결과의 html에서 커서를 둘 자리 */
+/** write·line 결과의 html에서 커서를 둘 자리 */
 export const CARET_MARK = '<span data-caret></span>';
 
 /** transform에 넘기는 before의 최대 길이 */

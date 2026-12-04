@@ -2,8 +2,8 @@ import { client } from '../client.js';
 
 /**
  * /tmd: 입력 변환(client.registerTransform)을 테스트한다. 이름 뒤 Enter로 켜고 끄는 마크다운 입력 모드.
- * - `**글자**` 뒤에 공백을 치면 → 본문은 `<strong data-test="tmd">글자</strong>&nbsp;`, 댓글창은 `[글자] `.
- *   굵은 글씨 바로 뒤에 커서를 두면 이어 친 글자가 굵은 글씨 안에 들어가므로, 공백을 칠 때 바꾸고 뒤에 공백을 둔다
+ * - `**글자**`의 닫는 `*`를 치면 → 본문은 `<strong data-test="tmd">글자</strong>`, 댓글창은 `[글자]`.
+ *   이어 친 글자는 아카커맨드가 굵은 글씨 밖에 넣는다(인라인 요소로 끝나는 write)
  * - 줄 처음의 `# ` → 그 줄을 제목(h1)으로 (본문만), `- ` → 목록(ul)으로 (본문만)
  * - 줄에 `::: `만 치면 → 그 줄을 접기(<details>)로, 커서는 접기 제목에 (본문만. line 결과)
  * 명령어로 켜 두는 기능이라 설정 화면에서 명령어를 끄면 모드도 끈다.
@@ -24,10 +24,10 @@ export default function transformCommand(signal) {
     client.registerTransform(
       {
         places: ['body', 'comment'],
-        triggers: [' '],
+        triggers: [' ', '*'],
         transform({ before, lineStart, lineEnd, rich }) {
-          const bold = before.match(/\*\*([^*\s][^*]*)\*\* $/);
-          if (bold) return { length: bold[0].length, write: { html: `<strong data-test="tmd">${escapeHtml(bold[1])}</strong>&nbsp;`, text: `[${bold[1]}] ` } };
+          const bold = before.match(/\*\*([^*\s][^*]*)\*\*$/);
+          if (bold) return { length: bold[0].length, write: { html: `<strong data-test="tmd">${escapeHtml(bold[1])}</strong>`, text: `[${bold[1]}]` } };
           if (rich && lineStart && lineEnd && before === '::: ') {
             return { line: { html: '<details data-test="tmd" open><summary><span data-caret></span></summary><p><br></p></details>', text: '' } };
           }
