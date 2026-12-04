@@ -99,14 +99,20 @@ function gitUserName() {
 /**
  * 질문하는 쪽. 묻지 않을 때(--yes, 터미널이 아님)는 기본값을 그대로 돌려준다
  * @param {boolean} interactive
+ * @param {{ input?: NodeJS.ReadableStream, output?: NodeJS.WritableStream, terminal?: boolean }} [streams] 테스트에서 바꾼다
  */
-function createAsker(interactive) {
-  const rl = interactive ? createInterface({ input: process.stdin, output: process.stdout }) : null;
+export function createAsker(interactive, { input = process.stdin, output = process.stdout, terminal } = {}) {
+  const rl = interactive ? createInterface({ input, output, terminal }) : null;
   // rl.question은 질문하기 전에 들어온 줄(파이프로 한꺼번에 넣은 답)을 놓치므로 줄을 차례로 꺼내 읽는다
   const lines = rl?.[Symbol.asyncIterator]();
+  /** @param {string} message */
+  const say = (message) => output.write(`${message}
+`);
   /** @param {string} prompt */
   async function question(prompt) {
-    process.stdout.write(prompt);
+    // 질문을 readline의 프롬프트로 둔다. 따로 출력하면 백스페이스 등으로 줄을 다시 그릴 때 readline이 질문까지 지운다
+    /** @type {NonNullable<typeof rl>} */ (rl).setPrompt(prompt);
+    /** @type {NonNullable<typeof rl>} */ (rl).prompt();
     const next = await /** @type {AsyncIterator<string>} */ (lines).next();
     if (next.done) throw new Error('입력이 끝나 더 묻지 못했습니다');
     return next.value;
@@ -122,7 +128,7 @@ function createAsker(interactive) {
       const answer = (await question(`${label}${fallback ? ` (${fallback})` : ''}: `)).trim() || fallback;
       const err = validate(answer);
       if (!err) return answer;
-      console.log(`  ${err}`);
+      say(`  ${err}`);
     }
   }
   /** @param {string} label @param {boolean} fallback */
@@ -133,7 +139,7 @@ function createAsker(interactive) {
       if (!answer) return fallback;
       if (['y', 'yes', 'ㅛ'].includes(answer)) return true;
       if (['n', 'no', 'ㅜ'].includes(answer)) return false;
-      console.log('  y 또는 n으로 답합니다');
+      say('  y 또는 n으로 답합니다');
     }
   }
   /** @param {string} label @param {readonly string[]} choices @param {string} fallback */

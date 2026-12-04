@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { main, readArgs } from '../src/cli.js';
+import { createAsker, main, readArgs } from '../src/cli.js';
 
 describe('readArgs', () => {
   it('켜고 끄는 옵션은 주지 않으면 undefined', () => {
@@ -60,5 +61,44 @@ describe('main (묻지 않고)', () => {
     fs.mkdirSync(path.join(cwd, 'z'));
     fs.writeFileSync(path.join(cwd, 'z', 'a.txt'), '');
     await expect(run(['z', '--no-install'])).rejects.toThrow('비어 있지 않습니다');
+  });
+});
+
+describe('질문 (터미널)', () => {
+  const BACKSPACE = '\x7f';
+  const ENTER = '\r';
+
+  /** 터미널처럼 키를 받는 질문하는 쪽. out()은 지금까지 화면에 쓴 것 */
+  function terminal() {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    let written = '';
+    output.on('data', (d) => (written += d));
+    const ask = createAsker(true, { input, output, terminal: true });
+    const tick = () => new Promise((r) => setTimeout(r, 10));
+    return { ask, out: () => written, key: async (k) => (input.write(k), tick()) };
+  }
+
+  it('백스페이스로 지워도 질문이 화면에 남는다', async () => {
+    const t = terminal();
+    const answer = t.ask.text('스크립트 id', 'my-script');
+    await t.key('ab');
+    const before = t.out();
+    await t.key(BACKSPACE); // readline이 줄을 다시 그린다
+    expect(t.out().slice(before.length)).toContain('스크립트 id (my-script): a');
+    await t.key(ENTER);
+    expect(await answer).toBe('a');
+    t.ask.close();
+  });
+
+  it('틀린 답이면 이유를 보이고 다시 묻는다', async () => {
+    const t = terminal();
+    const answer = t.ask.yesNo('넣을까요?', true);
+    await t.key(`x${ENTER}`);
+    expect(t.out()).toContain('y 또는 n으로 답합니다');
+    await t.key(`n${ENTER}`);
+    expect(await answer).toBe(false);
+    expect(t.out().split('넣을까요? (Y/n): ').length - 1).toBeGreaterThanOrEqual(2);
+    t.ask.close();
   });
 });
