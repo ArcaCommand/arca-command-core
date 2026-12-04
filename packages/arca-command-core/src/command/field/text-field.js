@@ -1,6 +1,7 @@
 import { deepActiveElement } from '../../platform/dom.js';
 import { getConfig } from '../config.js';
 import { CARET_MARK } from '../transforms.js';
+import { preLine, trimBlockEnd, isEmptyBlock, lineAfter } from './block-line.js';
 
 /**
  * 명령어를 그 자리에서 바로 실행하는 입력 필드를 다룬다. 어느 칸인지는 startCommands()의 richFields·plainFields로 받는다.
@@ -49,6 +50,10 @@ export function isCommandField(el) {
  *   본문은 html 안의 `<span data-caret></span>` 자리에 커서를 두고, 바꾼 블록이 칸의 마지막이면 뒤에 빈 줄을 둔다
  * @property {(start: number, end: number, kind: string) => void} block
  *   범위를 지우고 그 줄을 kind 모양(p·h1~h6·blockquote·pre·ul·ol)으로 바꾼다 (실행 취소 가능). 본문만, 댓글창에서는 아무것도 하지 않는다
+ * @property {() => string | null} lineKind  커서가 든 줄 요소의 태그 (소문자. p·div·li·h1~h6·blockquote·pre·summary). 줄 요소가 없거나 댓글창이면 null
+ * @property {() => ReturnType<typeof preLine> | null} preLine  커서가 코드 블록(pre) 안이면 그 안에서 커서가 든 줄. 아니면 null
+ * @property {(start: number, end: number) => void} exit
+ *   범위를 지우고 커서가 든 블록(pre, 목록 항목이면 그 목록, 그 밖의 줄은 그 줄) 바로 뒤의 빈 줄로 커서를 옮긴다 (exitBlock). 본문만
  */
 
 /** 줄(블록)로 보는 요소 */
@@ -204,7 +209,72 @@ function richSpot(editor, node, offset) {
       }
       formatBlock(editor, line, kind);
     },
+    lineKind() {
+      const line = lineOf(editor, node);
+      return line === editor ? null : line.tagName.toLowerCase();
+    },
+    preLine() {
+      const line = lineOf(editor, node);
+      return line.tagName === 'PRE' ? preLine(line, node, offset) : null;
+    },
+    exit(start, end) {
+      exitBlock(editor, node, start, end);
+    },
   };
+}
+
+/**
+ * 입력 변환의 exit 결과: 범위(커서 앞 글자)를 지우고 커서가 든 블록 바로 뒤의 빈 줄로 커서를 옮긴다. 줄 요소 밖(칸 바로 아래 글자)이면 아무것도 하지 않는다.
+ * - 나갈 블록: 코드 블록(pre)이면 pre, 목록 항목(li)이면 그 목록, 그 밖의 줄은 그 줄
+ * - 지운 뒤 그 줄이 비면 줄도 없앤다: pre는 그 줄 앞(첫 줄이면 뒤)의 줄바꿈까지 지우고 끝의 빈 줄을 정리하며, 목록 항목은 항목을 지운다.
+ *   나갈 블록이 통째로 비면 블록을 지운다(빈 코드 블록·빈 목록을 글에 남기지 않는다. 이 빈 줄은 블록이 있던 자리가 된다)
+ * - 블록 바로 뒤에 빈 줄이 있으면 그 줄을 쓰고, 없으면 `<p><br></p>`를 둔다
+ * - 사이트 에디터가 있으면(config의 editRich) 앞뒤로 에디터의 실행 취소 단계를 남겨 실행 취소 한 번에 바꾸기 전(친 글자가 있던 때)으로 돌아간다.
+ *   없으면 글자 지우기는 execCommand로(실행 취소 가능), 빈 줄을 두는 것은 DOM으로 한다
+ * @param {HTMLElement} editor @param {Text} node @param {number} start @param {number} end
+ */
+function exitBlock(editor, node, start, end) {
+  const line = lineOf(editor, node);
+  if (line === editor) return;
+  const edit = () => {
+    const pre = line.tagName === 'PRE' ? line : null;
+    const r = document.createRange();
+    r.setStart(node, start);
+    r.setEnd(node, end);
+    if (pre) {
+      // 지우면 줄이 비는 경우: 그 줄을 나누는 줄바꿈까지 지운다
+      const at = preLine(pre, node, end);
+      const left = preLine(pre, node, start);
+      if (left.lineStart && at.lineEnd) {
+        if (left.breakBefore) r.setStart(left.breakBefore.node, left.breakBefore.offset);
+        else if (at.breakAfter) r.setEnd(at.breakAfter.node, at.breakAfter.offset);
+      }
+    }
+    editor.focus();
+    getSelection()?.removeAllRanges();
+    getSelection()?.addRange(r);
+    if (!r.collapsed) insertText(editor, '');
+    /** @type {Element} */
+    let block = line;
+    if (pre) {
+      trimBlockEnd(pre);
+    } else if (line.tagName === 'LI') {
+      const list = /** @type {Element} */ (line.parentElement);
+      if (isEmptyBlock(line) && line.isConnected) line.remove();
+      block = list;
+    }
+    if (!block.isConnected) return;
+    // 목록은 항목이 하나도 없어야 빈 것으로 본다
+    const empty = block.matches('ul, ol') ? !block.querySelector('li') : isEmptyBlock(block);
+    const next = lineAfter(block, empty);
+    const c = document.createRange();
+    c.setStart(next, 0);
+    c.collapse(true);
+    getSelection()?.removeAllRanges();
+    getSelection()?.addRange(c);
+  };
+  if (getConfig().editRich?.(editor, edit)) return;
+  edit();
 }
 
 /** 줄(p·div) 안에 들어가면 안 되는 블록 */
@@ -422,6 +492,9 @@ function textareaSpot(ta) {
       insertText(ta, text);
     },
     block() {},
+    lineKind: () => null,
+    preLine: () => null,
+    exit() {},
   };
 }
 

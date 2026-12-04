@@ -20,13 +20,29 @@ describe('입력 변환 프록시', () => {
     const [proxy] = listTransforms(true);
     expect(proxy.places).toEqual(['body', 'comment']);
     expect(proxy.triggers).toEqual(['>']);
-    const r = await proxy.transform({ before: 'a->', lineStart: true, lineEnd: false, rich: true, data: '>' });
+    const r = await proxy.transform({ before: 'a->', lineStart: true, lineEnd: false, rich: true, data: '>', block: 'p' });
     expect(r).toEqual({ length: 2, write: '→' });
-    expect(transform).toHaveBeenCalledWith({ before: 'a->', lineStart: true, lineEnd: false, rich: true, data: '>' });
+    expect(transform).toHaveBeenCalledWith({ before: 'a->', lineStart: true, lineEnd: false, rich: true, data: '>', block: 'p' });
     // 정리하면 엔진에서 빠진다
     ac.abort();
     await tick();
     expect(listTransforms(true)).toEqual([]);
+  });
+
+  it('exit 결과·block 문맥을 아는 것을 알리고, 틀린 block은 null로 맞춘다', async () => {
+    h.host();
+    const c = h.client();
+    const transform = vi.fn(({ block, before }) => (block === 'pre' && before === '```' ? { length: 3, exit: true } : null));
+    c.registerTransform({ places: ['body'], triggers: ['`'], transform }, new AbortController().signal);
+    await c.ready;
+    expect(c.supports('transformExit')).toBe(true);
+    const [proxy] = listTransforms(true);
+    expect(await proxy.transform({ before: '```', lineStart: true, lineEnd: true, rich: true, data: '`', block: 'pre' })).toEqual({ length: 3, exit: true });
+    await proxy.transform({ before: 'x', lineStart: true, lineEnd: true, rich: true, data: 'x', block: '<pre>' });
+    expect(transform).toHaveBeenLastCalledWith(expect.objectContaining({ block: null }));
+    // 옛 아카커맨드처럼 block이 없으면 null
+    await proxy.transform({ before: 'x', lineStart: true, lineEnd: true, rich: true, data: 'x' });
+    expect(transform).toHaveBeenLastCalledWith(expect.objectContaining({ block: null }));
   });
 
   it('쓸 곳·triggers의 틀린 값은 버린다', async () => {

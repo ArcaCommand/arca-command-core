@@ -76,6 +76,9 @@ export function setupFieldTransforms(signal, busy) {
       const start = spot.caret - r.length;
       if ('block' in r) {
         if (spot.rich) spot.block(start, spot.caret, r.block);
+      } else if ('exit' in r) {
+        // 블록 밖으로 나가기 (본문만. 사이트 에디터가 있으면 실행 취소 한 번에 바꾸기 전으로)
+        if (spot.rich) spot.exit(start, spot.caret);
       } else {
         // 실행 취소 한 번에 바꾸기 전 글자(사용자가 친 문법)로 돌아간다
         spot.write(start, spot.caret, r.write);
@@ -92,14 +95,20 @@ export function setupFieldTransforms(signal, busy) {
 const plainSpaces = (s) => s.replace(/ /g, ' ');
 
 /**
- * transform에 넘길 문맥. 댓글창은 같은 줄만, 본문은 텍스트 노드 안만 (어느 쪽이든 뒤의 MAX_BEFORE자까지). nbsp는 공백으로
+ * transform에 넘길 문맥. 댓글창은 같은 줄만, 본문은 텍스트 노드 안만 (어느 쪽이든 뒤의 MAX_BEFORE자까지). nbsp는 공백으로.
+ * 본문의 코드 블록(pre) 안이면 pre 안의 지금 줄을 기준으로 before·lineStart·lineEnd를 본다(줄이 `<br>`·`
+`으로 나뉜다)
  * @param {import('./text-field.js').Spot} spot @param {string} data
  * @returns {import('../transforms.js').TransformContext}
  */
 function contextOf(spot, data) {
   let before = spot.before;
   let lineStart = true;
-  if (spot.rich) {
+  let lineEnd;
+  const pre = spot.preLine();
+  if (pre) {
+    ({ before, lineStart, lineEnd } = pre);
+  } else if (spot.rich) {
     lineStart = spot.lineStart();
   } else {
     before = before.slice(before.lastIndexOf('\n') + 1);
@@ -108,5 +117,12 @@ function contextOf(spot, data) {
     before = before.slice(-MAX_BEFORE);
     lineStart = false;
   }
-  return { before: plainSpaces(before), lineStart, lineEnd: spot.lineEnd(), rich: spot.rich, data: plainSpaces(data) };
+  return {
+    before: plainSpaces(before),
+    lineStart,
+    lineEnd: lineEnd ?? spot.lineEnd(),
+    rich: spot.rich,
+    data: plainSpaces(data),
+    block: spot.lineKind(),
+  };
 }

@@ -37,7 +37,7 @@ describe('입력 변환', () => {
     await f.type('*');
     await tick();
     expect(f.value).toBe('가 [굵게]');
-    expect(transform).toHaveBeenLastCalledWith({ before: '가 **굵게**', lineStart: true, lineEnd: true, rich: false, data: '*' });
+    expect(transform).toHaveBeenLastCalledWith({ before: '가 **굵게**', lineStart: true, lineEnd: true, rich: false, data: '*', block: null });
   });
 
   it('triggers에 없는 글자는 부르지 않는다', async () => {
@@ -118,6 +118,15 @@ describe('입력 변환', () => {
     expect(f.value).toBe('첫 줄\n[접기]');
   });
 
+  it('댓글창에서 exit 결과는 아무것도 하지 않는다', async () => {
+    const ac = signal();
+    registerTransform({ places: ['comment'], triggers: ['`'], transform: ({ before }) => (before.endsWith('```') ? { length: 3, exit: true } : null) }, ac.signal);
+    f.setValue('첫 줄\n');
+    await f.type('```');
+    await tick();
+    expect(f.value).toBe('첫 줄\n```');
+  });
+
   it('본문만 쓰는 변환은 댓글창에서 부르지 않는다', async () => {
     const { transform } = bold({ places: ['body'] });
     await f.type('**a**');
@@ -131,6 +140,7 @@ describe('변환 결과 모양 확인', () => {
     expect(readTransformResult({ length: 2, write: { html: '<b>x</b>', text: 'x' } }, 5)).toEqual({ length: 2, write: { html: '<b>x</b>', text: 'x' } });
     expect(readTransformResult({ length: 2, block: 'h2' }, 5)).toEqual({ length: 2, block: 'h2' });
     expect(readTransformResult({ line: { html: '<details></details>', text: '' } }, 0)).toEqual({ line: { html: '<details></details>', text: '' } });
+    expect(readTransformResult({ length: 3, exit: true }, 3)).toEqual({ length: 3, exit: true });
   });
 
   it('틀린 모양은 버린다', () => {
@@ -143,5 +153,7 @@ describe('변환 결과 모양 확인', () => {
     expect(readTransformResult({ length: 1 }, 5)).toBeNull();
     expect(readTransformResult({ line: { html: '<b></b>' } }, 5)).toBeNull();
     expect(readTransformResult({ line: '<b></b>' }, 5)).toBeNull();
+    expect(readTransformResult({ length: 3, exit: 1 }, 5)).toBeNull();
+    expect(readTransformResult({ length: 6, exit: true }, 5)).toBeNull();
   });
 });

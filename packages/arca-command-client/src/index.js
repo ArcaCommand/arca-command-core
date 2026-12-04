@@ -123,6 +123,9 @@ export { PAGE };
  * @property {boolean} lineEnd   커서 뒤에 그 줄의 내용이 없는지 (line 결과는 lineStart·lineEnd가 둘 다 참일 때만 받는다)
  * @property {boolean} rich      HTML을 넣을 수 있는 칸인지
  * @property {string} data       방금 친 글자
+ * @property {string | null} block 커서가 든 줄 요소의 태그 (소문자. 'p'·'div'·'li'·'h1'~'h6'·'blockquote'·'pre'·'summary').
+ *   줄 요소 밖이거나 댓글창이면 null. 커서가 코드 블록(pre) 안이면 before·lineStart·lineEnd는 pre 안의 지금 줄(앞의 줄바꿈 뒤부터) 기준이다.
+ *   아카커맨드가 이것을 아는지는 client.supports('transformExit')로 본다 (모르면 늘 null)
  *
  * 입력 변환 결과. 없으면 바꾸지 않는다
  * - { length, write }: before 끝의 length자를 바꿔 쓴다 (문자열은 글자, { html, text }는 본문에 html·댓글창에 text).
@@ -131,9 +134,13 @@ export { PAGE };
  * - { line }: 커서가 있는 줄 전체를 본문은 line.html(블록 요소도 된다. 예: <details>)로, 댓글창은 line.text로 바꾼다.
  *   html 안의 `<span data-caret></span>` 자리에 커서를 둔다. 바꾼 블록이 본문의 마지막이면 뒤에 빈 줄을 둔다.
  *   줄에 친 문법 말고 다른 내용이 있으면 바꾸지 않는다 (lineStart·lineEnd)
+ * - { length, exit: true }: before 끝의 length자를 지우고 커서가 든 블록(코드 블록, 목록 항목이면 그 목록, 그 밖의 줄은 그 줄) 바로 뒤의
+ *   빈 줄로 커서를 옮긴다(없으면 `<p><br></p>`를 둔다). 지워서 그 줄이 비면 줄도 없애고(코드 블록은 끝에 빈 줄을 남기지 않는다),
+ *   블록이 통째로 비면 블록도 지운다. 실행 취소 한 번에 바꾸기 전으로 돌아간다. 본문만 (댓글창·줄 요소 밖에서는 아무것도 하지 않는다).
+ *   client.supports('transformExit')가 거짓인 옛 아카커맨드는 이 결과를 버린다
  * @typedef {null | undefined | { length: number, write: string | { html: string, text: string } }
  *   | { length: number, block: 'p' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'blockquote' | 'pre' | 'ul' | 'ol' }
- *   | { line: { html: string, text: string } }} TransformResult
+ *   | { line: { html: string, text: string } } | { length: number, exit: true }} TransformResult
  *
  * @typedef {object} HostInfo
  * @property {{ type: string, channel: string | null, articleId: string | null }} page
@@ -937,7 +944,8 @@ const sectionData = (s) => ({ id: s.id, title: s.title, description: s.descripti
  * @param {any} a @returns {TransformContext}
  */
 function transformContext(a) {
-  return { before: String(a?.before ?? ''), lineStart: !!a?.lineStart, lineEnd: !!a?.lineEnd, rich: !!a?.rich, data: String(a?.data ?? '') };
+  const block = typeof a?.block === 'string' && /^[a-z][a-z0-9]{0,15}$/.test(a.block) ? a.block : null;
+  return { before: String(a?.before ?? ''), lineStart: !!a?.lineStart, lineEnd: !!a?.lineEnd, rich: !!a?.rich, data: String(a?.data ?? ''), block };
 }
 
 /**

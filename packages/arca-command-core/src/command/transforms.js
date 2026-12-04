@@ -19,10 +19,14 @@
  * @typedef {object} TransformContext
  * @property {string} before     커서 앞 같은 줄의 글자 (본문은 커서가 있는 텍스트 노드 안만, 길면 뒤의 MAX_BEFORE자만). 방금 친 글자가 끝에 있다.
  *   본문의 nbsp(U+00A0)는 공백으로 바꿔 넘긴다
- * @property {boolean} lineStart before가 줄 처음부터인지 (`# ` 같은 줄 처음 문법을 볼 때)
- * @property {boolean} lineEnd   커서 뒤에 그 줄의 내용이 없는지 (line 결과는 lineStart·lineEnd가 둘 다 참일 때만 받는다)
+ *   커서가 코드 블록(pre) 안이면 pre 안의 지금 줄(앞의 `<br>`·`
+` 뒤)부터다
+ * @property {boolean} lineStart before가 줄 처음부터인지 (`# ` 같은 줄 처음 문법을 볼 때). pre 안이면 pre 안의 지금 줄 처음부터인지
+ * @property {boolean} lineEnd   커서 뒤에 그 줄의 내용이 없는지 (line 결과는 lineStart·lineEnd가 둘 다 참일 때만 받는다). pre 안이면 pre 안의 지금 줄 기준
  * @property {boolean} rich      HTML을 넣을 수 있는 칸인지
  * @property {string} data       방금 친 글자
+ * @property {string | null} block 커서가 든 줄 요소의 태그 (소문자. 'p'·'div'·'li'·'h1'~'h6'·'blockquote'·'pre'·'summary').
+ *   줄 요소 밖(칸 바로 아래 글자)이거나 plain 칸(댓글창)이면 null
  *
  * 변환 결과. 없으면(null·undefined) 바꾸지 않는다
  * - write: before 끝의 length자를 바꿔 쓴다. 문자열은 글자, { html, text }는 rich 칸에 html·plain 칸에 text.
@@ -31,8 +35,11 @@
  * - line: 커서가 있는 줄 전체를 rich 칸은 html(블록 요소도 된다. 예: <details>)로, plain 칸은 text로 바꾼다.
  *   html 안의 CARET_MARK(`<span data-caret></span>`) 자리에 커서를 둔다(없으면 넣은 것 뒤). 바꾼 블록이 칸의 마지막이면 뒤에 빈 줄을 둔다.
  *   줄에 친 문법 말고 다른 내용이 있으면(lineStart·lineEnd가 아니면) 바꾸지 않는다
+ * - exit: before 끝의 length자를 지우고 커서가 든 블록(pre, 목록 항목이면 그 목록, 그 밖의 줄은 그 줄) 바로 뒤의 빈 줄로 커서를 옮긴다
+ *   (뒤에 빈 줄이 없으면 `<p><br></p>`를 둔다). 지워서 그 줄이 비면 줄도 없애고, 블록이 통째로 비면 블록도 지운다.
+ *   rich 칸만, 줄 요소 안일 때만 (plain 칸·줄 요소 밖에서는 아무것도 하지 않는다)
  * @typedef {null | undefined | { length: number, write: string | { html: string, text: string } } | { length: number, block: BlockKind }
- *   | { line: { html: string, text: string } }} TransformResult
+ *   | { line: { html: string, text: string } } | { length: number, exit: true }} TransformResult
  *
  * @typedef {'p' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'blockquote' | 'pre' | 'ul' | 'ol'} BlockKind
  */
@@ -73,7 +80,8 @@ export const triggeredBy = (t, data) => !t.triggers?.length || t.triggers.includ
 /**
  * 변환 결과의 모양을 확인한다 (다른 스크립트가 메시지로 보낸 것이라 믿지 않는다). 틀렸으면 null
  * @param {unknown} r @param {number} max before의 길이 (length가 이보다 길면 틀림)
- * @returns {{ length: number, write: string | { html: string, text: string } } | { length: number, block: BlockKind } | { line: { html: string, text: string } } | null}
+ * @returns {{ length: number, write: string | { html: string, text: string } } | { length: number, block: BlockKind } | { line: { html: string, text: string } }
+ *   | { length: number, exit: true } | null}
  */
 export function readTransformResult(r, max) {
   if (!r || typeof r !== 'object') return null;
@@ -91,5 +99,6 @@ export function readTransformResult(r, max) {
     return null;
   }
   if ('block' in x && BLOCK_KINDS.includes(x.block)) return { length, block: x.block };
+  if (x.exit === true) return { length, exit: true };
   return null;
 }

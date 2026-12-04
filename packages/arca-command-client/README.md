@@ -81,6 +81,28 @@ if (cmd.enabled && saved.on) startFeature();
 cmd.onEnabled((on) => { if (!on) stopFeature(); }, signal);
 ```
 
+### 입력 변환
+
+친 글자를 그 자리에서 바꾸는 기능(마크다운 입력 모드 등)은 키를 받지 않고 `client.registerTransform(def, signal)`로 등록한다.
+아카커맨드가 사용자가 친 글자마다 `transform(ctx)`를 부르고, 돌려준 결과대로 커서 앞 글자를 바꾼다. 문맥·결과의 모양은 `src/index.js`의 `TransformContext`·`TransformResult`에 있다.
+
+```js
+client.registerTransform({
+  places: ['body'],
+  triggers: [' ', '`'],
+  transform({ before, lineStart, lineEnd, block }) {
+    // 코드 블록 안의 빈 줄에서 ``` → 코드 블록 뒤 새 줄로 (아카커맨드가 모르면 이 결과를 버린다)
+    if (block === 'pre' && lineStart && lineEnd && before === '```') return { length: 3, exit: true };
+    if (block !== 'pre' && lineStart && before === '```') return { length: 3, block: 'pre' };
+    if (lineStart && before === '# ') return { length: 2, block: 'h1' };
+    return null;
+  },
+}, signal);
+```
+
+`ctx.block`(커서가 든 줄 요소의 태그)과 `{ length, exit: true }` 결과는 `client.supports('transformExit')`가 참인 아카커맨드에서만 쓸 수 있다.
+코드 블록(`pre`) 안에서는 `before`·`lineStart`·`lineEnd`가 그 안의 지금 줄(앞의 줄바꿈 뒤) 기준이다.
+
 ## 라이브러리: 스크립트끼리 기능 주고받기
 
 한 스크립트가 서비스를 제공(`provide`)하고 다른 스크립트가 그것을 호출해 쓴다(`use`). 메시지는 늘 아카커맨드를 거친다.

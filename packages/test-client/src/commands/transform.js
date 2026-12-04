@@ -6,6 +6,7 @@ import { client } from '../client.js';
  *   이어 친 글자는 아카커맨드가 굵은 글씨 밖에 넣는다(인라인 요소로 끝나는 write)
  * - 줄 처음의 `# ` → 그 줄을 제목(h1)으로 (본문만), `- ` → 목록(ul)으로 (본문만)
  * - 줄에 `::: `만 치면 → 그 줄을 접기(<details>)로, 커서는 접기 제목에 (본문만. line 결과)
+ * - 줄 처음의 ``` → 그 줄을 코드 블록(pre)으로, 코드 블록 안의 빈 줄에서 ``` → 코드 블록 뒤 새 줄로 (본문만. block 문맥·exit 결과)
  * 명령어로 켜 두는 기능이라 설정 화면에서 명령어를 끄면 모드도 끈다.
  * @param {AbortSignal} signal
  */
@@ -24,12 +25,16 @@ export default function transformCommand(signal) {
     client.registerTransform(
       {
         places: ['body', 'comment'],
-        triggers: [' ', '*'],
-        transform({ before, lineStart, lineEnd, rich }) {
+        triggers: [' ', '*', '`'],
+        transform({ before, lineStart, lineEnd, rich, block }) {
           const bold = before.match(/\*\*([^*\s][^*]*)\*\*$/);
           if (bold) return { length: bold[0].length, write: { html: `<strong data-test="tmd">${escapeHtml(bold[1])}</strong>`, text: `[${bold[1]}]` } };
           if (rich && lineStart && lineEnd && before === '::: ') {
             return { line: { html: '<details data-test="tmd" open><summary><span data-caret></span></summary><p><br></p></details>', text: '' } };
+          }
+          if (rich && lineStart && before === '```') {
+            if (block !== 'pre') return { length: 3, block: 'pre' };
+            if (lineEnd && client.supports('transformExit')) return { length: 3, exit: true };
           }
           if (rich && lineStart && before === '# ') return { length: 2, block: 'h1' };
           if (rich && lineStart && before === '- ') return { length: 2, block: 'ul' };

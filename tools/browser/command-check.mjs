@@ -402,6 +402,7 @@ async function transformBody(page, where, focus, read, { editor = false } = {}) 
     return /:::\s?(&nbsp;)?\s?뒤/.test(h) ? h : null;
   })) ?? (await read());
   check(`${where}: 커서 뒤에 글자가 있으면 접기로 바꾸지 않음`, /:::(\s|&nbsp;)뒤/.test(mid) && (mid.match(/<details/g) ?? []).length === 1, mid.slice(-200));
+  await codeBlockExit(page, where, focus, read, { editor });
   if (editor) {
     // 에디터는 Ctrl+Z를 자기 실행 취소 단계로 처리한다. 바꾼 뒤 되돌리면 친 문법이 돌아온다
     await focus();
@@ -452,6 +453,58 @@ async function transformBody(page, where, focus, read, { editor = false } = {}) 
     return h.includes('그대로**') ? h : null;
   })) ?? (await read());
   check(`${where}: 끈 뒤에는 바꾸지 않음`, plain.includes('**그대로**') && !plain.includes('data-test="tmd"'), plain.slice(0, 200));
+}
+
+/**
+ * 코드 블록: 줄 처음 ``` → 코드 블록(pre), 그 안 빈 줄의 ``` → 코드 블록 뒤 새 줄로(exit 결과, ctx.block). 빈 코드 블록에서 나가면 코드 블록을 지운다.
+ * 에디터면 실행 취소 한 번에 나가기 전(친 ```가 코드 블록 안에 있던 때)으로 돌아가는지도 본다
+ * @param {any} page @param {string} where @param {() => Promise<void>} focus @param {() => Promise<string>} read @param {{ editor?: boolean }} opts
+ */
+async function codeBlockExit(page, where, focus, read, { editor = false }) {
+  await focus();
+  await page.keyboard.type('```');
+  const pre = (await until(async () => {
+    const h = await read();
+    return /<pre[^>]*>/.test(h) && !h.includes('```') ? h : null;
+  })) ?? (await read());
+  check(`${where}: 줄 처음 \`\`\` → 코드 블록(pre)`, /<pre[^>]*>/.test(pre) && !pre.includes('```'), pre.slice(0, 200));
+  await page.keyboard.type('줄1');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('줄2');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('```');
+  const out = (await until(async () => {
+    const h = await read();
+    return h.includes('줄2') && !h.includes('```') ? h : null;
+  })) ?? (await read());
+  check(`${where}: 코드 블록 빈 줄의 \`\`\` → 지우고 코드 블록 뒤 새 줄로`, /<pre[^>]*>줄1(<br>|\n)줄2<\/pre><p[^>]*><br><\/p>/.test(out) && !out.includes('```'), JSON.stringify(out.slice(0, 300)));
+  if (editor) {
+    await undoOnce(page);
+    const undone = (await until(async () => {
+      const h = await read();
+      return h.includes('```') ? h : null;
+    }, { timeout: 1500 })) ?? (await read());
+    check(`${where}: ${firefox ? '실행 취소(에디터)' : 'Ctrl+Z'} 한 번 → 코드 블록 안 \`\`\`로`, /<pre[^>]*>[^]*줄2(<br>|\n)```[^]*<\/pre>/.test(undone), JSON.stringify(undone.slice(0, 300)));
+  } else {
+    await page.keyboard.type('뒤');
+    const after = (await until(async () => {
+      const h = await read();
+      return h.includes('뒤') ? h : null;
+    })) ?? (await read());
+    check(`${where}: 나간 뒤 친 글자는 코드 블록 밖 줄에`, /<\/pre><p[^>]*>뒤/.test(after), JSON.stringify(after.slice(0, 300)));
+  }
+  // 빈 코드 블록에서 나가면 코드 블록을 지우고 그 자리 빈 줄로
+  await focus();
+  await page.keyboard.type('```');
+  await until(async () => (/<pre/.test(await read()) ? true : null));
+  await page.keyboard.type('```');
+  await until(async () => (!/<pre/.test(await read()) ? true : null));
+  await page.keyboard.type('빈');
+  const empty = (await until(async () => {
+    const h = await read();
+    return h.includes('빈') ? h : null;
+  })) ?? (await read());
+  check(`${where}: 빈 코드 블록에서 나가면 코드 블록을 지움`, !/<pre/.test(empty) && /<p[^>]*>빈/.test(empty) && !empty.includes('`'), JSON.stringify(empty.slice(0, 200)));
 }
 
 // ── ui (하네스 글쓰기): 실제 레이아웃·테마·키 격리 ──

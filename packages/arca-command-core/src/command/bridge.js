@@ -1,7 +1,7 @@
 /* global __DEBUG_BUILD__ */
 import { error, log } from '../platform/log.js';
 import {
-  PROTOCOL, TO_HOST, TO_CLIENT, LIBRARY_SERVICE, TRANSFORM_SERVICE, send, listen, errorText, fromWire, serviceScript, parseVersion, versionText, satisfies,
+  PROTOCOL, TO_HOST, TO_CLIENT, LIBRARY_SERVICE, TRANSFORM_SERVICE, TRANSFORM_EXIT_SERVICE, send, listen, errorText, fromWire, serviceScript, parseVersion, versionText, satisfies,
   sendAnnounce, listenAnnounce,
 } from 'arca-command-client/protocol';
 import { getConfig } from './config.js';
@@ -111,7 +111,7 @@ export function startBridge({ info, services, onMismatch, signal }) {
     ...info,
     dark: getConfig().isDark(),
     hostAttribute: getConfig().hostAttribute,
-    services: [...Object.keys(services), LIBRARY_SERVICE, TRANSFORM_SERVICE].filter((x) => !hidden.has(x)),
+    services: [...Object.keys(services), LIBRARY_SERVICE, TRANSFORM_SERVICE, TRANSFORM_EXIT_SERVICE].filter((x) => !hidden.has(x)),
   });
   const notice = new LibraryNotice(signal);
 
