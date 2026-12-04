@@ -24,7 +24,7 @@ packages/
 │  │  ├─ bridge.js      # 다른 스크립트와 연결하는 브리지: 받은 명령어를 프록시 정의로 등록하고 콜백은 메시지로 호출한다. 스크립트마다 설정 화면의 스크립트를 만든다. 클라이언트가 호출하는 기능은 services로.
 │  │  │                 #   라이브러리(provide·use) 중개: 이름 주인·상태·버전·호출을 넘기고 돌려준다
 │  │  ├─ library-notice.js # 필요한 라이브러리가 없거나 버전이 맞지 않을 때의 스크립트별 목록 카드 (아카커맨드가 그린다)
-│  │  ├─ config.js      # startCommands로 받은 설정 (richFields·plainFields·isDark·hostAttribute), 섀도 호스트 만들기(createHost·applyHostTheme)
+│  │  ├─ config.js      # startCommands로 받은 설정 (richFields·plainFields·isDark·hostAttribute·insertRich), 섀도 호스트 만들기(createHost·applyHostTheme)
 │  │  ├─ registry.js    # 명령어 레지스트리 (registerCommand → { refresh }), 명령어 스펙(CommandDef: places·suggest·enter·pick·run)
 │  │  ├─ transforms.js  # 입력 변환 레지스트리 (registerTransform), 스펙(TransformDef·결과 모양 확인)
 │  │  ├─ command-line.js # 명령어 줄 읽기: 플래그·인자 파서 (parseArgs), 입력 필드의 `/이름 [플래그] 인자` 읽기 (readFieldCommand), 옵션 바 내용 (flagLine)
@@ -47,7 +47,7 @@ packages/
 │  │  ├─ page.js        # 페이지 종류 판별
 │  │  ├─ theme.js       # 사이트 어두운 테마 판별 (isDarkPage), 섀도 호스트 속성(HOST_ATTRIBUTE = 공개 프로토콜 data-arca-command), 열린 화면 테마 따라가기 (followSiteTheme)
 │  │  ├─ fields.js      # 명령어를 바로 실행하는 입력 필드의 선택자 (본문 RICH_EDITOR, 댓글창 COMMENT_BOX)
-│  │  ├─ editor.js      # 글쓰기 에디터(Froala): getEditor, 커서 위치에 HTML 넣기(insertHtml), 실행 취소 단계(saveUndo)
+│  │  ├─ editor.js      # 글쓰기 에디터(Froala): getEditor, 커서 위치에 HTML 넣기(insertHtml), 엔진이 본문에 넣을 때 선택 영역 바꾸기(replaceSelectionHtml → insertRich), 실행 취소 단계(saveUndo)
 │  │  └─ upload.js      # 글쓰기 에디터 설정대로 이미지 업로드 (uploadAll → 장마다 { link }). 올린 주소는 조회 키가 30분쯤 뒤 만료되므로 글 밖에 저장하지 않는다
 │  └─ ui/toast.js       # 화면 아래 잠깐 뜨는 토스트 (showToast(문자열, 시간), 시간 0이면 진행 상황처럼 계속 둔다). 다른 스크립트는 client.toast로 호출한다
 packages/test-client/   # 테스트 클라이언트. 기능 쪽 스크립트와 같은 구조(main·client·commands·common·library)
@@ -68,6 +68,7 @@ tools/                  # 테스트 도구. scripts.mjs: 테스트하는 스크�
 - 기능에 아카라이브 지식(선택자·에디터 등)이 새로 필요하면 기능에 넣지 말고 아카커맨드의 `site/`에 두고 `host.js`의 `services`와 `arca-command-client`에 기능을 더한다(프로토콜을 넓힐 때는 아래 "스크립트 사이 프로토콜"을 따른다).
 - `arca-command-client`는 자기 패키지 밖을 import하지 않는다(`platform/`도 쓰지 않는다). 서드파티가 이것만 받아 쓸 수 있어야 한다.
 - `command/`는 `platform/`과 `arca-command-client/protocol`·`arca-command-client/theme` 말고는 import하지 않는다. 사이트에 맞출 것(입력 필드 선택자·테마·호스트 속성)과 다른 스크립트에 줄 것(info·services)은 `host.js`가 `startCommands`로 넘긴다. 엔진에 사이트·멤버 지식이 필요해지면 엔진에 넣지 말고 설정이나 콜백(예: 명령어의 `picture`)으로 받게 한다.
+- 엔진이 본문(rich 칸)에 HTML을 넣을 때(명령어·입력 변환의 `write.html`)는 `startCommands`의 `insertRich`(아카커맨드는 `site/editor.js`의 `replaceSelectionHtml`, 글쓰기 에디터로)를 먼저 쓰고, 처리하지 않으면 `execCommand('insertHTML')`로 넣는다. Chrome의 `insertHTML`은 넣은 요소에 인라인 스타일(`font-family: inherit` 등)을 덧붙이고, 글쓰기 에디터는 Ctrl+Z를 자기 실행 취소 단계로 처리하기 때문이다. 본문의 글자 `write`도 HTML로 바꿔 같은 길로 넣는다. 명령어 결과는 `removeFirst`로 명령어 글자를 먼저 지운 상태도 실행 취소 단계로 남긴다.
 - `command/` 밖에서는 `command/index.js`만 import한다(엔진 안쪽 파일을 직접 쓰지 않는다). 필요한 것이 없으면 `index.js`에서 내보낸다.
 - 새 파일은 **그 파일이 가져다 쓰는 것 중 가장 오른쪽 폴더와 같거나 더 오른쪽**에 둔다. 예: 아카라이브 선택자를 알면 `platform`이 아니라 `site`.
 - 같은 파일 안에 왼쪽 폴더에 둘 부분과 오른쪽 폴더에 둘 부분이 섞이면 나눈다(예: 엔진의 `ui/twemoji.js`는 사이트를 모르는 그리기만 맡는다).
