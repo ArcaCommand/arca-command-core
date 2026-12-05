@@ -17,7 +17,7 @@ bun create arca-command my-script
 
 | 경로 | 내용 |
 | --- | --- |
-| `src/main.js` | 진입점: Tampermonkey 메뉴·안내 배너(아카커맨드가 없을 때), 명령어 등록, HMR 정리 |
+| `src/main.js` | 진입점: 안내 배너(아카커맨드가 없을 때), 명령어 등록, HMR 정리 |
 | `src/client.js` | 아카커맨드 클라이언트(`createClient`): 스크립트 id·이름, GM 저장소, 공통 설정 자리 |
 | `src/commands/hello.js` | 예제 명령어 `/hello`: 인사말 넣기, 세부 설정, 팔레트에서 토스트 |
 | `src/commands/hellobox.js` | (선택) 화면 예제 `/hellobox`: Shadow DOM 대화상자, `THEME_CSS`·`hostAttribute`·`stopKeyLeaks`·`renderKeyHint` |

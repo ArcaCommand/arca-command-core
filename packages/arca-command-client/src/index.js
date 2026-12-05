@@ -206,7 +206,6 @@ export { PAGE };
  * - mismatch: 아카커맨드는 있지만 프로토콜 버전이 달라 연결하지 않았다 (client.mismatch에 두 버전과 그 아카커맨드)
  * @typedef {'waiting' | 'ready' | 'mismatch'} Status
  */
-export { setupClientMenu } from './menu.js';
 export { setupClientNotice, NOTICE_EVENT, ARCA_COMMAND_INSTALL_URL } from './notice.js';
 export { THEME_CSS, NOTICE_CSS, NOTICE_ICONS, KEY_HINT_CSS, renderKeyHint, stopKeyLeaks } from './theme.js';
 
@@ -701,7 +700,7 @@ export function createClient(info, { gate = Promise.resolve(true), storage, comm
       announceSelf({ ask: true });
     },
     /**
-     * 이어진 상태가 바뀌면 호출한다 (Tampermonkey 메뉴 바꾸기 등)
+     * 이어진 상태가 바뀌면 호출한다
      * @param {(s: Status) => void} fn @param {AbortSignal} [signal] abort되면 뗀다
      */
     onStatus(fn, signal) {

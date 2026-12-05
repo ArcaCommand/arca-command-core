@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 const noop = () => new Proxy(() => {}, { get: (_, key) => (key === 'then' ? undefined : noop()) });
 const registered = [];
 
-vi.mock('arca-command-client', () => ({ setupClientMenu: () => {}, setupClientNotice: () => {}, PAGE: {} }));
+vi.mock('arca-command-client', () => ({ setupClientNotice: () => {}, PAGE: {} }));
 vi.mock('./client.js', () => ({
   PAGE: {},
   client: new Proxy(

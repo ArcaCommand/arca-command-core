@@ -8,11 +8,9 @@ pnpm add arca-command-client
 ```
 
 ```js
-import { createClient, setupClientMenu } from 'arca-command-client';
-import { GM_registerMenuCommand, GM_unregisterMenuCommand } from '$';
+import { createClient } from 'arca-command-client';
 
 const client = createClient({ id: 'my-script', name: '내 스크립트', version: '1.0.0' });
-setupClientMenu(client, { register: GM_registerMenuCommand, unregister: GM_unregisterMenuCommand });
 
 client.registerCommand({
   name: 'hello',
@@ -25,7 +23,7 @@ client.registerCommand({
 
 | 가져오는 곳 | 내용 |
 | --- | --- |
-| `arca-command-client` | `createClient`·`setupClientMenu`·`setupClientNotice`·`THEME_CSS`·`KEY_HINT_CSS`·`renderKeyHint`·`stopKeyLeaks`·`PAGE`, 명령어·설정 스펙 타입(JSDoc) |
+| `arca-command-client` | `createClient`·`setupClientNotice`·`THEME_CSS`·`KEY_HINT_CSS`·`renderKeyHint`·`stopKeyLeaks`·`PAGE`, 명령어·설정 스펙 타입(JSDoc) |
 | `arca-command-client/protocol` | 메시지 프로토콜(이벤트 이름·프로토콜 버전 등) |
 | `arca-command-client/theme` | 아카커맨드 화면과 같은 색 변수(`THEME_CSS`)·키 안내(`KEY_HINT_CSS`·`renderKeyHint`)·키 격리(`stopKeyLeaks`) |
 

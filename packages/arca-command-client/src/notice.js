@@ -10,7 +10,7 @@ export const ARCA_COMMAND_INSTALL_URL = 'https://github.com/ArcaCommand/arca-com
 
 /**
  * 아카커맨드가 없거나 프로토콜 버전이 맞지 않을 때 화면 아래에 띄우는 안내 배너.
- * Tampermonkey 메뉴(menu.js)는 열어 봐야 보이므로, 왜 아무것도 동작하지 않는지 페이지에서 바로 알린다.
+ * 왜 아무것도 동작하지 않는지 페이지에서 바로 알린다.
  *
  * - 아카커맨드가 없으면 모든 스크립트가 기다리므로 스크립트 이름 없이 아카커맨드 설치 카드 하나를 띄운다.
  * - 버전이 맞지 않는(프로토콜이 다르거나, 라이브러리를 모르는 옛 아카커맨드) 스크립트나, 아카커맨드는 답했는데 이어지지 못한(unreachable)
@@ -35,7 +35,7 @@ export const ARCA_COMMAND_INSTALL_URL = 'https://github.com/ArcaCommand/arca-com
  *   installUrl?: string,
  * }} options
  *   never: 다시 보지 않기 값 (스크립트의 GM 저장소). signal: abort되면 자기 줄을 뺀다.
- *   waitMs: 이만큼 이어지지 않으면 띄운다 (기본 2초, 메뉴와 같다).
+ *   waitMs: 이만큼 이어지지 않으면 띄운다 (기본 2초).
  *   installUrl: [설치하기] 버튼이 여는 아카커맨드 설치 주소 (기본 ARCA_COMMAND_INSTALL_URL, 빈 글자면 버튼을 보이지 않는다)
  */
 export function setupClientNotice(client, { never, signal, waitMs = 2000, installUrl = ARCA_COMMAND_INSTALL_URL }) {

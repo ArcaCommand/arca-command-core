@@ -1,6 +1,5 @@
 /* global __BUILD_VERSION__ */
-import { GM_registerMenuCommand, GM_unregisterMenuCommand } from '$';
-import { setupClientMenu, setupClientNotice } from 'arca-command-client';
+import { setupClientNotice } from 'arca-command-client';
 import { createStore } from './platform/storage.js';
 import { log, error } from './platform/log.js';
 import { client } from './client.js';
@@ -25,8 +24,6 @@ const controller = new AbortController();
  * @param {AbortSignal} signal
  */
 async function main(signal) {
-  // Tampermonkey 메뉴: 이어지면 `설정`(이 스크립트), 아카커맨드가 없거나 버전이 맞지 않으면 안내
-  setupClientMenu(client, { register: GM_registerMenuCommand, unregister: GM_unregisterMenuCommand, signal });
   // 화면 아래 안내 배너: 아카커맨드가 없거나 버전이 맞지 않으면 (다시 보지 않기는 이 스크립트의 저장소에)
   const notice = createStore('arca-command-notice');
   setupClientNotice(client, { never: { get: () => notice.get('never', false), set: (v) => notice.set('never', v) }, signal });

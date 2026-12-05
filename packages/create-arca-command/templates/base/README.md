@@ -26,7 +26,7 @@ Tampermonkey 등 유저스크립트 관리자에서 아래 주소를 연다{{#re
 
 | 경로 | 역할 |
 | --- | --- |
-| `src/main.js` | 진입점: Tampermonkey 메뉴·안내 배너, 명령어 등록, HMR 정리 |
+| `src/main.js` | 진입점: 안내 배너, 명령어 등록, HMR 정리 |
 | `src/client.js` | 아카커맨드 클라이언트(`createClient`). 스크립트 id·이름, 설정 저장소, 공통 설정 |
 | `src/commands/` | 명령어. 파일 하나가 `registerCommand`로 명령어 하나를 등록한다 |
 | `src/platform/` | 로그(`log.js`)·GM 저장소(`storage.js`)·디버그 게이트(`debug-gate.js`) |
