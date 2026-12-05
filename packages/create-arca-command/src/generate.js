@@ -10,7 +10,7 @@ export const TEMPLATES_DIR = fileURLToPath(new URL('../templates', import.meta.u
  * arca-command-client는 이 저장소의 packages/arca-command-client 버전과 같게 둔다 (테스트가 확인한다)
  */
 export const VERSIONS = {
-  'arca-command-client': '0.10.0',
+  'arca-command-client': '0.11.0',
   vite: '8.3.8',
   'vite-plugin-monkey': '8.1.1',
   vitest: '5.1.2',
