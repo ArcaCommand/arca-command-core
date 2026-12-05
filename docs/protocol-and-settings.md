@@ -9,7 +9,6 @@ packages/
 ├─ arca-command-client/src/ # arca-command-client. 이 패키지 밖은 import하지 않는다 (platform/도 쓰지 않는다)
 │  ├─ index.js          # createClient(info, { gate, storage, common }) → { ready, status·onStatus·mismatch, supports, page, isDark, hostAttribute, registerCommand, registerTransform, common, openSettings, toast, upload, insertHtml, saveUndo, provide, use }, 스펙 타입
 │  ├─ store.js          # 명령어·공통 설정 값 저장 (storage에 명령어 이름·`common:<섹션>` 키로, 기본값과 다른 것만)
-│  ├─ menu.js           # setupClientMenu: Tampermonkey 메뉴를 연결 상태에 따라 `설정`·`⚠ 아카커맨드 필요`·`⚠ 아카커맨드 버전이 맞지 않음`으로
 │  ├─ notice.js         # setupClientNotice: 아카커맨드가 없을 때(아카커맨드 설치 카드)·프로토콜 버전이 맞지 않거나 이어지지 못했을 때(스크립트별 목록 카드, [다시 연결]) 화면 아래 안내 (스크립트가 여럿이어도 하나)
 │  ├─ theme.js          # THEME_CSS (arca-command-client/theme): 모든 화면이 함께 쓰는 색 변수와 all: initial·color-scheme. NOTICE_CSS, key-hint.js·key-leaks.js를 다시 내보낸다
 │  ├─ key-hint.js       # 키 안내 (renderKeyHint·KEY_HINT_CSS): 팔레트·피커 상태 표시줄과 기능의 화면 안내문이 함께 쓰는 키 모양(kbd)
@@ -95,10 +94,9 @@ tools/                  # 테스트 도구. scripts.mjs: 테스트하는 스크�
 - window의 CustomEvent(`arca-command:host`·`arca-command:client`)로 주고받고, `detail`에는 **JSON 문자열만** 싣는다(Firefox는 다른 샌드박스가 만든 객체를 읽지 못한다). 파일은 base64(`toWire`·`fromWire`)로 싣는다.
 - 핸드셰이크: 먼저 호환 층(아래 절)의 `announce`로 서로 누구이고 프로토콜 버전이 맞는지 알아낸다. 버전이 같은 아카커맨드를 만난 클라이언트가 `hello`를 보내고, 아카커맨드는 그 클라이언트에게 `ready`(`to`)로 답한다. 클라이언트는 `announce`로 알아본 호스트의 `ready`만 받는다. 새 호스트(`h`가 바뀜, HMR 포함)를 만나면 살아 있는 등록을 모두 다시 보낸다. `ready`에는 `info`(page·dark·hostAttribute·services)가 실린다.
 - 메시지 모양을 하위 호환되지 않게 바꾸면 `PROTOCOL`을 올린다. 메시지 종류·필드를 더하는 것은 하위 호환으로 한다(모르는 메시지는 무시된다). 이 규칙은 데이터 층에만 해당하고, 호환 층은 바꾸지 않는다.
-  - `PROTOCOL`이 다르면 연결하지 않고 양쪽이 안내한다: 아카커맨드는 `onMismatch`(토스트)와 정보 뷰, 클라이언트는 `status: 'mismatch'`(`setupClientMenu`의 메뉴·`setupClientNotice`의 배너). 판정은 호환 층의 `announce`로만 한다.
+  - `PROTOCOL`이 다르면 연결하지 않고 양쪽이 안내한다: 아카커맨드는 `onMismatch`(토스트)와 정보 뷰, 클라이언트는 `status: 'mismatch'`(`setupClientNotice`의 배너). 판정은 호환 층의 `announce`로만 한다.
   - 하위 호환으로 더한 호스트 서비스는 `ready`의 `services`(이름 목록)에 넣어 지원 여부를 알린다. 클라이언트는 목록에 없는 서비스를 보내지 않고(`call`은 거절하고 처음 한 번 알림, `fire`는 버림), 서비스는 `client.supports(이름)`로 미리 볼 수 있다. `services`가 없는 옛 아카커맨드는 모두 있는 것으로 본다. 호스트 서비스가 아닌 기능도 같은 목록으로 알린다(라이브러리 `provide`, 입력 변환 `transform`, 입력 변환의 `block` 문맥·`exit` 결과 `transformExit`, 입력 변환의 지우기(`deletes`·`inputType`·`inline` 문맥·`unwrap` 결과) `transformUnwrap`).
 - 호스트 서비스를 더할 때는 아카커맨드 `host.js`의 `services`와 `packages/arca-command-client/src/index.js`의 클라이언트 메서드를 함께 더한다(이름이 같아야 `supports`가 맞는다). 응답이 필요 없는 단방향 메시지는 아카커맨드가 없을 때 버린다(`fire`).
-- 클라이언트 스크립트는 Tampermonkey 메뉴를 직접 달지 않고 `setupClientMenu(client, { register: GM_registerMenuCommand, unregister: GM_unregisterMenuCommand, signal })`를 쓴다.
 - 아카커맨드가 없거나 프로토콜 버전이 맞지 않을 때의 화면 안내는 `setupClientNotice(client, { never, signal, installUrl? })`로 띄운다(`never`: 다시 보지 않기 값을 스크립트의 GM 저장소에). 배너는 페이지에 하나만 두고 스크립트끼리 배너의 `data-entries` 속성과 `arca-command:notice` 이벤트로 주고받는다(모양은 호환 층). 아카커맨드가 없으면 모든 스크립트가 기다리므로 스크립트 이름 없이 아카커맨드 설치 카드 하나로, 버전이 맞지 않거나 이어지지 못한 스크립트가 있으면 스크립트마다 한 줄인 목록 카드로 그린다. 목록 카드가 떴다면 아카커맨드는 있는 것이므로 `missing` 줄도 "아카커맨드와 연결하지 못함"과 [다시 연결]로 그린다. [다시 연결]은 `{ t: 'retry' }`를 보내고, 기다리는 스크립트는 `client.reconnect()`(앞서 hello를 보낸 아카커맨드에도 announce부터 다시)로 다시 찾는다. 같은 프로토콜의 아카커맨드에 hello를 보냈는데 `ready`가 없으면 `client.connecting`이 참이다. [설치하기]가 여는 주소(`installUrl`)는 기본이 `ARCA_COMMAND_INSTALL_URL`(최신 Release의 `ArcaCommand.user.js`)이다. `userscript.meta.js`의 `RELEASE`와 같은 주소이므로 바꾸면 함께 고친다.
 - 페이지 스크립트도 같은 이벤트를 보낼 수 있다. 서드파티 등록을 받는 것이 목적이라 막지 않으므로, 메시지로 받는 값은 믿지 말고 모양을 확인해 쓴다.
 
